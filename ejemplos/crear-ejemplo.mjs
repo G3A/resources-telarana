@@ -589,9 +589,11 @@ await tarea('Probar Futuros con una decisión real de muchas ramas', [T.it3], 'F
 const estrategia = await nota('Estrategia de pruebas', [T.calidad], `# Estrategia de pruebas
 
 ## Niveles
-- **Unidad y servidor:** \`node --test\`, sin instalar nada, sobre carpetas temporales. Nunca tocan los datos reales. ^regla-datos
+- **Unidad y servidor:** \`node --test\`, sin instalar nada, sobre carpetas temporales.
 - **Interfaz:** un script de Playwright verifica la aplicación en Edge sobre una copia de los datos.
 - **Aceptación:** los criterios de cada historia (*Dado / cuando / entonces*) son la lista de comprobaciones.
+
+Ninguna prueba toca los datos reales: todas trabajan sobre una carpeta temporal o una copia. ^regla-datos
 
 ## Reglas
 1. Cada criterio de aceptación tiene al menos una prueba automática o una comprobación de interfaz.

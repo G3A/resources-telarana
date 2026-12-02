@@ -6,7 +6,7 @@ Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado
 
 - **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
 - **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
-- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 99 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 144 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
+- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 100 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 144 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
 - **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
 
 ## Definición de «hecho»
@@ -403,13 +403,23 @@ Lo vistoso (grafo, IA, modo oscuro) va después y se justifica con el uso (G6 y 
 
 **Comprobado:** `git status` responde en la raíz; `git check-ignore` confirma que `datos/`, `respaldos/` y `.playwright-cli/` quedan fuera; ningún archivo del índice contiene los ids; un clon en una carpeta temporal pasa `node --test` sin instalar nada y abre el PDF del vault con los mismos bytes que el original.
 
-#### G-02 · Una prueba que genera el vault de ejemplo — `Pendiente` · A · QA
+#### G-02 · Una prueba que genera el vault de ejemplo — `Hecha` · A · QA
 
 **Como** desarrollador, **quiero** que `node --test` construya el vault de ejemplo, **para** que cualquier cambio en la API que lo rompa se vea antes de llegar al usuario.
 
 1. *Dado* `node --test`, *cuando* corre, *entonces* una prueba ejecuta `crear-ejemplo.mjs` sobre una carpeta temporal y nunca sobre `ejemplos/` ni `datos/`.
 2. *Dado* el vault generado, *entonces* la prueba comprueba la cantidad de recursos, que cada ADR es una decisión con camino elegido y que ninguna incrustación queda rota.
 3. *Dado* un cambio en el servidor que rechaza una llamada del script, *cuando* corro las pruebas, *entonces* fallan con el mensaje del rechazo.
+
+**Hecho el 2026-12-02.** `pruebas/ejemplo.test.mjs` ejecuta el script hacia una carpeta temporal y revisa el resultado con el mismo servidor que usa la aplicación. Comprueba:
+
+- 124 recursos.
+- Los ADR 0001 a 0005 son decisiones con camino elegido, dentro del tema de ADR, y tienen las secciones Contexto, Decisión y Consecuencias.
+- Cada incrustación resuelve su destino, sin ambigüedad, como lo hace la interfaz, y la sección o el bloque pedidos existen. Un PDF pedido por página es un PDF. Hay 20 o más incrustaciones revisadas.
+
+**Lo que encontró en su primera corrida:** «Registro de riesgos» incrustaba `#^regla-datos` de «Estrategia de pruebas», pero ese id estaba al final del *primer* ítem de una lista. El intérprete solo reconoce un id al final del *último* ítem, y ahí nombra la lista entera. La incrustación se veía como aviso desde que se creó el vault. Se corrigió en el script y en el vault vivo: la regla pasó a ser un párrafo propio con su id.
+
+**Comprobado:** pasa en 1 s dentro de `node --test` (100 pruebas). Para el criterio 3 se quitó a propósito `consecuencia` de los tipos que el servidor acepta: la prueba falló con «crear-ejemplo.mjs falló: Error: POST /api/recursos: Tipo de recurso desconocido.» y después se restauró `servidor.mjs`.
 
 #### G-03 · Integración continua — `Pendiente` (depende de G-01) · M · DevOps
 
@@ -699,3 +709,4 @@ Lo que ya tiene historia en el bloque G lleva su número.
 - La búsqueda en todos los recursos, el filtro por plataforma, el filtro por tipo de la papelera, «Eliminar este tema» y el contador del árbol con subtemas se hicieron el 2026-12-02 a pedido del usuario, sin historia propia; están cubiertos por `pruebas/interfaz/verificar.js`.
 - Varias comprobaciones de `verificar.js` esperan un aviso que puede ser el del paso anterior y pueden fallar de forma intermitente; la corrección es esperar el dato, como ya hacen C-01.2 y C-05.1 (G-09).
 - `prueba-acceso.mjs` se retiró el 2026-12-02 a `respaldos/retirados/` (G-11).
+- Un id de bloque (`^id`) solo se reconoce al final de un párrafo, en su propia línea debajo de un bloque o al final del último ítem de una lista, y en este último caso nombra la lista entera. En Obsidian, un id al final de cualquier ítem nombra ese ítem. Un `^id` en otro ítem queda como texto y no se puede incrustar (lo detectó G-02).
