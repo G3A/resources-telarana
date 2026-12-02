@@ -136,7 +136,7 @@ El cuerpo es Markdown y puede incrustar otros recursos: `![[id|Título]]` (todo)
 
 ## Cómo se prueba
 
-- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 129 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`. `pruebas/ejemplo.test.mjs` genera un vault de demostración completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota (G-02). También comprueba que el script no puede escribir sobre el vault vivo (G-12).
+- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 153 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`. `pruebas/ejemplo.test.mjs` genera un vault de demostración completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota (G-02). También comprueba que el script no puede escribir sobre el vault vivo (G-12).
 - **Interfaz:** `node pruebas/interfaz/preparar.mjs` copia los datos y da los pasos para correr 171 comprobaciones en Edge con playwright-cli ([detalle](../pruebas/interfaz/LEEME.md)). Última corrida: 2026-12-02 en la noche, 171 de 171. La copia lleva datos de prueba agregados (relleno en la Bandeja, un tema con recursos «por cercanía» y una imagen en la papelera), así no depende de cómo estén los datos reales.
 - **Vault de ejemplo:** es vivo y no se regenera. Para abrirlo: `$env:TELARANA_DATOS="ejemplos\proyecto-desde-cero"; $env:TELARANA_PUERTO="4174"; node servidor.mjs`. `node ejemplos/crear-ejemplo.mjs` crea una demostración nueva en una carpeta temporal (la ruta y cómo abrirla, en el puerto 4175, salen al final); `--rehacer` solo vuelve a crear una carpeta que el script marcó con `.demo-telarana`.
 
@@ -268,7 +268,7 @@ Salió de una mesa de expertos que el 2026-12-02 evaluó la primera versión con
 | G6 · Pulir | Restaurar con anidados, notas rechazadas, accesibilidad, diseño | G-32 a G-37 | — |
 | G7 · Uso real y exploración | Material real, métricas, exportar, búsqueda por significado, celular | G-38 a G-42 | — |
 
-El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el vault sea vivo (D-06), y se hizo G-01. El proyecto ya está en un repositorio git local, todavía sin remoto. También se hizo G-02, la prueba que genera el vault; en su primera corrida encontró una incrustación rota en el vault. Después se hizo G-12: `crear-ejemplo.mjs` ya no puede escribir sobre el vault vivo. De G-13 se hizo la parte que no depende de decisiones: los ADR del vault usan los números de `docs/adr/`. El resto de G-13 y G-14 esperan la D-07.
+El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el vault sea vivo (D-06), y se hizo G-01. El proyecto ya está en un repositorio git local, todavía sin remoto. También se hizo G-02, la prueba que genera el vault; en su primera corrida encontró una incrustación rota en el vault. Después se hizo G-12: `crear-ejemplo.mjs` ya no puede escribir sobre el vault vivo. De G-13 se hizo la parte que no depende de decisiones: los ADR del vault usan los números de `docs/adr/`. El resto de G-13 y G-14 esperan la D-07. Con G-08, las reglas de `clasificar.mjs` y las funciones de `unir.mjs` tienen pruebas propias, y en el vault vivo «Huecos» bajó a 1 caso real (la «Prueba de acceso a Graph», que fue manual).
 
 ## Riesgos y dudas abiertas
 

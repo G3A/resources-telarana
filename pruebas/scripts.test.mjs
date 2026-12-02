@@ -1,19 +1,10 @@
-// Pruebas de las funciones puras de los scripts de importación y de unir.mjs sobre una carpeta temporal.
+// Pruebas de las funciones puras de extraer.mjs y enriquecer.mjs. Las de clasificar.mjs y unir.mjs tienen su propio archivo.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { readdir, readFile, rm } from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { decodificar, aTexto, analizarMensaje, mensajeARecursos, tituloDeUrl, nombreSeguro, aMarkdown } from '../extraer.mjs';
 import { esDireccionPublica, exigeSesion, extraerVistaPrevia, tituloDeducido } from '../enriquecer.mjs';
 import { leerRecurso } from '../servidor.mjs';
-import { carpetaDePrueba, md } from './ayuda.mjs';
-
-const RAIZ = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const ejecutar = promisify(execFile);
 
 // ---------- extraer.mjs ----------
 
@@ -84,43 +75,4 @@ test('tituloDeducido saca un título del último tramo de la dirección', () => 
   assert.equal(tituloDeducido('https://www.youtube.com/@CanalDePrueba'), 'Canal de YouTube @CanalDePrueba');
   assert.equal(tituloDeducido('https://a.example/12345'), null);
   assert.equal(tituloDeducido('https://a.example/'), null);
-});
-
-// ---------- unir.mjs ----------
-
-const origen = (id, fecha) => ({ mensaje_id: id, fecha });
-const duplicados = () => ({
-  'viejo.md': md({ id: 'teams-1-1', tipo: 'link', titulo: 'a.example/guia', url: 'https://a.example/guia', padres: [], metacampos: {} }, '', origen('1', '2026-01-01T10:00:00Z')),
-  'nuevo.md': md({ id: 'teams-2-1', tipo: 'link', titulo: 'La guía', url: 'https://a.example/guia', padres: ['tema-x'], metacampos: { prioridad: 'alta' } }, 'Releer esto', origen('2', '2026-02-01T10:00:00Z')),
-  'tema.md': md({ id: 'tema-x', tipo: 'tema', titulo: 'X', padres: [], metacampos: {} }),
-  'hijo.md': md({ id: 'teams-3-1', tipo: 'texto', titulo: 'Colgaba de la copia', padres: ['teams-2-1'], metacampos: {} }, '', origen('3', '2026-03-01T10:00:00Z')),
-});
-
-test('unir.mjs sin --aplicar no escribe nada', async () => {
-  const datos = await carpetaDePrueba(duplicados());
-  try {
-    const antes = await readFile(path.join(datos, 'recursos', 'viejo.md'), 'utf8');
-    const { stdout } = await ejecutar(process.execPath, [path.join(RAIZ, 'unir.mjs')], { env: { ...process.env, TELARANA_DATOS: datos } });
-    assert.match(stdout, /Simulación/);
-    assert.equal((await readdir(path.join(datos, 'recursos'))).length, 4);
-    assert.equal(await readFile(path.join(datos, 'recursos', 'viejo.md'), 'utf8'), antes);
-  } finally { await rm(datos, { recursive: true, force: true }); }
-});
-
-test('unir.mjs --aplicar deja un recurso por dirección y manda la copia a la papelera', async () => {
-  const datos = await carpetaDePrueba(duplicados());
-  try {
-    // El respaldo de G-04 va a una carpeta dentro de la temporal, nunca a respaldos/ del proyecto.
-    await ejecutar(process.execPath, [path.join(RAIZ, 'unir.mjs'), '--aplicar'], { env: { ...process.env, TELARANA_DATOS: datos, TELARANA_RESPALDOS: path.join(datos, '_respaldos-prueba') } });
-    assert.deepEqual((await readdir(path.join(datos, 'recursos'))).sort(), ['hijo.md', 'tema.md', 'viejo.md']);
-    assert.deepEqual(await readdir(path.join(datos, '_papelera')), ['nuevo.md']);
-    const unido = leerRecurso(await readFile(path.join(datos, 'recursos', 'viejo.md'), 'utf8'));
-    assert.equal(unido.campos.titulo, 'La guía'); // el título puesto a mano gana al deducido de la dirección
-    assert.deepEqual(unido.campos.padres, ['tema-x']);
-    assert.deepEqual(unido.campos.metacampos, { prioridad: 'alta' });
-    assert.deepEqual(unido.campos.tambien_guardado, ['2026-02-01T10:00:00Z']);
-    assert.match(unido.cuerpo, /Nota del 2026-02-01:\nReleer esto/);
-    const hijo = leerRecurso(await readFile(path.join(datos, 'recursos', 'hijo.md'), 'utf8'));
-    assert.deepEqual(hijo.campos.padres, ['teams-1-1']); // ya no apunta al retirado
-  } finally { await rm(datos, { recursive: true, force: true }); }
 });

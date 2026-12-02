@@ -6,7 +6,7 @@ Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado
 
 - **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
 - **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
-- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 129 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 171 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
+- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 153 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 171 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
 - **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
 
 ## Definición de «hecho»
@@ -483,10 +483,27 @@ La nota «Respaldos y recuperación» del vault vivo se actualizó con la API pa
 2. *Dado* un nombre validado, *entonces* la conexión se hace a la misma IP que se validó, no a una segunda resolución.
 3. Pruebas automáticas cubren los dos criterios con un resolvedor simulado, sin salir a internet.
 
-#### G-08 · Pruebas de `clasificar.mjs` y de `unir.mjs` por funciones — `Pendiente` · M · QA, Desarrollador senior
+#### G-08 · Pruebas de `clasificar.mjs` y de `unir.mjs` por funciones — `Hecha` · M · QA, Desarrollador senior
 
 1. *Dado* `clasificar.mjs`, *entonces* sus reglas (palabras clave con peso del título y cercanía de 5 minutos) tienen pruebas sobre una carpeta temporal.
 2. *Dado* `unir.mjs`, *entonces* exporta sus funciones puras y cada una tiene su prueba, además de la que lo ejecuta completo.
+
+**Hecho el 2026-12-02.** Los dos scripts exportan sus reglas como funciones que no leen ni escriben archivos, y solo se ejecutan si se llaman directamente, con la misma guarda que `extraer.mjs` y `enriquecer.mjs`:
+
+- `clasificar.mjs`: `normal`, `puntuar`, `partesDe` (las partes del recurso con su peso, en `PESOS`), `fechaDe`, `enBandeja`, `porPalabras`, `porCercania` y `clasificar`, que aplica las dos reglas en orden.
+- `unir.mjs`: `datosDeOrigen`, `conNota`, `nuevoPlan`, `unirCitas`, `unirDuplicados`, `idFinal`, `reapuntar` y `planificar`, que aplica las tres etapas. Trabajan sobre un «plan» en memoria; la lectura de `datos/`, el respaldo y la escritura quedaron en la función principal.
+
+Antes de escribir las pruebas se comparó la simulación de la versión anterior con la nueva sobre `datos/`, el vault de ejemplo y una copia del respaldo más antiguo (17 recursos en la Bandeja): la salida es idéntica en los tres.
+
+**Comprobado:** 26 pruebas nuevas (la suite tiene 153):
+
+- `pruebas/clasificar.test.mjs` (13): que el título pesa 3, la dirección 2, la nota y la página 1; que una palabra en el título gana a dos en la nota; que a igual puntaje gana el tema que va primero en la lista; que una clave cuenta una vez por parte y solo como palabra entera; que la cercanía alcanza a 5 minutos justos y no a 6, prefiere al vecino más cercano antes o después, salta lo que no tiene tema y no se contagia en cadena; y el script completo sobre una carpeta temporal (simulación y `--aplicar`, con los temas que crea y los que ya existían).
+- `pruebas/unir.test.mjs` (13): una o más pruebas por función, y el script completo sobre una carpeta temporal: simulación, `--aplicar` con links repetidos, y `--aplicar` con un comentario citado leído de `_crudo/`. Las dos pruebas que ejecutaban `unir.mjs` salieron de `scripts.test.mjs`.
+- Para saber si las pruebas atrapan un cambio de regla, se bajó a propósito el peso del título a 1 (fallaron 4) y se subió la cercanía a 6 minutos (fallaron 2). Después se restauró el script.
+
+En el vault vivo se registraron `pruebas/clasificar.test.mjs` y `pruebas/unir.test.mjs` en «05 · Calidad», con `rol: prueba` y «Verifica a» hacia sus tareas, y «Estrategia de pruebas» las enlaza. `scripts.test.mjs` dejó de verificar la tarea de `unir.mjs`. «Huecos» bajó de 2 a 1: queda la «Prueba de acceso a Graph», que fue un experimento manual. Se comprobó en Edge, sobre el servidor del vault.
+
+**Tropiezo anotado:** en la primera corrida, la prueba que ejecuta `clasificar.mjs --aplicar` le pasó las variables de entorno a `execFile` sin envolverlas en `{ env }`. El script corrió sobre `datos/` y anidó el único recurso de la Bandeja real en «Java y Spring Boot». El respaldo automático de G-04 se había hecho antes de escribir (`respaldos/clasificar-20261202-162428/`): se restauró ese archivo desde ahí y se comprobó que `datos/recursos` quedó igual al respaldo. La prueba ya pasa `{ env }` con `TELARANA_DATOS` y `TELARANA_RESPALDOS` en una carpeta temporal.
 
 #### G-09 · Esperas por dato en `verificar.js` — `Pendiente` · M · QA
 
@@ -645,7 +662,7 @@ Es la pregunta que el árbol no responde y que destraba el bloque F: «¿qué hi
   - `clasificar.mjs` no tiene pruebas de sus reglas (G-08);
   - la «Prueba de acceso a Graph» fue un experimento manual sin prueba repetible.
 
-  No se conectaron a nada que no las verifique.
+  No se conectaron a nada que no las verifique. Con G-08 se registraron `clasificar.test.mjs` y `unir.test.mjs`, y queda 1 hueco: la «Prueba de acceso a Graph».
 
 **Comprobado:**
 
@@ -851,7 +868,7 @@ Lo que ya tiene historia en el bloque G lleva su número.
 - «Deshacer» existe para eliminar y para unir temas, no para anidar, mover ni editar (G-06).
 - Al restaurar un tema desde la papelera, lo que tenía anidado no vuelve a colgar de él: hay que anidarlo de nuevo (G-32).
 - Eliminar y unir revierten lo hecho si fallan a mitad de camino; anidar y mover en lote validan todo antes, pero si el proceso se corta mientras escriben pueden quedar a medias (G-05).
-- `clasificar.mjs` no tiene pruebas, y `unir.mjs` solo se prueba ejecutándolo completo (G-08).
+- `clasificar.mjs` y `unir.mjs` tienen pruebas por funciones desde el 2026-12-02 (G-08).
 - Los mockups del lienzo (pantallas 4 a 10) no se ajustaron a lo que se construyó, que es más simple (G-36).
 - Una decisión sin tema aparece en la Bandeja y, cuando tiene opciones, también en el árbol de temas.
 - Si se elimina una sola opción o consecuencia, lo que salía de ella queda «sin conectar» en la decisión; hay que conectarlo o eliminarlo a mano (G-34).

@@ -21,9 +21,11 @@ Ninguna prueba toca los datos reales: todas trabajan sobre una carpeta temporal 
 Herramientas: ![[local-1796241533084-623841|node:test]] · ![[local-1796241533098-bc65d1|Playwright]]
 
 ## Archivos de prueba registrados
+- [[local-1796246845118-c5d0d2|pruebas/clasificar.test.mjs]]
 - [[local-1796246287499-31d4b4|pruebas/futuros.test.mjs]]
 - [[local-1796246287504-bd085e|pruebas/interfaz/verificar.js]]
 - [[local-1796246287491-2a6cd7|pruebas/markdown.test.mjs]]
 - [[local-1796246287478-27172b|pruebas/scripts.test.mjs]]
+- [[local-1796246845128-bf43c6|pruebas/unir.test.mjs]]
 
 Cada uno está conectado con «Verifica a» a las tareas que comprueba; lo que falta se ve en «Huecos».
