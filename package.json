@@ -1,0 +1,13 @@
+{
+  "name": "telarana-de-recursos",
+  "private": true,
+  "description": "Aplicación local para organizar recursos en temas, con incrustaciones y Futuros. Sin dependencias (ADR 0002).",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node servidor.mjs",
+    "test": "node --test"
+  }
+}
