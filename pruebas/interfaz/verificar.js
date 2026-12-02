@@ -477,7 +477,13 @@ async (page) => {
 
   const pedir = (ruta, cuerpo) => page.evaluate(async ([r, c]) => (await fetch(r, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [ruta, cuerpo]);
   const enPapelera = () => page.evaluate(async () => (await fetch('/api/papelera')).json());
-  const recargar = async () => { await page.getByRole('button', { name: 'Recargar datos' }).click(); await aviso('Datos recargados'); };
+  // Se oculta el aviso anterior antes de pulsar: si no, «aviso» puede tomar el «Datos recargados» del paso previo y seguir
+  // antes de que lleguen los datos; la recarga tardía puede luego cambiar la vista a mitad del paso siguiente (G-09).
+  const recargar = async () => {
+    await page.evaluate(() => { const a = document.getElementById('aviso'); if (a) a.hidden = true; });
+    await page.getByRole('button', { name: 'Recargar datos' }).click();
+    await aviso('Datos recargados');
+  };
   const cuantos = async () => Number((await resumen()).split(' de ')[0]);
 
   await seccion('Búsqueda', async () => {
@@ -727,6 +733,45 @@ async (page) => {
     ok('G-17 se quita desde el lado que la recibe y desaparece de los dos', (await filasDe()).length === 0 && quedan.length === 0, JSON.stringify(quedan));
     await pedir('/api/eliminar', { ids: [historia.id, tarea.id] });
     await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => / G17 de prueba$/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+  });
+
+  await seccion('G-18 · Trazabilidad y huecos', async () => {
+    const historia = await pedir('/api/recursos', { tipo: 'nota', titulo: 'HU-98 · Historia G18 de prueba', cuerpo: 'Una historia.' });
+    const tarea = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Tarea G18 de prueba', cuerpo: 'Una tarea.' });
+    const prueba = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Prueba G18 de prueba', cuerpo: 'Una prueba.' });
+    await page.evaluate(async (id) => fetch(`/api/recursos/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify({ metacampos: { historia: 'HU-98', estado: 'hecha' } }) }), tarea.id);
+    await recargar();
+    const enDetalle = (t) => page.waitForFunction((x) => document.querySelector('#detalle .titulo-edit')?.value === x, t);
+    const grupo = (patron) => page.locator('#lista .huecos-grupo').filter({ has: page.locator('h2', { hasText: patron }) });
+    const enGrupo = async (patron) => grupo(patron).locator('.hueco .enlace').allTextContents();
+    await nodo('Huecos').click();
+    await page.locator('#lista h1', { hasText: 'Huecos' }).waitFor();
+    // Se espera el dato, no el aviso: «recargar» puede tomar el aviso del paso anterior (ver G-09).
+    await page.waitForFunction(() => /Tarea G18 de prueba/.test(document.querySelector('#lista')?.textContent ?? ''), null, { timeout: 4000 }).catch(() => {});
+    const sinPrueba = await enGrupo(/^Tareas hechas sin prueba/);
+    const enArbol = Number((await nodo('Huecos').textContent()).match(/(\d+)\s*$/)?.[1]);
+    const sumados = await page.locator('#lista .huecos-grupo h2').allTextContents();
+    const suma = sumados.reduce((n, t) => n + Number(t.match(/· (\d+)$/)?.[1] ?? 0), 0);
+    ok('G-18.2 «Huecos» lista la tarea hecha sin prueba y el árbol cuenta lo mismo que la vista', sinPrueba.includes('Tarea G18 de prueba') && enArbol === suma, `${enArbol} en el árbol, ${suma} en la vista`);
+    await grupo(/^Tareas hechas sin prueba/).locator('.hueco .enlace', { hasText: 'Tarea G18 de prueba' }).click();
+    await enDetalle('Tarea G18 de prueba');
+    const traza = page.locator('#detalle .seccion').filter({ has: page.locator('h2', { hasText: /^Trazabilidad$/ }) });
+    ok('G-18.1 la tarea dice de qué historia es', /Historia · 1HU-98 · Historia G18 de prueba/.test(await traza.textContent()), await traza.textContent());
+    await traza.locator('.enlace', { hasText: 'HU-98' }).click();
+    await enDetalle('HU-98 · Historia G18 de prueba');
+    const antes = await traza.textContent();
+    ok('G-18.1 la historia muestra sus tareas, las pruebas que la cubren y los ADR de los que depende',
+      /Tareas · 1Tarea G18 de prueba/.test(antes) && /Pruebas que la cubren · 0/.test(antes) && /ADR de los que depende · 0/.test(antes), antes.slice(0, 160));
+    await pedir('/api/relaciones', { de: prueba.id, tipo: 'verifica', a: tarea.id });
+    await recargar();
+    await page.waitForFunction(() => /Pruebas que la cubren · 1/.test(document.querySelector('#detalle')?.textContent ?? ''), null, { timeout: 4000 }).catch(() => {});
+    ok('G-18.3 al conectar una prueba, la historia la muestra', /Pruebas que la cubren · 1Prueba G18 de prueba/.test(await traza.textContent()));
+    await nodo('Huecos').click();
+    await page.locator('#lista h1', { hasText: 'Huecos' }).waitFor();
+    ok('G-18.3 y el caso sale de «Huecos»', !(await enGrupo(/^Tareas hechas sin prueba/)).includes('Tarea G18 de prueba'));
+    await pedir('/api/eliminar', { ids: [historia.id, tarea.id, prueba.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => / G18 de prueba$/.test(e.titulo)).map((e) => e.archivo) });
     await recargar();
   });
 

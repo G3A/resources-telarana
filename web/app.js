@@ -3,6 +3,7 @@
 
 import { bloquesDe, enLinea, extraerParte, candidatosDe, crearResolutor, escribirIncrustacion, escribirMencion } from './markdown.js';
 import { CLASES, NIVELES, SENTIDOS, VINCULOS, esEtapa, futurosDe, sugerenciasDe } from './futuros.js';
+import { trazabilidad, REGLAS, codigoDeHistoria } from './trazabilidad.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -148,7 +149,7 @@ function recursosDelNodo() {
   if (estado.nodo === 'bandeja') return recursos.filter(enBandeja);
   if (estado.nodo === 'todos') return recursos;
   if (estado.nodo === 'futuros') return recursos.filter((r) => r.tipo === 'decision');
-  if (estado.nodo === 'papelera') return [];
+  if (estado.nodo === 'papelera' || estado.nodo === 'huecos') return [];
   if (porId.get(estado.nodo)?.tipo === 'decision') return hijosDe.get(estado.nodo) ?? []; // «Ver como lista»: sus opciones y consecuencias
   return contenidoDe(estado.nodo);
 }
@@ -166,10 +167,13 @@ function contenidoDe(id) {
     }
   }
   return lista;
-}function tituloDelNodo() {
+}
+
+function tituloDelNodo() {
   if (estado.nodo === 'bandeja') return 'Bandeja';
   if (estado.nodo === 'todos') return 'Todos los recursos';
   if (estado.nodo === 'futuros') return 'Futuros';
+  if (estado.nodo === 'huecos') return 'Huecos';
   return porId.get(estado.nodo)?.titulo ?? '';
 }
 function irANodo(id) {
@@ -621,6 +625,7 @@ function pintarArbol() {
     boton('bandeja', 'Bandeja', recursos.filter(enBandeja).length),
     boton('todos', 'Todos', recursos.length),
     boton('futuros', 'Futuros', recursos.filter((r) => r.tipo === 'decision').length),
+    boton('huecos', 'Huecos', trazabilidad(recursos).total),
     boton('papelera', 'Papelera', papelera.length),
     h('div', { class: 'separador' }, 'Temas'),
     ...(raices.length ? raices.flatMap((r) => rama(r, 0, new Set())) : [h('div', { class: 'vacio' }, 'Aún no hay temas. Crea uno y anida recursos en él.')]),
@@ -1047,6 +1052,30 @@ function pintarInicioFuturos() {
   );
 }
 
+// Huecos (G-18, ADR 0015): conexiones que faltan entre historias, tareas, pruebas y ADR. Se calculan por reglas; nada se guarda.
+function pintarHuecos() {
+  const t = trazabilidad(recursos);
+  const item = (r, dato) => h('div', { class: 'relacion hueco' },
+    h('button', { class: 'enlace', type: 'button', onclick: () => abrirDetalle(r.id) }, r.titulo || '(sin título)'),
+    dato ? h('span', { class: 'tenue' }, dato) : null);
+  const grupo = (titulo, regla, lista, dato) => h('section', { class: 'seccion huecos-grupo' },
+    h('h2', {}, `${titulo} · ${lista.length}`),
+    h('span', { class: 'tenue' }, regla),
+    lista.length ? h('div', { class: 'relaciones' }, ...lista.map((r) => item(r, dato?.(r)))) : h('span', { class: 'tenue' }, 'Ninguno.'));
+  const codigos = (r) => t.historiasDeTarea(r.id).map(codigoDeHistoria).filter(Boolean).join(', ');
+  poner($('lista'),
+    h('div', { class: 'cabecera' }, h('div', {},
+      h('h1', {}, 'Huecos'),
+      h('div', { class: 'tenue' }, `Conexiones que faltan entre historias, tareas, pruebas y ADR. Hay ${t.historias.length} historias, ${t.adrs.length} ADR y ${t.pruebas.length} pruebas.`))),
+    grupo('Historias sin tareas', REGLAS.historiasSinTareas, t.huecos.historiasSinTareas, (r) => r.metacampos?.estado ? `estado: ${r.metacampos.estado}` : ''),
+    grupo('ADR sin evidencia', REGLAS.adrSinEvidencia, t.huecos.adrSinEvidencia, (r) => (r.elegido ? 'elegido' : 'abierto')),
+    grupo('Tareas hechas sin prueba', REGLAS.tareasSinPrueba, t.huecos.tareasSinPrueba, (r) => codigos(r)),
+    h('details', { class: 'seccion' }, h('summary', {}, 'Cómo se reconoce cada cosa'),
+      ...['historia', 'tarea', 'prueba', 'adr'].map((k) => h('div', { class: 'tenue' }, REGLAS[k])),
+      h('div', { class: 'tenue' }, 'Una historia depende de un ADR con la relación «Depende de». Para cerrar un hueco, conecta lo que falta desde «Relaciones» o con el metacampo, y el caso sale de aquí.')),
+  );
+}
+
 // Vista de filas: cada camino de una opción hasta una punta es un futuro. Pulsar una etapa abre su detalle.
 function pintarFuturos(decision) {
   const v = futurosDe(decision.id, porId);
@@ -1091,6 +1120,7 @@ function pintarLista() {
   const q = plano(estado.texto.trim());
   const decision = porId.get(estado.nodo)?.tipo === 'decision' ? porId.get(estado.nodo) : null;
   if (estado.nodo === 'futuros' && !q) return pintarInicioFuturos();
+  if (estado.nodo === 'huecos' && !q) return pintarHuecos();
   if (decision && !estado.comoLista && !q) return estado.vistaFuturos === 'filas' ? pintarFuturos(decision) : pintarMapa(decision);
   // Con texto escrito se busca en todos los recursos, salvo que se pida buscar solo en el tema abierto.
   const acotable = Boolean(q) && !['todos'].includes(estado.nodo);
@@ -1384,6 +1414,15 @@ async function pintarDetalle() {
   const filaVinculo = (etiqueta, otro, quitar) => h('div', { class: 'relacion vinculo' }, h('span', { class: 'tenue' }, etiqueta), abrir(otro),
     h('button', { type: 'button', 'aria-label': `Quitar la relación con ${tituloDe(otro)}`, onclick: quitar }, 'Quitar'));
   const tipoVinculo = h('select', { 'aria-label': 'Tipo de relación' }, ...Object.entries(VINCULOS).map(([k, v]) => h('option', { value: k }, v.ida)));
+  // Trazabilidad (G-18): una historia muestra sus tareas, las pruebas que la cubren y los ADR de los que depende; una tarea, su historia.
+  const traza = trazabilidad(recursos);
+  const listaDe = (titulo, lista) => h('div', { class: 'relaciones' }, h('strong', {}, `${titulo} · ${lista.length}`),
+    ...(lista.length ? lista.map((x) => abrir(x.id)) : [h('span', { class: 'tenue' }, 'Ninguno todavía.')]));
+  const seccionTraza = traza.esHistoria(r.id) ? (() => {
+    const d = traza.de(r.id);
+    return seccion('Trazabilidad', listaDe('Tareas', d.tareas), listaDe('Pruebas que la cubren', d.pruebas), listaDe('ADR de los que depende', d.adrs),
+      h('span', { class: 'tenue' }, 'Se calcula por reglas: ver «Huecos» en el árbol.'));
+  })() : traza.historiasDeTarea(r.id).length ? seccion('Trazabilidad', listaDe('Historia', traza.historiasDeTarea(r.id))) : null;
   const seccionVinculos = seccion(`Relaciones · ${salen.length + llegan.length}`,
     ...salen.map((x) => filaVinculo(VINCULOS[x.tipo].ida, x.a, () => desrelacionar({ de: r.id, tipo: x.tipo, a: x.a }, 'Relación quitada.'))),
     ...llegan.map((x) => filaVinculo(VINCULOS[x.tipo].vuelta, x.de, () => desrelacionar({ de: x.de, tipo: x.tipo, a: r.id }, 'Relación quitada.'))),
@@ -1411,6 +1450,7 @@ async function pintarDetalle() {
     esContenedor(r) && r.tipo !== 'decision' ? seccion('Unir con otro tema',
       h('span', { class: 'tenue' }, 'Todo lo que cuelga de este pasa al tema que elijas, y este va a la papelera.'),
       buscadorDeRecurso({ etiqueta: 'Unir con… (escribe un tema)', soloTemas: true, crear: false, excluir: new Set([r.id, ...descendientes(r.id)]), alElegir: (destino) => pedirUnir(r.id, destino) })) : null,
+    seccionTraza,
     seccionVinculos,
     seccion('Metacampos', ...filasMeta,
       h('div', { class: 'meta' }, nuevaClave, nuevoValor, h('button', { type: 'button', onclick: agregarMeta }, 'Agregar')),
@@ -1457,7 +1497,7 @@ async function cargarTodo() {
   for (const a of [...marcadosPapelera]) if (!enPapelera.has(a)) marcadosPapelera.delete(a);
   if (estado.detalle && !porId.has(estado.detalle)) estado.detalle = null;
   if (estado.editando && estado.editando !== estado.detalle) estado.editando = null;
-  if (!['bandeja', 'todos', 'papelera', 'futuros'].includes(estado.nodo) && !porId.has(estado.nodo)) estado.nodo = 'bandeja';
+  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos'].includes(estado.nodo) && !porId.has(estado.nodo)) estado.nodo = 'bandeja';
   for (const id of [...marcados]) if (!porId.has(id)) marcados.delete(id);
   pintar();
 }

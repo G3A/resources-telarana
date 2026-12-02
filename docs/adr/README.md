@@ -16,3 +16,4 @@
 | [0012](0012-relaciones-con-tipo-y-futuros.md) | Relaciones con tipo y modelo de Futuros | Aceptada |
 | [0013](0013-sugerencias-de-evidencia-por-reglas.md) | Sugerencias de evidencia por reglas, calculadas y sin guardar | Aceptada |
 | [0014](0014-relaciones-con-tipo-entre-recursos.md) | Relaciones con tipo entre recursos cualquiera | Aceptada |
+| [0015](0015-trazabilidad-por-reglas.md) | Trazabilidad y huecos por reglas, calculados y sin guardar | Aceptada |

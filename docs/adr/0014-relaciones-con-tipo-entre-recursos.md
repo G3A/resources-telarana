@@ -17,7 +17,7 @@ Ninguna dice *qué* relación hay entre, por ejemplo, una tarea y la historia qu
 ## Decisión
 
 - **Se reutiliza el modelo del ADR 0012:** cada relación se guarda una sola vez, en el recurso de origen, en su lista `relaciones`, como `{"tipo":"implementa","a":"<id>"}`. El sentido contrario no se guarda: la interfaz lo calcula al cargar.
-- **Cinco tipos, fijos**, en `VINCULOS` de `web/futuros.js`. Cada uno tiene un texto para el origen y otro para el destino:
+- **Cinco tipos, fijos** (un sexto, `verifica`, se agregó para G-18 en el [ADR 0015](0015-trazabilidad-por-reglas.md)), en `VINCULOS` de `web/futuros.js`. Cada uno tiene un texto para el origen y otro para el destino:
 
   | Tipo | Se lee desde el origen | Se lee desde el destino |
   |---|---|---|
@@ -26,6 +26,7 @@ Ninguna dice *qué* relación hay entre, por ejemplo, una tarea y la historia qu
   | `reemplaza` | Reemplaza a | Reemplazado por |
   | `contradice` | Contradice a | Contradicho por |
   | `relacionado` | Relacionado con | Relacionado con |
+  | `verifica` (ADR 0015) | Verifica a | Verificado por |
 
 - **Cualquier recurso puede ser origen o destino**, incluidos temas, imágenes, decisiones y etapas. Las reglas propias de `lleva_a`, `evidencia` y `abre` no cambian: siguen saliendo solo de una etapa.
 - **Validaciones:**

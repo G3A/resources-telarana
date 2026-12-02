@@ -19,6 +19,7 @@ export const VINCULOS = {
   reemplaza: { ida: 'Reemplaza a', vuelta: 'Reemplazado por' },
   contradice: { ida: 'Contradice a', vuelta: 'Contradicho por' },
   relacionado: { ida: 'Relacionado con', vuelta: 'Relacionado con' },
+  verifica: { ida: 'Verifica a', vuelta: 'Verificado por' }, // una prueba hacia lo que comprueba (G-18)
 };
 
 // Una etapa es un paso de un futuro: la opción con la que empieza o una consecuencia.

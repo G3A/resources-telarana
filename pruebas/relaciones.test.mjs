@@ -22,9 +22,9 @@ test('dos recursos cualquiera se relacionan con cada tipo, y se guarda en el ori
     }
     const guardado = leerRecurso(await s.leer('c4 (1).md')).campos.relaciones;
     assert.deepEqual(guardado, [
-      { tipo: 'implementa', a: 'r2' }, { tipo: 'depende_de', a: 'r2' }, { tipo: 'reemplaza', a: 'r2' }, { tipo: 'contradice', a: 'r2' }, { tipo: 'relacionado', a: 'r3' },
+      { tipo: 'implementa', a: 'r2' }, { tipo: 'depende_de', a: 'r2' }, { tipo: 'reemplaza', a: 'r2' }, { tipo: 'contradice', a: 'r2' }, { tipo: 'relacionado', a: 'r3' }, { tipo: 'verifica', a: 'r2' },
     ]);
-    assert.equal((await resumenDe(s, 'r1')).relaciones.length, 5);
+    assert.equal((await resumenDe(s, 'r1')).relaciones.length, Object.keys(VINCULOS).length);
     assert.equal(leerRecurso(await s.leer('puertos (2).md')).campos.relaciones, undefined, 'el destino no se escribe');
     // un tema y una imagen también pueden relacionarse
     assert.equal((await relacionar(s, { de: 'tema-a', tipo: 'relacionado', a: 'r4' })).estado, 200);

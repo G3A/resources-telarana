@@ -6,7 +6,7 @@ Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado
 
 - **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
 - **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
-- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 116 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 154 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
+- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 121 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 159 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
 - **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
 
 ## Definición de «hecho»
@@ -611,13 +611,37 @@ Amplía las relaciones del [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md)
   - que las reglas de Futuros no cambiaron.
 - 4 comprobaciones nuevas en Edge en `verificar.js` (G-17.1 a G-17.3, y quitar desde el lado que la recibe): la corrida completa dio 154 de 154.
 
-#### G-18 · Trazabilidad y huecos — `Pendiente` (depende de G-17) · A · Innovación, Chief architect
+#### G-18 · Trazabilidad y huecos — `Hecha` · A · Innovación, Chief architect
 
 Es la pregunta que el árbol no responde y que destraba el bloque F: «¿qué historias, tareas, pruebas y decisiones están conectadas, y dónde falta una conexión?».
 
 1. *Dado* una historia, *cuando* la abro, *entonces* veo sus tareas, las pruebas que la cubren y los ADR de los que depende.
 2. *Dado* la vista «Huecos», *entonces* lista las historias sin tareas, los ADR sin evidencia en ninguna etapa y las tareas «hecha» sin prueba relacionada.
 3. *Dado* que conecto lo que faltaba, *cuando* vuelvo a «Huecos», *entonces* ese caso ya no aparece.
+
+**Hecho el 2026-12-02**, con el [ADR 0015](adr/0015-trazabilidad-por-reglas.md).
+
+- **Reglas:** en `web/trazabilidad.js`, sin DOM.
+  - Historia: el título empieza con «HU-n», o `rol: historia`.
+  - Tarea: el metacampo `historia` con el código de una historia, o «Implementa a» hacia una historia, o `rol: tarea`.
+  - Prueba: la relación nueva «Verifica a» (`verifica`, sexto tipo del ADR 0014), o `rol: prueba`.
+  - ADR: una decisión «ADR NNNN · …».
+  - Una historia depende de un ADR con «Depende de».
+- **Huecos:** historias sin tareas (salvo pospuestas, descartadas o canceladas), ADR sin evidencia en sus etapas, y tareas «hecha» sin una prueba que las verifique a ellas o a su historia.
+- **Interfaz:** el árbol tiene la entrada «Huecos» con el total. La vista lista los tres grupos con su regla, y cada caso abre su detalle. La historia muestra «Trazabilidad» (tareas, pruebas que la cubren y ADR de los que depende) y la tarea muestra su historia. Nada se guarda: conectar lo que faltaba saca el caso de la vista.
+- **En el vault vivo** marca 10 tareas hechas sin prueba: el proyecto tiene pruebas, pero no están registradas como recursos. No hay historias sin tareas (la HU-07 está pospuesta) ni ADR sin evidencia.
+
+**Comprobado:**
+
+- 5 pruebas automáticas en `pruebas/trazabilidad.test.mjs` (la suite tiene 121):
+  - las reglas de cada rol, incluido que «Prueba de acceso a Graph» es una tarea;
+  - lo que muestra una historia;
+  - los tres huecos;
+  - que conectar lo que faltaba los vacía;
+  - datos incompletos.
+- 5 comprobaciones nuevas en Edge en `verificar.js` (G-18.1 a G-18.3): la corrida completa dio 159 de 159.
+
+De paso, `recargar()` de `verificar.js` oculta el aviso anterior antes de pulsar el botón. Una recarga tardía devolvía la vista a la Bandeja a mitad de la sección de Futuros. Es una parte de G-09.
 
 #### G-19 · Grafo del vecindario de un recurso — `Pendiente` (depende de G-18) · M · Innovación, UI
 
