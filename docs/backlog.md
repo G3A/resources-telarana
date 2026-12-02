@@ -505,10 +505,24 @@ En el vault vivo se registraron `pruebas/clasificar.test.mjs` y `pruebas/unir.te
 
 **Tropiezo anotado:** en la primera corrida, la prueba que ejecuta `clasificar.mjs --aplicar` le pasó las variables de entorno a `execFile` sin envolverlas en `{ env }`. El script corrió sobre `datos/` y anidó el único recurso de la Bandeja real en «Java y Spring Boot». El respaldo automático de G-04 se había hecho antes de escribir (`respaldos/clasificar-20261202-162428/`): se restauró ese archivo desde ahí y se comprobó que `datos/recursos` quedó igual al respaldo. La prueba ya pasa `{ env }` con `TELARANA_DATOS` y `TELARANA_RESPALDOS` en una carpeta temporal.
 
-#### G-09 · Esperas por dato en `verificar.js` — `Pendiente` · M · QA
+#### G-09 · Esperas por dato en `verificar.js` — `Hecha` · M · QA
 
 1. *Dado* `pruebas/interfaz/verificar.js`, *entonces* ninguna comprobación espera un tiempo fijo: espera el dato o el aviso propio de su paso, como ya hacen C-01.2 y C-05.1.
 2. *Dado* cinco corridas seguidas, *entonces* todas las comprobaciones pasan en las cinco.
+
+**Hecho el 2026-12-02.** Había dos causas:
+
+- **El aviso del paso anterior.** `aviso(texto)` aceptaba cualquier aviso visible con ese texto, también uno que seguía en pantalla desde el paso previo (dura 2,5 s). Ahora la prueba numera cada aviso que muestra la app (`data-serie`, con un observador que instala antes de abrir la página), y cada clic, tecla, pegado o arrastre marca un corte. `aviso` solo acepta un aviso posterior al último corte. Con eso, `recargar()` ya no necesita ocultar el aviso antes de pulsar: la app avisa «Datos recargados» después de cargar todo, así que esperar ese aviso es esperar el dato.
+- **El detalle que se vuelve a pintar.** `pintarDetalle()` pide el recurso al servidor y después pinta; no había una señal de cuándo terminaba, y por eso había cuatro esperas de 400 ms. Ahora `#detalle` lleva `aria-busy="true"` mientras se pide y se pinta (también lo anuncia a los lectores de pantalla, ver G-35), y la prueba espera a que se quite.
+
+Las otras esperas fijas pasaron a esperar su dato: el metacampo guardado en el servidor, el desplazamiento de la página y el link con vista previa (C-03.1, con `hasta`). Ya no queda ningún `waitForTimeout` fuera de `hasta`, que pregunta por el dato cada 200 ms hasta 5 s.
+
+**Comprobado:**
+
+- Cinco corridas completas seguidas en Edge, cada una sobre una copia nueva preparada con `preparar.mjs` y `por-fuera.mjs`: 171 de 171 en las cinco, en 53 a 68 s cada una.
+- Una comprobación aparte del mecanismo, sobre otra copia: tras «Recargar datos» y un clic en «Todos», el aviso «Datos recargados» seguía visible y `aviso` ya no lo acepta (la versión anterior sí). Al abrir un recurso, `#detalle` lleva `aria-busy` mientras se pinta y lo quita al terminar.
+- La primera corrida falló «Sin errores en la consola»: el observador también se instalaba en documentos sin `#aviso`, como el marco de un PDF. Ahora no hace nada en esos documentos.
+- `node --test`: 153 de 153 (no cambian).
 
 #### G-10 · README de entrada al proyecto — `Pendiente` · M · Líder técnico
 
@@ -674,7 +688,7 @@ Es la pregunta que el árbol no responde y que destraba el bloque F: «¿qué hi
   - datos incompletos.
 - 5 comprobaciones nuevas en Edge en `verificar.js` (G-18.1 a G-18.3): la corrida completa dio 159 de 159.
 
-De paso, `recargar()` de `verificar.js` oculta el aviso anterior antes de pulsar el botón. Una recarga tardía devolvía la vista a la Bandeja a mitad de la sección de Futuros. Es una parte de G-09.
+De paso, `recargar()` de `verificar.js` oculta el aviso anterior antes de pulsar el botón. Una recarga tardía devolvía la vista a la Bandeja a mitad de la sección de Futuros. Es una parte de G-09, que después lo resolvió numerando los avisos.
 
 #### G-19 · Grafo del vecindario de un recurso — `Hecha` · M · Innovación, UI
 
@@ -872,11 +886,10 @@ Lo que ya tiene historia en el bloque G lleva su número.
 - Los mockups del lienzo (pantallas 4 a 10) no se ajustaron a lo que se construyó, que es más simple (G-36).
 - Una decisión sin tema aparece en la Bandeja y, cuando tiene opciones, también en el árbol de temas.
 - Si se elimina una sola opción o consecuencia, lo que salía de ella queda «sin conectar» en la decisión; hay que conectarlo o eliminarlo a mano (G-34).
-- Dos de las comprobaciones de Futuros en `verificar.js` esperan 400 ms a que el detalle se vuelva a pintar, porque no hay un dato que lo anuncie (G-09).
 - Un cambio en las notas que el servidor rechaza se pierde de la pantalla: el detalle se vuelve a pintar con lo guardado (G-33).
 - La sincronización con Teams está desactivada ([ADR 0003](adr/0003-origen-chat-propio-de-teams.md)); la entrada nueva está en G-22 y G-23.
 - 133 de los 618 links no tienen título ni vista previa de la página. La Bandeja y los «por cercanía» se resolvieron el 2026-12-02 (ver el plan).
 - La búsqueda en todos los recursos, el filtro por plataforma, el filtro por tipo de la papelera, «Eliminar este tema» y el contador del árbol con subtemas se hicieron el 2026-12-02 a pedido del usuario, sin historia propia; están cubiertos por `pruebas/interfaz/verificar.js`.
-- Varias comprobaciones de `verificar.js` esperan un aviso que puede ser el del paso anterior y pueden fallar de forma intermitente; la corrección es esperar el dato, como ya hacen C-01.2 y C-05.1 (G-09).
+- Las esperas de `verificar.js` que podían tomar el aviso del paso anterior o dependían de 400 ms fijos se corrigieron el 2026-12-02 (G-09).
 - `prueba-acceso.mjs` se retiró el 2026-12-02 a `respaldos/retirados/` (G-11).
 - Un id de bloque (`^id`) solo se reconoce al final de un párrafo, en su propia línea debajo de un bloque o al final del último ítem de una lista, y en este último caso nombra la lista entera. En Obsidian, un id al final de cualquier ítem nombra ese ítem. Un `^id` en otro ítem queda como texto y no se puede incrustar (lo detectó G-02).

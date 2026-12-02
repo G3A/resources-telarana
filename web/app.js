@@ -1362,8 +1362,17 @@ async function abrirDetalle(id) {
   await intentar(pintarDetalle)();
 }
 
+// Mientras el detalle se pide y se pinta, #detalle lleva aria-busy: lo anuncia a los lectores de pantalla y
+// es el dato que esperan las pruebas de interfaz en lugar de un tiempo fijo (G-09).
+let detallesEnCurso = 0;
 async function pintarDetalle() {
   const caja = $('detalle');
+  detallesEnCurso++;
+  caja.setAttribute('aria-busy', 'true');
+  try { await componerDetalle(caja); } finally { if (--detallesEnCurso === 0) caja.removeAttribute('aria-busy'); }
+}
+
+async function componerDetalle(caja) {
   if (estado.nodo === 'papelera') return pintarDetalleDePapelera(caja);
   if (!estado.detalle) { caja.replaceChildren(); return; }
   const pedido = estado.detalle;

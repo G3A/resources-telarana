@@ -12,7 +12,32 @@ async (page) => {
   const uno = async (id) => (await todos()).find((r) => r.id === id);
   const nodo = (nombre) => page.locator('#arbol .nodo').filter({ has: page.locator('.nombre', { hasText: new RegExp(`^${nombre}$`) }) });
   const cuentaNodo = async (nombre) => Number(await nodo(nombre).locator('.cuenta').textContent());
-  const aviso = async (texto) => { try { await page.locator('#aviso:not([hidden])', { hasText: texto }).waitFor({ timeout: 4000 }); return true; } catch { return false; } };
+  // Cada aviso que muestra la app queda numerado (data-serie), y cada acción del usuario marca un corte (G-09).
+  // «aviso» solo acepta uno posterior al último corte: el del paso anterior, aunque diga lo mismo, ya no sirve.
+  await page.addInitScript(() => {
+    window.__avisos = 0;
+    window.__corte = 0;
+    const cortar = () => { window.__corte = window.__avisos; };
+    for (const tipo of ['click', 'keydown']) document.addEventListener(tipo, (e) => { if (e.isTrusted) cortar(); }, true);
+    for (const tipo of ['drop', 'paste']) document.addEventListener(tipo, cortar, true); // la prueba los simula
+    document.addEventListener('DOMContentLoaded', () => {
+      const a = document.getElementById('aviso');
+      if (!a) return; // otro documento: un PDF en su marco, about:blank
+      new MutationObserver(() => { a.dataset.serie = String(++window.__avisos); }).observe(a, { childList: true });
+    });
+  });
+  const aviso = async (texto) => {
+    try {
+      await page.waitForFunction((t) => {
+        const a = document.getElementById('aviso');
+        const normal = (s) => s.replace(/\s+/g, ' ').toLowerCase();
+        return Number(a?.dataset.serie) > window.__corte && normal(a.textContent).includes(normal(t));
+      }, texto, { timeout: 4000 });
+      return true;
+    } catch { return false; }
+  };
+  // El detalle terminó de pedirse y pintarse: la app quita aria-busy de #detalle.
+  const detalleListo = () => page.locator('#detalle:not([aria-busy])').waitFor({ state: 'attached', timeout: 4000 });
   const filas = () => page.locator('#lista .fila');
   const hasta = async (buscarlo) => { for (let i = 0; i < 25; i++) { const x = await buscarlo(); if (x) return x; await page.waitForTimeout(200); } return undefined; };
   const resumen = () => page.locator('.cabecera .tenue').first().textContent();
@@ -191,7 +216,8 @@ async (page) => {
     await page.locator('#detalle [aria-label="Valor de situación"]').waitFor();
     await page.fill('#detalle [aria-label="Valor de situación"]', 'pendiente');
     await page.keyboard.press('Tab');
-    await page.waitForTimeout(400);
+    await hasta(async () => (await uno(rec.id)).metacampos['situación'] === 'pendiente');
+    await detalleListo();
     const m2 = (await uno(rec.id)).metacampos;
     await page.locator('#detalle').getByRole('button', { name: 'Eliminar prioridad' }).click();
     await aviso('Metacampo eliminado');
@@ -209,7 +235,8 @@ async (page) => {
     await nodo('Todos').click();
     await page.selectOption('#por-pagina', '25');
     await page.evaluate(() => window.scrollTo(0, 500));
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => window.scrollY > 0);
+    await detalleListo();
     const caja = await page.locator('#detalle').boundingBox();
     ok('A-04.7 a 1366 px el detalle queda fijo al desplazar la lista', caja && Math.abs(caja.y - 72) < 3 && caja.y + caja.height <= 900, `y=${Math.round(caja.y)} alto=${Math.round(caja.height)}`);
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -331,9 +358,8 @@ async (page) => {
     await page.waitForFunction(() => !document.querySelector('#dialogo .linea button').disabled, null, { timeout: 20000 });
     const traido = await page.locator('#dialogo .campo input[type=text]').inputValue();
     await page.getByRole('button', { name: 'Guardar link' }).click();
-    // No se espera el aviso: puede seguir a la vista el del link anterior. Se espera a que el recurso exista.
-    let conVista;
-    for (let i = 0; i < 25 && !conVista; i++) { conVista = (await todos()).find((r) => r.url === 'https://example.com/' && !r.padres.length); if (!conVista) await page.waitForTimeout(200); }
+    // Se espera a que el recurso exista, con su vista previa.
+    const conVista = await hasta(async () => (await todos()).find((r) => r.url === 'https://example.com/' && !r.padres.length));
     ok('C-03.1 traer datos completa el título y guarda la vista previa (depende de internet)', traido.length > 0 && Boolean(conVista?.vistaPrevia?.titulo), `título traído: «${traido}»`);
     ok('C-01.2 un link creado en la Bandeja queda sin padre', Boolean(conVista));
   });
@@ -477,10 +503,8 @@ async (page) => {
 
   const pedir = (ruta, cuerpo) => page.evaluate(async ([r, c]) => (await fetch(r, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [ruta, cuerpo]);
   const enPapelera = () => page.evaluate(async () => (await fetch('/api/papelera')).json());
-  // Se oculta el aviso anterior antes de pulsar: si no, «aviso» puede tomar el «Datos recargados» del paso previo y seguir
-  // antes de que lleguen los datos; la recarga tardía puede luego cambiar la vista a mitad del paso siguiente (G-09).
+  // La app avisa «Datos recargados» después de cargar todo: esperar ese aviso, y no el de un paso anterior, es esperar el dato.
   const recargar = async () => {
-    await page.evaluate(() => { const a = document.getElementById('aviso'); if (a) a.hidden = true; });
     await page.getByRole('button', { name: 'Recargar datos' }).click();
     await aviso('Datos recargados');
   };
@@ -747,7 +771,7 @@ async (page) => {
     const enGrupo = async (patron) => grupo(patron).locator('.hueco .enlace').allTextContents();
     await nodo('Huecos').click();
     await page.locator('#lista h1', { hasText: 'Huecos' }).waitFor();
-    // Se espera el dato, no el aviso: «recargar» puede tomar el aviso del paso anterior (ver G-09).
+    // Además del aviso de la recarga, se espera que la vista muestre la tarea.
     await page.waitForFunction(() => /Tarea G18 de prueba/.test(document.querySelector('#lista')?.textContent ?? ''), null, { timeout: 4000 }).catch(() => {});
     const sinPrueba = await enGrupo(/^Tareas hechas sin prueba/);
     const enArbol = Number((await nodo('Huecos').textContent()).match(/(\d+)\s*$/)?.[1]);
@@ -908,14 +932,14 @@ async (page) => {
     const valorada = await hasta(async () => (await uno(a.id)).metacampos.Esfuerzo === 'Alto');
     const seVe = await hasta(async () => /Esfuerzo: Alto/.test(await etapa('Consecuencia A E').textContent()));
     ok('E-D la etapa se valora en los criterios de la decisión y la fila lo muestra', Boolean(valorada && seVe));
-    await page.waitForTimeout(400); // el detalle se vuelve a pintar tras guardar: no hay un dato que lo anuncie
+    await detalleListo();
     const condicion = seccionDetalle(/^Lleva a ·/).locator('.relacion input');
     await condicion.fill('Si cambia');
     await condicion.press('Tab');
     const cambiada = await hasta(async () => (await uno(a.id)).relaciones.some((x) => x.condicion === 'Si cambia'));
     const enFila = await hasta(async () => (await etapa('Consecuencia B E').locator('.condicion').textContent()) === 'Si cambia');
     ok('E-B la condición se edita desde la etapa de la que sale', Boolean(cambiada && enFila));
-    await page.waitForTimeout(400);
+    await detalleListo();
     await seccionDetalle(/^Evidencia ·/).locator('.relacion .enlace', { hasText: libres[0].titulo }).click();
     await enDetalle(libres[0].titulo);
     const sirve = await seccionDetalle(/^Es evidencia de ·/).textContent();
@@ -982,7 +1006,7 @@ async (page) => {
     await enDetalle('Decisión E de prueba');
     const enHistorial = await seccionDetalle(/^Historial · 1$/).textContent().catch(() => '');
     ok('G-15.3 la decisión dice cuántas veces se decidió y por qué cambió', /Se decidió 1 vez y se reabrió 1 vez/.test(enHistorial) && /Por qué cambió: Cambió el equipo E/.test(enHistorial), enHistorial.slice(0, 160));
-    await page.waitForTimeout(400);
+    await detalleListo();
 
     await page.locator('#lista').getByRole('button', { name: 'Ver como lista' }).click();
     const tiposLista = await page.locator('#lista .fila .tipo').allTextContents();
@@ -994,7 +1018,7 @@ async (page) => {
     ok('Futuros en 420 px: sin desplazamiento horizontal', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
     await page.setViewportSize({ width: 1366, height: 900 });
 
-    await page.waitForTimeout(400);
+    await detalleListo();
     await page.locator('#detalle').getByRole('button', { name: 'Eliminar', exact: true }).click();
     const pregunta = await dialogo.textContent();
     await dialogo.locator('button[type=submit]').click();

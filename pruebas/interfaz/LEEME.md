@@ -18,4 +18,14 @@ El comando copia `datos/` a una carpeta temporal e imprime los pasos que siguen.
 - «Traer datos de la página» contra un sitio real depende de que haya internet; usa `https://example.com/`.
 - Pegar y arrastrar se simulan con eventos; no pasan por el portapapeles del sistema.
 
-Última corrida completa: 2026-12-02 en la noche, Edge, 1366 × 900, 171 de 171 comprobaciones (incluye las de G-15 a G-19).
+## Cómo espera
+
+Ninguna comprobación espera un tiempo fijo (G-09):
+
+- **Avisos:** la prueba numera cada aviso de la app y cada clic, tecla, pegado o arrastre marca un corte. `aviso(texto)` solo acepta un aviso posterior al último corte, así que nunca toma el del paso anterior aunque diga lo mismo.
+- **Detalle:** `#detalle` lleva `aria-busy` mientras se pide y se pinta. `detalleListo()` espera a que se quite.
+- **Datos:** `hasta(…)` pregunta por el dato (en el servidor o en la pantalla) cada 200 ms, hasta 5 s.
+
+Un paso nuevo debe esperar así, no con `waitForTimeout`.
+
+Última corrida completa: 2026-12-02 en la noche, Edge, 1366 × 900, cinco seguidas sobre copias nuevas: 171 de 171 comprobaciones en las cinco, de 53 a 68 s cada una (incluye las de G-15 a G-19).
