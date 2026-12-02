@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telaraña</title>
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header class="barra">
+  <div class="marca">Telaraña</div>
+  <label class="oculto" for="buscar">Buscar recursos</label>
+  <input id="buscar" type="search" placeholder="Buscar en todo: palabras o trozos, por ejemplo «you tdd»">
+  <button id="nuevo-recurso" type="button" class="principal">Nuevo recurso</button>
+  <button id="nuevo-tema" type="button">Nuevo tema</button>
+  <button id="recargar" type="button" title="Vuelve a leer los archivos de la carpeta datos">Recargar datos</button>
+  <span id="contador" class="tenue"></span>
+</header>
+<div class="columnas">
+  <nav id="arbol" aria-label="Temas"></nav>
+  <main id="lista" aria-label="Recursos"></main>
+  <aside id="detalle" aria-label="Detalle del recurso"></aside>
+</div>
+<div id="aviso" role="status" hidden></div>
+<dialog id="dialogo" aria-labelledby="dialogo-titulo"></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

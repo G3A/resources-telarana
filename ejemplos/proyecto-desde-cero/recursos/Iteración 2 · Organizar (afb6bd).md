@@ -1,0 +1,10 @@
+---
+id: "local-1796241533017-afb6bd"
+tipo: "tema"
+titulo: "Iteración 2 · Organizar"
+padres: ["local-1796241533009-81f608"]
+metacampos: {}
+creado: "2026-12-02T19:58:53.017Z"
+---
+
+

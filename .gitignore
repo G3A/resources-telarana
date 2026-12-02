@@ -1,0 +1,20 @@
+# Datos personales: los recursos reales del usuario no entran al repositorio (D-05, 2026-12-02).
+# El vault de ejemplo (ejemplos/proyecto-desde-cero/) sí entra: es la documentación viva del proyecto (D-06).
+/datos/
+
+# Copias de seguridad hechas antes de correr scripts que escriben, y scripts retirados.
+/respaldos/
+
+# Capturas de playwright-cli: guardan lo que se vio en pantalla, incluidos datos reales.
+/.playwright-cli/
+
+# Variables de entorno locales (ids de Entra ID u otros).
+.env
+.env.*
+
+# Sistema operativo y editores
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/

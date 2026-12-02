@@ -1,0 +1,986 @@
+// Verificación de la interfaz en un navegador real, criterio por criterio del backlog (bloques A, B, C, D y E-A a E-D y E-F), más la búsqueda, el filtro por plataforma y la papelera.
+// No es parte de `node --test`: necesita playwright-cli y una copia de datos/. Ver LEEME.md en esta carpeta.
+// Supone los temas que creó clasificar.mjs (Seguridad, Pruebas, WildFly y JBoss, Java y Spring Boot).
+async (page) => {
+  const R = [];
+  const ok = (n, c, x) => R.push(`${c ? 'OK   ' : 'FALLA'} ${n}${x !== undefined ? ' · ' + x : ''}`);
+  const DIR = 'RUTA_DE_LOS_ARCHIVOS_DE_PRUEBA'; // la reemplaza preparar.mjs
+  const errores = [];
+  page.on('console', (m) => { if (m.type() === 'error') errores.push(m.text()); });
+  page.on('pageerror', (e) => errores.push(String(e)));
+  const todos = () => page.evaluate(async () => (await fetch('/api/recursos')).json());
+  const uno = async (id) => (await todos()).find((r) => r.id === id);
+  const nodo = (nombre) => page.locator('#arbol .nodo').filter({ has: page.locator('.nombre', { hasText: new RegExp(`^${nombre}$`) }) });
+  const cuentaNodo = async (nombre) => Number(await nodo(nombre).locator('.cuenta').textContent());
+  const aviso = async (texto) => { try { await page.locator('#aviso:not([hidden])', { hasText: texto }).waitFor({ timeout: 4000 }); return true; } catch { return false; } };
+  const filas = () => page.locator('#lista .fila');
+  const hasta = async (buscarlo) => { for (let i = 0; i < 25; i++) { const x = await buscarlo(); if (x) return x; await page.waitForTimeout(200); } return undefined; };
+  const resumen = () => page.locator('.cabecera .tenue').first().textContent();
+  const seccion = async (nombre, fn) => { try { await fn(); } catch (e) { R.push(`ERROR ${nombre} · ${String(e.message).split('\n')[0]}`); await page.keyboard.press('Escape').catch(() => {}); } };
+  const buscar = async (t) => { await page.fill('#buscar', t); };
+  const titulosVisibles = () => page.locator('#lista .fila .titulo').allTextContents();
+
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('http://127.0.0.1:4188/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await filas().first().waitFor();
+  const inicio = await todos();
+  const hijos = (id, lista) => lista.filter((r) => r.padres.includes(id));
+  // Lo que hay en un tema, como lo cuenta el árbol y lo muestra la lista: sus recursos y los de sus subtemas, una vez cada
+  // uno, sin los subtemas mismos y sin entrar en las decisiones (sus opciones y consecuencias viven dentro de ellas).
+  const contenido = (id, lista) => {
+    const vistos = new Set([id]), dentro = [], pila = [id];
+    while (pila.length) for (const h of hijos(pila.pop(), lista)) if (!vistos.has(h.id)) { vistos.add(h.id); if (h.tipo !== 'tema') dentro.push(h); if (h.tipo !== 'decision') pila.push(h.id); }
+    return dentro;
+  };
+
+  await seccion('A-01', async () => {
+    ok('A-01.1 Bandeja seleccionada al cargar', (await page.locator('#arbol .nodo[aria-current="true"] .nombre').textContent()) === 'Bandeja' && (await page.locator('h1').textContent()) === 'Bandeja');
+    const esperados = inicio.filter((r) => !r.padres.length && r.tipo !== 'tema' && r.tipo !== 'decision').length;
+    ok('A-01.1 la Bandeja lista lo que no tiene padre ni es tema', (await resumen()) === `${esperados} de ${esperados}`, await resumen());
+    const temas = inicio.filter((r) => r.tipo === 'tema' && !r.padres.length);
+    let iguales = 0;
+    for (const t of temas) if ((await cuentaNodo(t.titulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) === contenido(t.id, inicio).length) iguales++;
+    ok('A-01.2 la cantidad de cada tema coincide con sus recursos y los de sus subtemas', iguales === temas.length, `${iguales} de ${temas.length} temas`);
+    // El número del árbol es lo que muestra la lista al abrir el tema; las fichas «En:» la acotan a lo directo o a un subtema.
+    const conSub = temas.find((t) => contenido(t.id, inicio).some((r) => !r.padres.includes(t.id)));
+    if (conSub) {
+      const total = contenido(conSub.id, inicio).length, directos = contenido(conSub.id, inicio).filter((r) => r.padres.includes(conSub.id)).length;
+      const sub = hijos(conSub.id, inicio).filter((x) => x.tipo === 'tema').sort((a, b) => contenido(b.id, inicio).length - contenido(a.id, inicio).length)[0];
+      const enSub = contenido(sub.id, inicio).length;
+      await nodo(conSub.titulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).click();
+      const lista = await resumen();
+      const marcas = await page.locator('#lista .fila .en-subtema').count();
+      const fichaRama = (texto) => page.locator('.filtros .ficha', { hasText: new RegExp(`^${texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · \\d+$`) });
+      await fichaRama('Directos').click();
+      const soloDirectos = await resumen();
+      await fichaRama(sub.titulo).click();
+      const soloSub = await resumen();
+      const textoFicha = await fichaRama(sub.titulo).textContent();
+      await fichaRama(sub.titulo).click();
+      const deVuelta = await resumen();
+      ok('A-01.2 la lista de un tema trae lo de sus subtemas y el árbol dice ese mismo número', lista === `${total} de ${total}` && (await cuentaNodo(conSub.titulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) === total && marcas > 0, `${conSub.titulo}: ${lista}, ${marcas} con subtema`);
+      ok('A-01.2 la ficha «Directos» deja lo que cuelga del tema mismo', soloDirectos === `${directos} de ${total}`, soloDirectos);
+      ok('A-01.2 la ficha de un subtema deja lo suyo y lo de sus subtemas, y al pulsarla otra vez vuelve todo', soloSub === `${enSub} de ${total}` && textoFicha.endsWith(` · ${enSub}`) && deVuelta === `${total} de ${total}`, `${sub.titulo}: ${soloSub} → ${deVuelta}`);
+    } else ok('A-01.2 hay un tema con subtemas para revisar la lista', false);
+    await nodo('Bandeja').click();
+    await page.getByRole('button', { name: 'Desplegar Pruebas', exact: true }).click();
+    ok('A-01.3 la flecha despliega sin cambiar la selección', (await nodo('TDD y pruebas unitarias').count()) === 1 && (await page.locator('#arbol .nodo[aria-current="true"] .nombre').textContent()) === 'Bandeja');
+    await page.getByRole('button', { name: 'Plegar Pruebas', exact: true }).click();
+    ok('A-01.3 la flecha pliega', (await nodo('TDD y pruebas unitarias').count()) === 0);
+    await nodo('Java y Spring Boot').click();
+    await page.getByRole('button', { name: 'Siguiente' }).click();
+    await filas().first().locator('input[type=checkbox]').check();
+    const habiaLote = await page.locator('.lote').count();
+    await nodo('Seguridad').click();
+    ok('A-01.4 cambiar de tema vuelve a la página 1 y limpia las casillas', habiaLote === 1 && (await page.locator('.lote').count()) === 0 && /Página 1 de/.test(await page.locator('.paginador').textContent()) && (await page.locator('h1').textContent()) === 'Seguridad');
+  });
+
+  await seccion('A-02', async () => {
+    await nodo('Todos').click();
+    const conTilde = inicio.find((r) => /[áéíóú]/.test(r.titulo) && r.titulo.length > 12);
+    const sinTilde = conTilde.titulo.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+    await buscar(sinTilde);
+    ok('A-02.1 la búsqueda ignora mayúsculas y tildes', (await titulosVisibles()).includes(conTilde.titulo), `«${sinTilde.slice(0, 40)}»`);
+    const conMeta = inicio.find((r) => r.url);
+    await buscar(conMeta.url.split('/')[2].toUpperCase());
+    ok('A-02.1 busca también en la dirección', (await filas().count()) > 0);
+    await buscar('');
+    await page.locator('.filtros .ficha', { hasText: /^imagen$/ }).click();
+    const tipos = await page.locator('#lista .fila .tipo').allTextContents();
+    const imagenes = inicio.filter((r) => r.tipo === 'imagen').length;
+    ok('A-02.2 el filtro «imagen» deja solo imágenes y dice N de M', tipos.every((t) => t === 'imagen') && (await resumen()) === `${imagenes} de ${inicio.length}`, await resumen());
+    await page.locator('.filtros .ficha', { hasText: /^Todos$/ }).click();
+    const fichaDominio = page.locator('.filtros .ficha', { hasText: ' · ' }).filter({ hasNotText: 'cercanía' }).first();
+    const [dom, n] = (await fichaDominio.textContent()).split(' · ');
+    await fichaDominio.click();
+    const filtrado = await resumen();
+    await page.locator('.filtros .ficha[aria-pressed="true"]', { hasText: dom }).click();
+    ok('A-02.3 el botón de dominio filtra y al pulsarlo otra vez se quita', Number(filtrado.split(' ')[0]) >= Number(n) && Number(filtrado.split(' ')[0]) < inicio.length, `${dom}: ${filtrado} → ${await resumen()}`);
+    ok('A-02.3 sin filtro vuelve el total', (await resumen()) === `${inicio.length} de ${inicio.length}`);
+    await page.selectOption('#por-pagina', '10');
+    const diez = (await filas().count()) === 10 && /1–10 de/.test(await page.locator('.paginador').textContent());
+    await page.reload();
+    await filas().first().waitFor();
+    ok('A-02.4 «10 por página» muestra 10 y se conserva al recargar', diez && (await page.locator('#por-pagina').inputValue()) === '10' && (await filas().count()) === 10);
+    for (let i = 0; i < 20 && !(await page.getByRole('button', { name: 'Siguiente' }).isDisabled()); i++) await page.getByRole('button', { name: 'Siguiente' }).click();
+    ok('A-02.5 en la última página «Siguiente» está deshabilitado', await page.getByRole('button', { name: 'Siguiente' }).isDisabled(), (await page.locator('.paginador').textContent()).match(/Página \d+ de \d+/)[0]);
+    await buscar('zzzqqqxxx');
+    ok('A-02.6 sin resultados: mensaje y sin paginador', /Ningún recurso coincide/.test(await page.locator('#lista .vacio').textContent()) && (await page.locator('.paginador').count()) === 0);
+    await buscar('');
+  });
+
+  let temaUI = null;
+  await seccion('A-03', async () => {
+    await page.getByRole('button', { name: 'Seleccionar esta página' }).click();
+    ok('A-03.5 «Seleccionar esta página» marca solo las visibles', (await page.locator('.lote strong').textContent()) === '10 seleccionados');
+    await page.getByRole('button', { name: 'Quitar selección' }).click();
+    const antes = await todos();
+    const ids3 = antes.filter((r) => !r.padres.length && r.tipo !== 'tema' && r.tipo !== 'decision').sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).slice(0, 3);
+    for (let i = 0; i < 3; i++) await filas().nth(i).locator('input[type=checkbox]').check();
+    await page.fill('.lote .buscador input', 'segurid');
+    await page.locator('.lote .opciones button', { hasText: 'Seguridad' }).first().click();
+    const avisado = await aviso('3 recursos anidados en «Seguridad»');
+    const despues = await todos();
+    ok('A-03.1 tres marcados quedan en el tema, con aviso y sin selección', avisado && ids3.every((x) => despues.find((r) => r.id === x.id).padres.includes('tema-seguridad')) && (await page.locator('.lote').count()) === 0);
+    for (let i = 0; i < 2; i++) await filas().nth(i).locator('input[type=checkbox]').check();
+    await page.fill('.lote .buscador input', 'Tema de prueba UI');
+    await page.locator('.lote .opciones button', { hasText: 'Crear el tema «Tema de prueba UI»' }).click();
+    await aviso('anidados en «Tema de prueba UI»');
+    temaUI = (await todos()).find((r) => r.titulo === 'Tema de prueba UI');
+    ok('A-03.2 crear el tema desde el buscador y anidar en él', Boolean(temaUI) && (await cuentaNodo('Tema de prueba UI')) === 2);
+    await nodo('Todos').click();
+    await buscar('pruebas');
+    await page.getByRole('checkbox', { name: 'Seleccionar Pruebas', exact: true }).check();
+    await page.fill('.lote .buscador input', 'TDD y pruebas');
+    await page.locator('.lote .opciones button', { hasText: 'TDD y pruebas unitarias' }).first().click();
+    const ciclo = await aviso('ciclo');
+    ok('A-03.3 anidar un tema dentro de su descendiente se rechaza', ciclo && (await uno('tema-pruebas')).padres.length === 0);
+    await page.getByRole('button', { name: 'Quitar selección' }).click();
+    await buscar('');
+    const yaEn = hijos('tema-seguridad', await todos())[0];
+    await nodo('Seguridad').click();
+    await filas().first().locator('input[type=checkbox]').check();
+    const marcado = (await titulosVisibles())[0];
+    await page.fill('.lote .buscador input', 'Tema de prueba');
+    await page.locator('.lote .opciones button', { hasText: 'Tema de prueba UI' }).first().click();
+    await aviso('anidados');
+    const doble = (await todos()).find((r) => r.titulo === marcado && r.padres.includes(temaUI.id));
+    ok('A-01.5 un recurso con dos padres aparece en ambos temas', Boolean(doble) && doble.padres.includes('tema-seguridad') && Boolean(yaEn));
+    await nodo('Tema de prueba UI').click();
+    ok('A-01.5 …y se ve en el segundo tema', (await titulosVisibles()).includes(marcado));
+  });
+
+  await seccion('A-04', async () => {
+    await nodo('Seguridad').click();
+    await page.locator('.filtros .ficha', { hasText: /^link$/ }).click();
+    await filas().first().locator('.abrir').click();
+    await page.locator('#detalle .titulo-edit').waitFor();
+    const enlace = page.locator('#detalle a.rompe');
+    ok('A-04.1 el detalle de un link muestra tipo, enlace en otra pestaña, padres, metacampos y notas',
+      /link/.test(await page.locator('#detalle .tenue').first().textContent()) && (await enlace.getAttribute('target')) === '_blank' && /noopener/.test(await enlace.getAttribute('rel'))
+      && (await page.locator('#detalle .chip').count()) >= 1 && (await page.locator('#detalle .seccion h2', { hasText: /^Notas$/ }).count()) === 1 && /Metacampos/i.test(await page.locator('#detalle').textContent()));
+    const idAbierto = await page.evaluate(() => [...document.querySelectorAll('#detalle .ruta')][0].textContent);
+    const original = await page.locator('#detalle .titulo-edit').inputValue();
+    await page.fill('#detalle .titulo-edit', 'Título editado desde la UI');
+    await page.keyboard.press('Tab');
+    await aviso('Guardado');
+    ok('A-04.3 cambiar el título lo guarda y la lista lo muestra', (await titulosVisibles()).includes('Título editado desde la UI') && (await todos()).some((r) => r.titulo === 'Título editado desde la UI'));
+    await page.fill('#detalle .titulo-edit', '   ');
+    await page.keyboard.press('Tab');
+    const rechazo = await aviso('título no puede quedar vacío');
+    await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'Título editado desde la UI', null, { timeout: 4000 }).catch(() => {});
+    ok('A-04.3 un título vacío se rechaza y se conserva el anterior', rechazo && (await page.locator('#detalle .titulo-edit').inputValue()) === 'Título editado desde la UI', `antes: «${original.slice(0, 30)}»`);
+    const rec = (await todos()).find((r) => r.titulo === 'Título editado desde la UI');
+    // metacampos: el recurso puede traer otros (formato, autor); esos no deben cambiar
+    const previos = (await uno(rec.id)).metacampos;
+    const con = (extra) => JSON.stringify({ ...previos, ...extra });
+    await page.fill('#detalle [aria-label="Nombre del metacampo nuevo"]', 'estado');
+    await page.fill('#detalle [aria-label="Valor del metacampo nuevo"]', 'leído');
+    await page.locator('#detalle').getByRole('button', { name: 'Agregar', exact: true }).click();
+    await aviso('Metacampo agregado');
+    await page.locator('#detalle [aria-label="Valor de estado"]').waitFor();
+    await page.fill('#detalle [aria-label="Nombre del metacampo nuevo"]', 'prioridad');
+    await page.fill('#detalle [aria-label="Valor del metacampo nuevo"]', 'alta');
+    await page.locator('#detalle').getByRole('button', { name: 'Agregar', exact: true }).click();
+    await page.locator('#detalle [aria-label="Valor de prioridad"]').waitFor();
+    const m1 = (await uno(rec.id)).metacampos;
+    await page.locator('#detalle .meta', { has: page.locator('[aria-label="Valor de estado"]') }).locator('[aria-label="Nombre del metacampo"]').fill('situación');
+    await page.keyboard.press('Tab');
+    await page.locator('#detalle [aria-label="Valor de situación"]').waitFor();
+    await page.fill('#detalle [aria-label="Valor de situación"]', 'pendiente');
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(400);
+    const m2 = (await uno(rec.id)).metacampos;
+    await page.locator('#detalle').getByRole('button', { name: 'Eliminar prioridad' }).click();
+    await aviso('Metacampo eliminado');
+    const m3 = (await uno(rec.id)).metacampos;
+    ok('A-04.5 agregar, renombrar, cambiar y eliminar metacampos sin alterar los demás',
+      JSON.stringify(m1) === con({ estado: 'leído', prioridad: 'alta' }) && JSON.stringify(m2) === con({ situación: 'pendiente', prioridad: 'alta' }) && JSON.stringify(m3) === con({ situación: 'pendiente' }), JSON.stringify([m1, m2, m3]));
+    // notas: si ya hay algo escrito se ven interpretadas y hay que pulsar «Editar notas»
+    if (await page.locator('#detalle').getByRole('button', { name: 'Editar notas' }).count()) await page.locator('#detalle').getByRole('button', { name: 'Editar notas' }).click();
+    await page.fill('#detalle textarea', 'Nota escrita en la prueba de interfaz.');
+    await page.getByRole('button', { name: 'Guardar notas' }).click();
+    await aviso('Notas guardadas');
+    const tras = await page.evaluate(async (id) => (await fetch(`/api/recursos/${encodeURIComponent(id)}`)).json(), rec.id);
+    ok('A-04.6 guardar notas cambia el cuerpo y conserva la fecha de origen', tras.cuerpo.trim() === 'Nota escrita en la prueba de interfaz.' && tras.fecha === rec.fecha && Boolean(tras.fecha), idAbierto);
+    // fijo al desplazar
+    await nodo('Todos').click();
+    await page.selectOption('#por-pagina', '25');
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await page.waitForTimeout(200);
+    const caja = await page.locator('#detalle').boundingBox();
+    ok('A-04.7 a 1366 px el detalle queda fijo al desplazar la lista', caja && Math.abs(caja.y - 72) < 3 && caja.y + caja.height <= 900, `y=${Math.round(caja.y)} alto=${Math.round(caja.height)}`);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    // quitar padre
+    const padresAntes = (await uno(rec.id)).padres;
+    await page.locator('#detalle .chip button').first().click();
+    await aviso('Se quitó el padre');
+    const padresDespues = (await uno(rec.id)).padres;
+    ok('A-04.4 «Quitar» deja de colgar del padre; sin padres vuelve a la Bandeja', padresDespues.length === padresAntes.length - 1 && (padresDespues.length > 0 || /Está en la Bandeja/.test(await page.locator('#detalle').textContent())), `${padresAntes.length} → ${padresDespues.length}`);
+    ok('B-01.3 al cambiar los padres a mano deja de figurar como clasificado por el programa', (await uno(rec.id)).clasificadoPor === null);
+    // imagen
+    await page.locator('.filtros .ficha', { hasText: /^imagen$/ }).click();
+    await filas().first().locator('.abrir').click();
+    await page.locator('#detalle img.vista').waitFor();
+    await page.waitForFunction(() => document.querySelector('#detalle img.vista')?.complete);
+    ok('A-04.2 una imagen se muestra desde datos/imagenes', (await page.evaluate(() => document.querySelector('#detalle img.vista').naturalWidth)) > 0, await page.locator('#detalle img.vista').getAttribute('src'));
+    await page.locator('.filtros .ficha', { hasText: /^Todos$/ }).click();
+  });
+
+  await seccion('A-05', async () => {
+    const antes = (await todos()).length;
+    await page.getByRole('button', { name: 'Recargar datos' }).click();
+    const dicho = await aviso('1 archivos omitidos');
+    ok('A-05.1 y .3 recargar trae el archivo creado por fuera y dice cuántos omitió', dicho && (await todos()).length === antes + 1, await page.locator('#aviso').textContent());
+    await buscar('Direccion rara UI');
+    await filas().first().locator('.abrir').click();
+    await page.locator('#detalle .titulo-edit').waitFor();
+    await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'Direccion rara UI');
+    ok('A-04.8 una dirección que no es http(s) se muestra como texto, no como enlace', (await page.locator('#detalle a.rompe').count()) === 0 && (await page.locator('#detalle span.rompe').textContent()) === 'javascript:alert(1)');
+    await buscar('');
+  });
+
+  await seccion('B-01', async () => {
+    const lista = await todos();
+    const tema = lista.find((t) => t.tipo === 'tema' && !t.padres.length && contenido(t.id, lista).some((r) => r.clasificadoPor === 'cercania'));
+    await nodo(tema.titulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).click();
+    const ficha = page.locator('.filtros .ficha', { hasText: 'Clasificados por cercanía' });
+    const n = Number((await ficha.textContent()).split(' · ')[1]);
+    await ficha.click();
+    ok('B-01.2 el filtro «clasificados por cercanía» muestra solo esos', (await resumen()).startsWith(`${n} de`) && n === contenido(tema.id, await todos()).filter((r) => r.clasificadoPor === 'cercania').length, `${tema.titulo}: ${await resumen()}`);
+    await filas().first().locator('.abrir').click();
+    await page.locator('#detalle', { hasText: 'Lo clasificó el programa por cercanía' }).waitFor({ timeout: 4000 });
+    ok('B-01.1 el detalle dice si fue por palabras clave o por cercanía', true);
+    await ficha.click();
+  });
+
+  await seccion('B-02', async () => {
+    await nodo('Seguridad').click();
+    const previo = await todos();
+    const en = (lista, tema) => new Set(lista.filter((r) => r.padres.includes(tema)).map((r) => r.id));
+    for (let i = 0; i < 2; i++) await filas().nth(i).locator('input[type=checkbox]').check();
+    ok('B-02 en un tema la barra ofrece «Agregar a…» y «Mover a…»', (await page.locator('.lote select option').allTextContents()).join('|') === 'Agregar a…|Mover a…');
+    await page.selectOption('.lote select', 'mover');
+    await page.fill('.lote .buscador input', 'wildfly');
+    await page.locator('.lote .opciones button', { hasText: 'WildFly y JBoss' }).first().click();
+    const dicho = await aviso('2 recursos movidos a «WildFly y JBoss»');
+    const medio = await todos();
+    const salieron = [...en(previo, 'tema-seguridad')].filter((id) => !en(medio, 'tema-seguridad').has(id));
+    ok('B-02.1 «Mover a…» cambia el tema actual por el destino', dicho && salieron.length === 2 && salieron.every((id) => en(medio, 'tema-wildfly').has(id)) && medio.filter((r) => salieron.includes(r.id)).every((r) => r.padres.length === previo.find((x) => x.id === r.id).padres.length), `${salieron.length} salieron de Seguridad`);
+    await filas().first().locator('input[type=checkbox]').check();
+    await page.fill('.lote .buscador input', 'wildfly');
+    await page.locator('.lote .opciones button', { hasText: 'WildFly y JBoss' }).first().click();
+    await aviso('1 recurso anidado en');
+    const fin = await todos();
+    const sumados = [...en(fin, 'tema-wildfly')].filter((id) => !en(medio, 'tema-wildfly').has(id));
+    ok('B-02.2 «Agregar a…» conserva el tema actual y suma el destino', sumados.length === 1 && en(fin, 'tema-seguridad').has(sumados[0]) && en(fin, 'tema-seguridad').size === en(medio, 'tema-seguridad').size, await page.locator('#aviso span').textContent());
+    await nodo('Bandeja').click();
+    await filas().first().locator('input[type=checkbox]').check();
+    const enBandeja = await page.locator('.lote select').count();
+    await nodo('Todos').click();
+    await filas().first().locator('input[type=checkbox]').check();
+    ok('B-02.3 en la Bandeja y en Todos solo se ofrece agregar', enBandeja === 0 && (await page.locator('.lote select').count()) === 0 && /Agregar a…/.test(await page.locator('.lote .buscador input').getAttribute('placeholder')));
+    await page.getByRole('button', { name: 'Quitar selección' }).click();
+  });
+
+  const abrirNuevo = async (pestana) => {
+    await page.getByRole('button', { name: 'Nuevo recurso' }).click();
+    await page.locator('#dialogo[open]').waitFor();
+    if (pestana) await page.locator('#dialogo .ficha', { hasText: pestana }).click();
+  };
+
+  await seccion('C-01 a C-03', async () => {
+    await nodo('Seguridad').click();
+    const cuantos = (await todos()).length;
+    await abrirNuevo();
+    await page.fill('#dialogo input[type=url]', 'ftp://servidor.example/archivo');
+    await page.getByRole('button', { name: 'Guardar link' }).click();
+    const rechazo = await aviso('debe empezar por http');
+    ok('C-01.4 una dirección que no es http(s) se rechaza y no crea nada', rechazo && (await todos()).length === cuantos && (await page.locator('#dialogo[open]').count()) === 1);
+    await page.fill('#dialogo input[type=url]', 'http://localhost:9999/interno');
+    await page.getByRole('button', { name: 'Traer datos de la página' }).click();
+    await page.locator('#dialogo [role=status]', { hasText: 'no se consultó' }).first().waitFor({ timeout: 4000 });
+    ok('C-03.3 una dirección interna no se consulta y lo dice', true);
+    await page.fill('#dialogo input[type=url]', 'https://Ejemplo-Nuevo.test/Ruta/De/Prueba/');
+    await page.getByRole('button', { name: 'Guardar link' }).click();
+    await aviso('Link guardado');
+    const nuevo = (await todos()).find((r) => r.url === 'https://Ejemplo-Nuevo.test/Ruta/De/Prueba/');
+    ok('C-01.1 el link se crea en el tema y aparece en la lista sin recargar', Boolean(nuevo) && nuevo.padres.join() === 'tema-seguridad' && (await titulosVisibles()).includes(nuevo.titulo) && (await page.locator('#dialogo[open]').count()) === 0);
+    ok('C-01.3 sin título se usa dominio y ruta', nuevo.titulo === 'ejemplo-nuevo.test/Ruta/De/Prueba', nuevo.titulo);
+    await abrirNuevo();
+    await page.fill('#dialogo input[type=url]', 'https://EJEMPLO-nuevo.test/Ruta/De/Prueba');
+    const avisoRepetido = await page.locator('#dialogo .nota-form').textContent();
+    ok('C-02.1 y .3 avisa que la dirección ya existe, ignorando mayúsculas del dominio y barra final', /ya está guardada como «ejemplo-nuevo.test/.test(avisoRepetido) && (await page.locator('#dialogo .nota-form button').textContent()) === 'Abrir el que ya existe');
+    await page.fill('#dialogo .campo input[type=text]', 'Copia a propósito');
+    await page.getByRole('button', { name: 'Guardar link' }).click();
+    await aviso('Link guardado');
+    ok('C-02.2 el aviso no bloquea: se puede crear de todos modos', (await todos()).some((r) => r.titulo === 'Copia a propósito'));
+    await nodo('Bandeja').click();
+    await abrirNuevo();
+    ok('C-01.2 en la Bandeja el formulario dice que quedará sin tema', /Se guardará en la Bandeja/.test(await page.locator('#dialogo').textContent()));
+    await page.fill('#dialogo input[type=url]', 'https://example.com/');
+    await page.fill('#dialogo .campo input[type=text]', 'Mi título');
+    await page.getByRole('button', { name: 'Traer datos de la página' }).click();
+    await page.waitForFunction(() => /Listo|No se pudo/.test(document.querySelector('#dialogo .linea [role=status]')?.textContent ?? ''), null, { timeout: 20000 });
+    const estadoVista = await page.locator('#dialogo .linea [role=status]').textContent();
+    ok('C-03.2 traer datos no pisa un título ya escrito', (await page.locator('#dialogo .campo input[type=text]').inputValue()) === 'Mi título', estadoVista);
+    await page.fill('#dialogo .campo input[type=text]', '');
+    await page.getByRole('button', { name: 'Traer datos de la página' }).click();
+    await page.waitForFunction(() => !document.querySelector('#dialogo .linea button').disabled, null, { timeout: 20000 });
+    const traido = await page.locator('#dialogo .campo input[type=text]').inputValue();
+    await page.getByRole('button', { name: 'Guardar link' }).click();
+    // No se espera el aviso: puede seguir a la vista el del link anterior. Se espera a que el recurso exista.
+    let conVista;
+    for (let i = 0; i < 25 && !conVista; i++) { conVista = (await todos()).find((r) => r.url === 'https://example.com/' && !r.padres.length); if (!conVista) await page.waitForTimeout(200); }
+    ok('C-03.1 traer datos completa el título y guarda la vista previa (depende de internet)', traido.length > 0 && Boolean(conVista?.vistaPrevia?.titulo), `título traído: «${traido}»`);
+    ok('C-01.2 un link creado en la Bandeja queda sin padre', Boolean(conVista));
+  });
+
+  await seccion('C-04', async () => {
+    await nodo('Bandeja').click();
+    await abrirNuevo('Nota');
+    const cuantos = (await todos()).length;
+    await page.locator('#dialogo').getByRole('button', { name: 'Guardar nota' }).click();
+    const rechazo = await aviso('Escribe un título o un contenido');
+    ok('C-04.3 una nota vacía no se guarda', rechazo && (await todos()).length === cuantos);
+    await page.fill('#dialogo textarea', `Primera línea de la nota de prueba que es deliberadamente larga para pasar de los ochenta caracteres permitidos\nSegunda línea`);
+    await page.locator('#dialogo').getByRole('button', { name: 'Guardar nota' }).click();
+    await aviso('Nota guardada');
+    const nota = (await todos()).find((r) => r.tipo === 'nota');
+    ok('C-04.1 y .2 la nota se crea con su contenido y el título es la primera línea cortada a 80', Boolean(nota) && nota.titulo.length === 80 && nota.titulo.startsWith('Primera línea de la nota'), nota?.titulo);
+  });
+
+  await seccion('C-05', async () => {
+    await nodo('Bandeja').click();
+    const subir = async (archivo, boton = 'Guardar archivo') => {
+      await abrirNuevo('Imagen o PDF');
+      await page.locator('#dialogo input[type=file]').setInputFiles(`${DIR}/${archivo}`);
+      await page.getByRole('button', { name: boton }).click();
+    };
+    await subir('punto.png');
+    await aviso('Imagen guardada');
+    await page.locator('#detalle img.vista').waitFor();
+    await page.waitForFunction(() => document.querySelector('#detalle img.vista')?.complete);
+    const img = (await todos()).find((r) => r.titulo === 'punto');
+    ok('C-05.1 una imagen elegida se guarda por su hash y se ve en el detalle', Boolean(img) && /^imagenes\/[0-9a-f]{16}\.png$/.test(img.archivo) && (await page.evaluate(() => document.querySelector('#detalle img.vista').naturalWidth)) === 1, img?.archivo);
+    await subir('Informe de prueba.pdf');
+    await aviso('PDF guardado');
+    const pdf = (await todos()).find((r) => r.tipo === 'pdf');
+    const enlace = page.locator('#detalle a', { hasText: 'Abrir el PDF en otra pestaña' });
+    await enlace.waitFor();
+    const servido = await page.evaluate(async (u) => { const r = await fetch(u); return `${r.status} ${r.headers.get('content-type')}`; }, await enlace.getAttribute('href'));
+    ok('C-05.2 y .5 un PDF se guarda en datos/archivos, titulado con su nombre, y se puede abrir', pdf?.titulo === 'Informe de prueba' && /^archivos\//.test(pdf.archivo) && servido === '200 application/pdf' && (await enlace.getAttribute('target')) === '_blank', servido);
+    const cuantos = (await todos()).length;
+    await subir('falso.png');
+    const rechazo = await aviso('Solo se aceptan imágenes');
+    ok('C-05.3 un archivo que dice ser PNG pero no lo es se rechaza', rechazo && (await todos()).length === cuantos);
+    await page.keyboard.press('Escape');
+    // pegar desde el portapapeles
+    await abrirNuevo();
+    await page.evaluate(async () => {
+      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], 'image.png', { type: 'image/png' }));
+      document.querySelector('#dialogo').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    const tomado = await page.locator('#dialogo .zona [role=status]').textContent();
+    await page.getByRole('button', { name: 'Guardar archivo' }).click();
+    await aviso('Imagen guardada');
+    const pegada = (await todos()).find((r) => /^Imagen del \d{4}-\d\d-\d\d$/.test(r.titulo) && r.id.startsWith('local-'));
+    ok('C-05.1 pegar una imagen con Ctrl+V la toma y la guarda', /image\.png/.test(tomado) && Boolean(pegada), tomado);
+    // arrastrar
+    await abrirNuevo('Imagen o PDF');
+    await page.evaluate(() => {
+      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], 'arrastrada.png', { type: 'image/png' }));
+      document.querySelector('#dialogo .zona').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await page.getByRole('button', { name: 'Guardar archivo' }).click();
+    const arrastrada = await hasta(async () => (await todos()).find((r) => r.titulo === 'arrastrada'));
+    ok('C-05.1 y .4 arrastrar una imagen idéntica crea el recurso sin duplicar el archivo', Boolean(arrastrada) && arrastrada.archivo === pegada.archivo && arrastrada.id !== pegada.id, arrastrada?.archivo);
+  });
+
+  await seccion('C-06', async () => {
+    await nodo('Bandeja').click();
+    await buscar('arrastrada');
+    await filas().first().locator('.abrir').click();
+    await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'arrastrada');
+    const cuantos = (await todos()).length;
+    await page.locator('#detalle').getByRole('button', { name: 'Eliminar', exact: true }).click();
+    const texto = await page.locator('#dialogo').textContent();
+    await page.locator('#dialogo').getByRole('button', { name: 'Eliminar', exact: true }).click();
+    const dicho = await aviso('1 recurso enviado a la papelera');
+    ok('C-06.1 eliminar un recurso sin hijos pide confirmar, lo saca de la lista y cierra el detalle', /«arrastrada» irá a la papelera/.test(texto) && !/anidados/.test(texto) && dicho && (await todos()).length === cuantos - 1 && (await page.locator('#detalle').textContent()) === '');
+    await page.locator('#aviso button', { hasText: 'Deshacer' }).click();
+    await aviso('volvió a su lugar');
+    ok('C-06.7 «Deshacer» devuelve el recurso', (await todos()).some((r) => r.titulo === 'arrastrada'));
+    await buscar('');
+    // lote
+    const antes = await todos();
+    await nodo('Tema de prueba UI').click();
+    const enTema = await filas().count();
+    await page.getByRole('button', { name: 'Seleccionar esta página' }).click();
+    await page.getByRole('button', { name: 'Eliminar seleccionados' }).click();
+    const textoLote = await page.locator('#dialogo').textContent();
+    await page.locator('#dialogo').getByRole('button', { name: `Eliminar ${enTema}` }).click();
+    const dichoLote = await aviso(`${enTema} recursos enviados a la papelera`);
+    R.push('      texto del diálogo: ' + textoLote);
+    ok('C-06.5 eliminar seleccionados dice cuántos son y los manda todos', new RegExp(`${enTema} recursos irán a la papelera`).test(textoLote) && dichoLote && (await todos()).length === antes.length - enTema, textoLote.slice(0, 60));
+    await page.locator('#aviso button', { hasText: 'Deshacer' }).click();
+    await aviso('volvieron a su lugar');
+    const vuelta = await todos();
+    ok('C-06.7 «Deshacer» del lote los devuelve con sus padres originales', JSON.stringify(vuelta.map((r) => [r.id, r.padres]).sort()) === JSON.stringify(antes.map((r) => [r.id, r.padres]).sort()));
+    // tema con hijos
+    await nodo('Tema de prueba UI').click();
+    await page.getByRole('button', { name: 'Ver este tema' }).click();
+    await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'Tema de prueba UI');
+    const hijosAntes = hijos(temaUI.id, vuelta);
+    await page.locator('#detalle').getByRole('button', { name: 'Eliminar', exact: true }).click();
+    const textoHijos = await page.locator('#dialogo').textContent();
+    const opciones = await page.locator('#dialogo input[type=radio]').count();
+    await page.locator('#dialogo input[value=bandeja]').check();
+    await page.locator('#dialogo').getByRole('button', { name: 'Eliminar', exact: true }).click();
+    await aviso('1 recurso enviado a la papelera');
+    const sinTema = await todos();
+    const ids = new Set(sinTema.map((r) => r.id));
+    ok('C-06.2 y B-03.3 eliminar un tema con contenido pregunta qué hacer con los anidados y no los elimina', /Tiene recursos anidados, que no se eliminan/.test(textoHijos) && opciones === 2 && hijosAntes.every((x) => ids.has(x.id)), `${hijosAntes.length} anidados conservados`);
+    ok('C-06.3 nadie queda apuntando a un id inexistente', sinTema.every((r) => r.padres.every((p) => ids.has(p))) && (await page.locator('h1').textContent()) === 'Bandeja');
+    await page.locator('#aviso button', { hasText: 'Deshacer' }).click();
+    await aviso('volvió a su lugar');
+    await page.getByRole('button', { name: 'Recargar datos' }).click();
+    await aviso('Datos recargados');
+    ok('C-06.8 tras recargar, lo que sigue en la papelera no reaparece y lo restaurado sí está', (await todos()).some((r) => r.id === temaUI.id) && (await todos()).length === vuelta.length);
+  });
+
+  await seccion('B-03', async () => {
+    await nodo('Tema de prueba UI').click();
+    await page.getByRole('button', { name: 'Ver este tema' }).click();
+    await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'Tema de prueba UI');
+    await page.fill('#detalle .titulo-edit', 'Tema renombrado UI');
+    await page.keyboard.press('Tab');
+    await aviso('Guardado');
+    const tras = await todos();
+    ok('B-03.1 renombrar un tema conserva sus recursos', (await cuentaNodo('Tema renombrado UI')) === hijos(temaUI.id, tras).length && hijos(temaUI.id, tras).length > 0 && (await page.locator('h1').textContent()) === 'Tema renombrado UI');
+    const suyos = hijos(temaUI.id, tras).map((r) => r.id);
+    await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'Tema renombrado UI');
+    await page.fill('#detalle [aria-label="Unir con… (escribe un tema)"]', 'wildfly');
+    await page.locator('#detalle .opciones button', { hasText: 'WildFly y JBoss' }).click();
+    const texto = await page.locator('#dialogo').textContent();
+    await page.locator('#dialogo').getByRole('button', { name: 'Unir', exact: true }).click();
+    await aviso('se unió a «WildFly y JBoss»');
+    const unidos = await todos();
+    ok('B-03.2 unir pasa todo al otro tema y manda el primero a la papelera', /pasará a «WildFly y JBoss»/.test(texto) && !unidos.some((r) => r.id === temaUI.id) && suyos.every((id) => unidos.find((r) => r.id === id).padres.includes('tema-wildfly')) && (await nodo('Tema renombrado UI').count()) === 0);
+  });
+
+  const pedir = (ruta, cuerpo) => page.evaluate(async ([r, c]) => (await fetch(r, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [ruta, cuerpo]);
+  const enPapelera = () => page.evaluate(async () => (await fetch('/api/papelera')).json());
+  const recargar = async () => { await page.getByRole('button', { name: 'Recargar datos' }).click(); await aviso('Datos recargados'); };
+  const cuantos = async () => Number((await resumen()).split(' de ')[0]);
+
+  await seccion('Búsqueda', async () => {
+    await nodo('Bandeja').click();
+    await buscar('tdd');
+    const enTitulo = (await todos()).filter((r) => /tdd/i.test(r.titulo)).length;
+    const enTodo = await cuantos();
+    ok('Búsqueda.1 con texto se busca en todos los recursos y el título lo dice', (await page.locator('#lista h1').textContent()) === 'Resultados de «tdd»' && enTitulo > 0 && enTodo >= enTitulo, `${enTodo} resultados, ${enTitulo} con «tdd» en el título`);
+    await page.locator('#lista .ficha', { hasText: 'Solo «Bandeja»' }).click();
+    const soloBandeja = await cuantos();
+    ok('Búsqueda.2 se puede acotar al tema abierto', (await page.locator('#lista h1').textContent()) === 'Bandeja' && soloBandeja < enTodo, `${soloBandeja} en la Bandeja`);
+    await page.locator('#lista .ficha', { hasText: 'Todos los recursos' }).click();
+    await buscar('tdd outs');
+    const dosPalabras = await cuantos();
+    const titulos = await titulosVisibles();
+    ok('Búsqueda.3 varios trozos de palabra, todos deben aparecer', dosPalabras > 0 && dosPalabras < enTodo, `«tdd outs»: ${dosPalabras} · ${titulos[0]}`);
+    await buscar('tdd');
+    const ficha = page.locator('#lista .ficha', { hasText: /^YouTube · / });
+    const anunciados = Number((await ficha.textContent()).split('· ')[1]);
+    await ficha.click();
+    const dominios = await filas().evaluateAll((fs) => fs.map((f) => f.querySelectorAll('.dato')[0].textContent));
+    ok('Plataforma.1 la ficha YouTube deja solo links de YouTube y su número coincide', (await cuantos()) === anunciados && dominios.length > 0 && dominios.every((d) => /youtu/.test(d)), `${anunciados} anunciados, ${await cuantos()} listados`);
+    await ficha.click();
+    ok('Plataforma.2 al quitar la ficha vuelven todos los resultados', (await cuantos()) === enTodo);
+    await buscar('');
+    ok('Búsqueda.4 al borrar el texto se vuelve al tema abierto', (await page.locator('#lista h1').textContent()) === 'Bandeja');
+  });
+
+  await seccion('Eliminar tema y papelera', async () => {
+    const titulo = 'Tema para borrar desde la interfaz';
+    const tema = await pedir('/api/recursos', { tipo: 'tema', titulo });
+    const hijo = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Nota dentro del tema para borrar', cuerpo: 'Nota dentro del tema para borrar', padres: [tema.id] });
+    await recargar();
+    const antes = await cuentaNodo('Papelera');
+    await nodo(titulo).click();
+    await page.getByRole('button', { name: 'Eliminar este tema' }).click();
+    const dialogo = await page.locator('#dialogo').textContent();
+    await page.locator('#dialogo input[value=bandeja]').check();
+    await page.locator('#dialogo button[type=submit]').click();
+    await aviso('papelera');
+    const tras = await todos();
+    ok('Tema.1 «Eliminar este tema» pregunta por lo anidado y manda el tema a la papelera', dialogo.includes(titulo) && /anidados/.test(dialogo) && !tras.some((r) => r.id === tema.id) && tras.find((r) => r.id === hijo.id).padres.length === 0 && (await page.locator('#lista h1').textContent()) === 'Bandeja');
+    ok('C-07.1 el árbol muestra la Papelera con una entrada más', (await cuentaNodo('Papelera')) === antes + 1, `${antes} → ${await cuentaNodo('Papelera')}`);
+    await pedir('/api/eliminar', { ids: [hijo.id] }); // así la papelera tiene al menos dos tipos: tema y nota
+    await recargar();
+
+    await nodo('Papelera').click();
+    const lista = await enPapelera();
+    ok('C-07.1 la vista Papelera lista lo eliminado', (await page.locator('#lista h1').textContent()) === 'Papelera' && (await resumen()) === `${lista.length} de ${lista.length}` && lista.some((e) => e.titulo === titulo), await resumen());
+    const fichaTema = page.locator('#lista .ficha', { hasText: /^tema · / });
+    await fichaTema.click();
+    const tipos = await page.locator('#lista .fila .tipo').allTextContents();
+    ok('Papelera: se filtra por tipo', tipos.length === lista.filter((e) => e.tipo === 'tema').length && tipos.every((t) => t === 'tema'), `${tipos.length} temas`);
+    await page.locator('#lista .ficha', { hasText: /^Todos$/ }).click();
+
+    // C-08: ver una entrada sin restaurarla.
+    await buscar('Nota dentro del tema para borrar');
+    await filas().first().locator('.abrir').click();
+    await page.locator('#detalle .aviso-papelera').waitFor();
+    const detalle = await page.locator('#detalle').textContent();
+    ok('C-08.1 al pulsar el título se ve la entrada de solo lectura, sin marcarla', /solo lectura/.test(detalle) && detalle.includes('Nota dentro del tema para borrar')
+      && (await page.locator('#detalle textarea, #detalle input').count()) === 0 && !(await filas().first().locator('input[type=checkbox]').isChecked()) && (await page.locator('#lista .lote').count()) === 0);
+    ok('C-08.2 dice dónde estaba y que sigue en la papelera', /Estaba en/.test(detalle) && (await enPapelera()).some((e) => e.titulo === 'Nota dentro del tema para borrar'));
+    const conImagen = (await enPapelera()).find((e) => e.conAdjunto && e.tipo === 'imagen');
+    if (conImagen) {
+      await buscar(conImagen.archivo.replace(/\.md$/, ''));
+      await filas().first().locator('.abrir').click();
+      const img = page.locator('#detalle img.vista');
+      await img.waitFor();
+      await page.waitForFunction(() => document.querySelector('#detalle img.vista')?.complete);
+      ok('C-08.3 la imagen de una entrada se ve aunque esté en la papelera', await img.evaluate((i) => i.naturalWidth > 0), await img.getAttribute('src'));
+    } else ok('C-08.3 la imagen de una entrada se ve aunque esté en la papelera', false, 'la copia no trae ninguna imagen en la papelera');
+    await page.locator('#detalle').getByRole('button', { name: 'Cerrar' }).click();
+    ok('C-08.4 «Cerrar» quita el detalle', (await page.locator('#detalle').textContent()) === '');
+
+    await buscar(titulo);
+    ok('Papelera: el buscador filtra las entradas', (await filas().count()) === 1);
+    await filas().first().locator('input[type=checkbox]').check();
+    await page.getByRole('button', { name: 'Restaurar', exact: true }).click();
+    await aviso('restaurado');
+    ok('C-07.4 restaurar devuelve el recurso a su lugar', (await todos()).some((r) => r.id === tema.id) && !(await enPapelera()).some((e) => e.titulo === titulo));
+
+    await pedir('/api/eliminar', { ids: [tema.id] });
+    await recargar();
+    await nodo('Papelera').click();
+    await buscar(titulo);
+    await page.getByRole('button', { name: /^Seleccionar/ }).click();
+    await page.locator('#lista .lote').getByRole('button', { name: 'Borrar definitivamente' }).click();
+    const advertencia = await page.locator('#dialogo').textContent();
+    await page.locator('#dialogo').getByRole('button', { name: 'Cancelar' }).click();
+    ok('C-07.2 borrar definitivamente advierte y, si se cancela, no borra', /no se puede deshacer/i.test(advertencia) && (await enPapelera()).some((e) => e.titulo === titulo));
+    await page.locator('#lista .lote').getByRole('button', { name: 'Borrar definitivamente' }).click();
+    await page.locator('#dialogo button.peligro').click();
+    await aviso('definitivamente');
+    ok('C-07.2 al confirmar, la entrada desaparece de la papelera y nada más', !(await enPapelera()).some((e) => e.titulo === titulo) && (await enPapelera()).length === lista.length - 1 && !(await todos()).some((r) => r.id === tema.id));
+    await buscar('');
+    await page.setViewportSize({ width: 420, height: 800 });
+    const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
+    ok('Papelera en 420 px: sin desplazamiento horizontal', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => e.titulo === 'Nota dentro del tema para borrar').map((e) => e.archivo) });
+    await recargar();
+  });
+
+  await seccion('D · Incrustaciones', async () => {
+    const lista = await todos();
+    const imagen = lista.find((r) => r.titulo === 'punto');
+    const pdf = lista.find((r) => r.tipo === 'pdf');
+    const origen = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Origen D de prueba', cuerpo: '# Uno\n\nPárrafo **uno** con <b>etiqueta</b>.\n\n## Dos\n\nPárrafo dos.\n\nOtro párrafo de dos.\n\n## Tres\n\nPárrafo tres.' });
+    const cuerpo = [`![[${origen.id}|Origen D de prueba]]`, `![[${origen.id}#Dos|Origen D de prueba]]`, '![[no-existe-d|Nada]]', `![[${imagen.id}|punto|40]]`, `![[${pdf.id}#page=1&height=300|Informe]]`, 'Texto con [un enlace](https://example.org/d) y `código`.'].join('\n\n');
+    const destino = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Destino D de prueba', cuerpo });
+    await page.evaluate(async ([id, c]) => fetch(`/api/recursos/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify({ cuerpo: `${c}\n\n![[${id}|Yo mismo]]` }) }), [destino.id, cuerpo]);
+    await recargar();
+    const abrir = async (titulo) => {
+      await nodo('Bandeja').click();
+      await buscar(titulo);
+      await filas().first().locator('.abrir').click();
+      await page.waitForFunction((t) => document.querySelector('#detalle .titulo-edit')?.value === t, titulo);
+      await buscar('');
+    };
+    await abrir('Destino D de prueba');
+    const cajas = page.locator('#detalle .md > .parrafo > .incrustacion');
+    await page.waitForFunction(() => !/Cargando…/.test(document.querySelector('#detalle .md')?.textContent ?? 'Cargando…'));
+    const completa = cajas.nth(0), parcial = cajas.nth(1);
+    ok('D-A el recurso incrustado se ve en el lugar, de solo lectura y con enlace al original',
+      /Párrafo uno con <b>etiqueta<\/b>\./.test(await completa.textContent()) && /Párrafo tres/.test(await completa.textContent()) && (await completa.locator('strong', { hasText: /^uno$/ }).count()) === 1
+      && (await completa.locator('textarea, input').count()) === 0 && (await completa.getByRole('button', { name: 'Abrir el original' }).count()) === 1 && (await completa.locator('b').count()) === 0);
+    ok('D-B una sección muestra solo esa parte', /Párrafo dos\./.test(await parcial.textContent()) && !/Párrafo uno|Párrafo tres/.test(await parcial.textContent()) && /› Dos/.test(await parcial.locator('.incrustacion-cabeza').textContent()));
+    const rotas = await page.locator('#detalle .md > .parrafo > .incrustacion.rota').allTextContents();
+    ok('D-F la incrustación rota y la circular avisan en su lugar y el resto sigue', rotas.length === 2 && /no existe/.test(rotas[0]) && /circular/.test(rotas[1]) && (await page.locator('#detalle .md a[href="https://example.org/d"]').count()) === 1 && (await page.locator('#detalle .md code', { hasText: /^código$/ }).count()) === 1, rotas.join(' | ').slice(0, 120));
+    const img = page.locator('#detalle .md .incrustacion img.vista');
+    await page.waitForFunction(() => document.querySelector('#detalle .md .incrustacion img.vista')?.complete);
+    ok('D-C la imagen incrustada respeta el ancho pedido', Math.round((await img.boundingBox()).width) === 40, `${Math.round((await img.boundingBox()).width)} px`);
+    const marco = page.locator('#detalle .md iframe.pdf-marco');
+    ok('D-D el PDF incrustado abre en la página y con el alto pedidos', /#page=1$/.test(await marco.getAttribute('src')) && Math.round((await marco.boundingBox()).height) === 300, await marco.getAttribute('src'));
+    const relaciones = await page.locator('#detalle .seccion', { hasText: 'Incrusta a' }).locator('.relaciones button').allTextContents();
+    ok('D-G el detalle lista «Incrusta a»', relaciones.includes('Origen D de prueba') && relaciones.includes('punto') && relaciones.length === 3, relaciones.join(', '));
+    // el original cambia y la incrustación lo refleja
+    await page.evaluate(async (id) => fetch(`/api/recursos/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify({ cuerpo: '# Uno\n\nTexto cambiado en el original.\n\n## Dos\n\nPárrafo dos.\n\nOtro párrafo de dos.' }) }), origen.id);
+    await recargar();
+    await page.waitForFunction(() => /Texto cambiado en el original/.test(document.querySelector('#detalle .md')?.textContent ?? ''), null, { timeout: 4000 }).catch(() => {});
+    ok('D-A la incrustación cambia cuando cambia el original', /Texto cambiado en el original/.test(await cajas.nth(0).textContent()));
+    // autocompletar
+    await page.locator('#detalle').getByRole('button', { name: 'Editar notas' }).click();
+    const area = page.locator('#detalle textarea');
+    await area.fill('');
+    await area.pressSequentially('Antes ![[zzzqqq');
+    const sinNada = await page.locator('#detalle .incrustables').textContent();
+    await area.fill('');
+    await area.pressSequentially('Antes ![[origen d de');
+    await page.locator('#detalle .incrustables button', { hasText: 'Origen D de prueba' }).click();
+    await page.locator('#detalle .incrustables button', { hasText: 'Todo el recurso' }).waitFor();
+    const ofrecidas = await page.locator('#detalle .incrustables button').allTextContents();
+    await page.locator('#detalle .incrustables button', { hasText: 'Bloque: Otro párrafo de dos.' }).click();
+    await page.waitForFunction(() => /\]\]$/.test(document.querySelector('#detalle textarea')?.value ?? ''));
+    const escrito = await area.inputValue();
+    const idBloque = escrito.match(/#\^([0-9a-f]{6})\|/)?.[1];
+    const origenAhora = await page.evaluate(async (id) => (await fetch(`/api/recursos/${id}`)).json(), origen.id);
+    ok('D-E al escribir «![[» se listan recursos, secciones y bloques, y solo se elige algo que existe', /solo se puede incrustar algo que existe/.test(sinNada) && ofrecidas.some((t) => /^Sección: Dos/.test(t)) && ofrecidas.some((t) => /^Bloque: Párrafo dos\./.test(t)), ofrecidas.length + ' opciones');
+    ok('D-B al incrustar un bloque se inserta la referencia y el id queda en el original', escrito === `Antes ![[${origen.id}#^${idBloque}|Origen D de prueba]]` && origenAhora.cuerpo.includes(`Otro párrafo de dos. ^${idBloque}`), escrito);
+    await page.locator('#detalle').getByRole('button', { name: 'Guardar notas' }).click();
+    await page.waitForFunction(() => /Otro párrafo de dos\./.test(document.querySelector('#detalle .md .incrustacion-cuerpo')?.textContent ?? ''), null, { timeout: 4000 }).catch(() => {});
+    const bloque = page.locator('#detalle .md .incrustacion').first();
+    ok('D-B el bloque incrustado muestra solo ese bloque, sin su id', (await bloque.locator('.incrustacion-cuerpo').textContent()) === 'Otro párrafo de dos.', await bloque.locator('.incrustacion-cuerpo').textContent());
+    await bloque.getByRole('button', { name: 'Abrir el original' }).click();
+    await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'Origen D de prueba');
+    const enQuien = await page.locator('#detalle .seccion', { hasText: 'Incrustado en' }).locator('.relaciones button').allTextContents();
+    ok('D-G «Abrir el original» lleva al recurso, que lista «Incrustado en»', enQuien.join() === 'Destino D de prueba', enQuien.join(', '));
+    await page.setViewportSize({ width: 420, height: 800 });
+    await page.locator('#detalle .relaciones button').first().click();
+    await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'Destino D de prueba');
+    const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
+    ok('Incrustaciones en 420 px: sin desplazamiento horizontal', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await pedir('/api/eliminar', { ids: [origen.id, destino.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => / D de prueba$/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+  });
+
+  await seccion('E · Futuros', async () => {
+    const porTitulo = async (t) => (await todos()).find((r) => r.titulo === t);
+    const dialogo = page.locator('#dialogo');
+    const enDetalle = (t) => page.waitForFunction((x) => document.querySelector('#detalle .titulo-edit')?.value === x, t);
+    const seccionDetalle = (patron) => page.locator('#detalle .seccion').filter({ has: page.locator('h2', { hasText: patron }) });
+    const etapa = (titulo) => page.locator('#lista .etapa').filter({ has: page.locator('.texto', { hasText: new RegExp(`^${titulo}$`) }) }).first();
+    const abrirEtapa = async (titulo) => { await etapa(titulo).click(); await enDetalle(titulo); };
+    const etapaNueva = async (boton, titulo, condicion) => {
+      await boton.click();
+      await dialogo.locator('input[type=text]').first().fill(titulo);
+      if (condicion) await dialogo.locator('input[type=text]').nth(1).fill(condicion);
+      await dialogo.locator('button[type=submit]').click();
+      const creada = await hasta(() => porTitulo(titulo));
+      await enDetalle(titulo);
+      return creada;
+    };
+    const futuros = () => page.locator('#lista .futuro[aria-label]');
+    const propios = ['Decisión E de prueba', 'Opción uno E', 'Opción dos E', 'Consecuencia A E', 'Consecuencia B E', 'Consecuencia C E'];
+
+    await nodo('Seguridad').click();
+    await abrirNuevo('Decisión');
+    await dialogo.locator('input[type=text]').fill('Decisión E de prueba');
+    const anuncio = await dialogo.locator('[role=status]').textContent();
+    await dialogo.locator('button[type=submit]').click();
+    const d = await hasta(() => porTitulo('Decisión E de prueba'));
+    await page.waitForFunction(() => document.querySelector('#lista h1')?.textContent === 'Decisión E de prueba');
+    const abreEnMapa = (await page.locator('#lista .mapa').count()) === 1;
+    await page.locator('#lista .ficha', { hasText: 'Filas' }).click(); // las historias E-A a E-F se comprueban en la vista de filas; el mapa, más abajo
+    ok('E-A crear una decisión: queda en el tema, con los criterios de su clase, y abre su vista de futuros',
+      d?.tipo === 'decision' && d.padres.includes('tema-seguridad') && d.criterios.join() === 'Esfuerzo,Riesgo,Reversibilidad,Mantenimiento' && /Esfuerzo/.test(anuncio) && abreEnMapa && /todavía no tiene opciones/.test(await page.locator('#lista .vacio').textContent()), d?.criterios?.join());
+
+    const agregarOpcion = page.locator('#lista').getByRole('button', { name: 'Agregar opción' });
+    const o1 = await etapaNueva(agregarOpcion, 'Opción uno E');
+    const o2 = await etapaNueva(agregarOpcion, 'Opción dos E');
+    await hasta(async () => (await futuros().count()) === 2);
+    ok('E-A las opciones cuelgan de la decisión y cada una abre un futuro', o1.padres.join() === d.id && o2.padres.join() === d.id && (await futuros().count()) === 2 && (await cuentaNodo('Decisión E de prueba')) === 2);
+
+    const a = await etapaNueva(futuros().first().getByRole('button', { name: 'Agregar consecuencia' }), 'Consecuencia A E');
+    await etapaNueva(page.locator('#detalle').getByRole('button', { name: 'Agregar consecuencia' }), 'Consecuencia B E', 'Solo si X');
+    await abrirEtapa('Opción uno E');
+    await etapaNueva(page.locator('#detalle').getByRole('button', { name: 'Agregar consecuencia' }), 'Consecuencia C E');
+    await hasta(async () => (await futuros().count()) === 3);
+    const caminos = () => page.locator('#lista .futuro[aria-label] .camino').evaluateAll((cs) => cs.map((x) => [...x.querySelectorAll('.etapa')].map((e) => `${e.querySelector('.condicion') ? `[${e.querySelector('.condicion').textContent}] ` : ''}${e.querySelector('.texto').textContent}`).join(' > ')).join(' | '));
+    ok('E-B una etapa admite varias ramas, a cualquier profundidad y con condición', (await caminos()) === 'Opción uno E > Consecuencia A E > [Solo si X] Consecuencia B E | Opción uno E > Consecuencia C E | Opción dos E', await caminos());
+    const estados = await page.locator('#lista .futuro-estado').allTextContents();
+    ok('E-D cada camino de una opción a una punta es una fila con su estado', estados.length === 3 && estados.every((x) => x === 'Abierto') && /^3 futuros$/.test(await page.locator('#lista .cuenta-futuros').textContent()), estados.join());
+
+    await abrirEtapa('Consecuencia A E');
+    const libres = (await todos()).filter((r, _, lista) => r.tipo === 'link' && /^[\w ]{16,60}$/.test(r.titulo) && lista.filter((x) => x.titulo.toLowerCase().includes(r.titulo.toLowerCase())).length === 1).slice(0, 2);
+    const conectar = async (fuente, sentido, n) => {
+      const s = seccionDetalle(/^Evidencia ·/);
+      await s.locator('select').selectOption(sentido);
+      await s.locator('.buscador input').fill(fuente.titulo);
+      await s.locator('.opciones button').filter({ hasText: fuente.titulo }).first().click();
+      const hecha = await hasta(async () => (await uno(a.id)).relaciones.some((x) => x.tipo === 'evidencia' && x.a === fuente.id && x.sentido === sentido));
+      await seccionDetalle(new RegExp(`^Evidencia · ${n}$`)).waitFor();
+      return hecha;
+    };
+    const e1 = await conectar(libres[0], 'en_contra', 1);
+    const e2 = await conectar(libres[1], 'a_favor', 2);
+    const cuenta = await hasta(async () => /1 a favor · 1 en contra/.test(await etapa('Consecuencia A E').textContent()));
+    ok('E-C conectar recursos como evidencia a favor y en contra de una etapa', Boolean(e1 && e2 && cuenta), await etapa('Consecuencia A E').textContent());
+    await seccionDetalle(/^Criterios$/).locator('label', { hasText: 'Esfuerzo' }).locator('select').selectOption('Alto');
+    const valorada = await hasta(async () => (await uno(a.id)).metacampos.Esfuerzo === 'Alto');
+    const seVe = await hasta(async () => /Esfuerzo: Alto/.test(await etapa('Consecuencia A E').textContent()));
+    ok('E-D la etapa se valora en los criterios de la decisión y la fila lo muestra', Boolean(valorada && seVe));
+    await page.waitForTimeout(400); // el detalle se vuelve a pintar tras guardar: no hay un dato que lo anuncie
+    const condicion = seccionDetalle(/^Lleva a ·/).locator('.relacion input');
+    await condicion.fill('Si cambia');
+    await condicion.press('Tab');
+    const cambiada = await hasta(async () => (await uno(a.id)).relaciones.some((x) => x.condicion === 'Si cambia'));
+    const enFila = await hasta(async () => (await etapa('Consecuencia B E').locator('.condicion').textContent()) === 'Si cambia');
+    ok('E-B la condición se edita desde la etapa de la que sale', Boolean(cambiada && enFila));
+    await page.waitForTimeout(400);
+    await seccionDetalle(/^Evidencia ·/).locator('.relacion .enlace', { hasText: libres[0].titulo }).click();
+    await enDetalle(libres[0].titulo);
+    const sirve = await seccionDetalle(/^Es evidencia de ·/).textContent();
+    ok('E-C el recurso conectado dice de qué es evidencia', /En contra/.test(sirve) && /Consecuencia A E/.test(sirve), sirve);
+
+    await page.locator('#lista').getByRole('button', { name: 'Ver la decisión' }).click();
+    await enDetalle('Decisión E de prueba');
+    const sc = seccionDetalle(/^Criterios de comparación$/);
+    await sc.locator('input').fill('Costo E');
+    await sc.getByRole('button', { name: 'Agregar criterio' }).click();
+    await sc.locator('.chip', { hasText: 'Costo E' }).waitFor();
+    await sc.getByRole('button', { name: 'Quitar el criterio Riesgo' }).click();
+    const criterios = await hasta(async () => { const c = (await uno(d.id)).criterios; return !c.includes('Riesgo') && c.includes('Costo E') ? c : null; });
+    const enCabecera = await hasta(async () => /Criterios: Esfuerzo · Reversibilidad · Mantenimiento · Costo E/.test(await page.locator('#lista .filtros').textContent()));
+    ok('E-A los criterios de la decisión se agregan y se quitan', Boolean(criterios && enCabecera), criterios?.join());
+
+    // E-F · descartar y elegir
+    const estadoDe = (n) => futuros().nth(n).locator('.futuro-estado').textContent();
+    const conMotivo = async (texto) => { if (texto) await dialogo.locator('textarea').fill(texto); await dialogo.locator('button[type=submit]').click(); };
+    await futuros().nth(2).getByRole('button', { name: 'Descartar este futuro' }).click();
+    await conMotivo('');
+    const sinMotivo = (await dialogo.evaluate((x) => x.open)) && !(await uno(o2.id)).descartada;
+    await conMotivo('No aplica E');
+    const descartada = await hasta(async () => (await uno(o2.id)).descartada);
+    await hasta(async () => (await estadoDe(2)) === 'Descartado');
+    ok('E-F descartar exige un motivo y deja el futuro como descartado, con su porqué', sinMotivo && descartada?.motivo === 'No aplica E' && (await estadoDe(2)) === 'Descartado' && /Por qué: No aplica E/.test(await futuros().nth(2).textContent()) && (await futuros().nth(2).getByRole('button', { name: 'Elegir este futuro' }).count()) === 0, await futuros().nth(2).locator('.motivo').textContent());
+
+    await abrirEtapa('Opción uno E');
+    await page.locator('#detalle').getByRole('button', { name: 'Descartar esta etapa' }).click();
+    const avisoDeDescarte = await dialogo.textContent();
+    await conMotivo('Prueba de etapa');
+    await hasta(async () => (await uno(o1.id)).descartada);
+    const todosDescartados = await hasta(async () => (await page.locator('#lista .futuro-estado').allTextContents()).join() === 'Descartado,Descartado,Descartado');
+    ok('E-F descartar una etapa descarta todos los futuros que pasan por ella', /los 2 futuros que pasan por esta etapa/.test(avisoDeDescarte) && Boolean(todosDescartados), avisoDeDescarte.slice(0, 110));
+    await page.locator('#detalle').getByRole('button', { name: 'Reabrir', exact: true }).click();
+    const reabierta = await hasta(async () => !(await uno(o1.id)).descartada);
+    const trasReabrir = await hasta(async () => (await page.locator('#lista .futuro-estado').allTextContents()).join() === 'Abierto,Abierto,Descartado');
+    ok('E-F reabrir la etapa devuelve sus futuros a abiertos', Boolean(reabierta && trasReabrir));
+
+    await futuros().nth(1).getByRole('button', { name: 'Elegir este futuro' }).click();
+    await conMotivo('Mejor camino E');
+    const eleccion = await hasta(async () => (await uno(d.id)).elegido);
+    await hasta(async () => (await estadoDe(1)) === 'Elegido');
+    ok('E-F elegir registra cuál, cuándo, por qué y qué estaba descartado', eleccion?.texto === 'Opción uno E → Consecuencia C E' && eleccion.motivo === 'Mejor camino E' && /^\d{4}-\d\d-\d\dT/.test(eleccion.fecha) && eleccion.descartados.length === 1 && eleccion.descartados[0].texto === 'Opción dos E' && eleccion.descartados[0].motivo === 'No aplica E' && (await estadoDe(1)) === 'Elegido', JSON.stringify(eleccion).slice(0, 160));
+    const resumenDeEstados = (await page.locator('#lista .cuenta-futuros').allTextContents()).join(' · ');
+    ok('E-F la cabecera cuenta elegidos, descartados y abiertos', resumenDeEstados === '3 futuros · 1 elegido · 1 descartado · 1 abierto', resumenDeEstados);
+    await page.locator('#lista').getByRole('button', { name: 'Ver la decisión' }).click();
+    await seccionDetalle(/^Elección$/).locator('strong', { hasText: 'Opción uno E → Consecuencia C E' }).waitFor();
+    const enDecision = await seccionDetalle(/^Elección$/).textContent();
+    ok('E-F la decisión muestra la elección con lo que se había descartado', /Mejor camino E/.test(enDecision) && /Opción dos E — No aplica E/.test(enDecision), enDecision.slice(0, 160));
+    const protegida = await pedir('/api/futuros/descartar', { etapa: o1.id, motivo: 'x' });
+    ok('E-F no se descarta una etapa del futuro elegido', /futuro elegido/.test(protegida.error ?? ''), protegida.error);
+    await futuros().nth(1).getByRole('button', { name: 'Quitar la elección' }).click();
+    const sinEleccion = await hasta(async () => !(await uno(d.id)).elegido);
+    await hasta(async () => (await estadoDe(1)) === 'Abierto');
+    ok('E-F quitar la elección deja el futuro abierto', Boolean(sinEleccion) && (await estadoDe(1)) === 'Abierto');
+    await page.waitForTimeout(400);
+
+    await page.locator('#lista').getByRole('button', { name: 'Ver como lista' }).click();
+    const tiposLista = await page.locator('#lista .fila .tipo').allTextContents();
+    await page.locator('#lista').getByRole('button', { name: 'Ver futuros' }).click();
+    ok('E-D «Ver como lista» muestra las etapas como recursos y «Ver futuros» vuelve', tiposLista.length === 5 && tiposLista.includes('opción') && tiposLista.includes('consecuencia') && (await futuros().count()) === 3, tiposLista.join());
+
+    await page.setViewportSize({ width: 420, height: 800 });
+    const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
+    ok('Futuros en 420 px: sin desplazamiento horizontal', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
+    await page.setViewportSize({ width: 1366, height: 900 });
+
+    await page.waitForTimeout(400);
+    await page.locator('#detalle').getByRole('button', { name: 'Eliminar', exact: true }).click();
+    const pregunta = await dialogo.textContent();
+    await dialogo.locator('button[type=submit]').click();
+    const seFue = await hasta(async () => !(await todos()).some((r) => propios.includes(r.titulo)));
+    ok('Eliminar una decisión se lleva sus opciones y consecuencias', /Se incluyen las 5 opciones y consecuencias/.test(pregunta) && Boolean(seFue), pregunta.slice(0, 120));
+    await page.locator('#aviso button', { hasText: 'Deshacer' }).click();
+    const volvio = await hasta(async () => { const r = (await todos()).find((x) => x.id === o1.id); return r && r.relaciones.length === 2 ? r : null; });
+    ok('«Deshacer» devuelve la decisión con sus caminos', Boolean(volvio) && (await uno(a.id)).relaciones.length === 3);
+    await pedir('/api/eliminar', { ids: (await todos()).filter((r) => r.id === d.id || r.padres.includes(d.id)).map((r) => r.id) });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => propios.includes(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+  });
+
+  await seccion('Futuros · mapa', async () => {
+    const porTitulo = async (t) => (await todos()).find((r) => r.titulo === t);
+    const enBandejaAntes = await cuentaNodo('Bandeja');
+    const decisionesAntes = await cuentaNodo('Futuros');
+    await nodo('Futuros').click();
+    await page.locator('#lista .pregunta').fill('Decisión M de prueba');
+    await page.locator('#lista .ficha', { hasText: 'Personal' }).click();
+    const anuncio = await page.locator('#lista .nueva-decision [role=status]').textContent();
+    await page.locator('#lista .pregunta').press('Enter');
+    await page.locator('#lista .mapa').waitFor();
+    const d = await hasta(() => porTitulo('Decisión M de prueba'));
+    const conCursor = () => page.evaluate(() => document.activeElement?.closest('.cuadro')?.dataset.cuadro ?? null);
+    ok('Mapa: la portada crea la decisión con una pregunta y un tipo, y abre el mapa listo para escribir', d?.clase === 'personal' && d.criterios.join() === 'Costo,Tiempo,Impacto,Reversibilidad' && /Costo/.test(anuncio) && (await conCursor()) === '', d?.criterios?.join());
+    ok('Mapa: una decisión sin tema está en «Futuros», no en la Bandeja ni entre los temas', (await cuentaNodo('Futuros')) === decisionesAntes + 1 && (await cuentaNodo('Bandeja')) === enBandejaAntes && (await nodo('Decisión M de prueba').count()) === 0 && (await page.locator('#arbol .nodo[aria-current="true"] .nombre').textContent()) === 'Futuros');
+
+    // se escribe y se pulsa Enter, una tras otra, sin diálogos
+    const escribir = async (titulo, condicion) => {
+      await page.keyboard.type(titulo);
+      if (condicion) { await page.keyboard.press('Tab'); await page.keyboard.type(condicion); }
+      await page.keyboard.press('Enter');
+      await page.locator('#lista .carta .texto', { hasText: new RegExp(`^${titulo}$`) }).first().waitFor();
+      return porTitulo(titulo);
+    };
+    const o1 = await escribir('Opción uno M');
+    const o2 = await escribir('Opción dos M');
+    ok('Mapa: las opciones se agregan escribiendo y pulsando Enter, una tras otra', o1?.padres.join() === d.id && o2?.padres.join() === d.id && (await conCursor()) === '' && (await page.locator('#dialogo[open]').count()) === 0);
+    await page.getByRole('button', { name: 'Agregar qué pasa después de Opción uno M' }).click();
+    const a = await escribir('Consecuencia A M');
+    const b = await escribir('Consecuencia B M', 'Solo si M');
+    const o1Ahora = await uno(o1.id);
+    ok('Mapa: el «+» de una tarjeta agrega varias consecuencias seguidas, con condición', o1Ahora.relaciones.length === 2 && o1Ahora.relaciones[1].condicion === 'Solo si M' && (await conCursor()) === o1.id && (await page.locator('#lista .carta .condicion').textContent()) === 'Solo si M');
+    await page.keyboard.press('Escape');
+    ok('Mapa: Esc cierra el cuadro de escritura', (await page.locator('#lista .cuadro').count()) === 1);
+    const puntas = () => page.locator('#lista .fin .futuro-estado').allTextContents();
+    ok('Mapa: cada punta es un futuro con su estado', (await puntas()).join() === 'Futuro 1 · Abierto,Futuro 2 · Abierto,Futuro 3 · Abierto', (await puntas()).join());
+
+    await page.getByRole('button', { name: 'Plegar lo que sigue a Opción uno M' }).click();
+    const plegado = (await page.locator('#lista .carta').count()) === 2 && /2/.test(await page.getByRole('button', { name: 'Desplegar lo que sigue a Opción uno M' }).textContent());
+    await page.getByRole('button', { name: 'Desplegar lo que sigue a Opción uno M' }).click();
+    ok('Mapa: una rama se pliega, dice cuántos futuros guarda, y se despliega', plegado && (await page.locator('#lista .carta').count()) === 4);
+
+    await page.getByRole('button', { name: 'Descartar el futuro 3' }).click();
+    await page.locator('#dialogo textarea').fill('No aplica M');
+    await page.locator('#dialogo button[type=submit]').click();
+    await hasta(async () => (await uno(o2.id)).descartada);
+    await page.getByRole('button', { name: 'Elegir el futuro 2' }).click();
+    await page.locator('#dialogo button[type=submit]').click();
+    const eleccion = await hasta(async () => (await uno(d.id)).elegido);
+    await page.locator('#lista .fin.elegido').waitFor();
+    const marcadas = await page.locator('#lista .carta.en-elegido .texto').allTextContents();
+    ok('Mapa: se descarta y se elige desde la punta, y el camino elegido queda resaltado', eleccion?.texto === 'Opción uno M → Consecuencia B M' && eleccion.descartados.length === 1 && (await puntas()).join() === 'Futuro 1 · Abierto,Futuro 2 · Elegido,Futuro 3 · Descartado' && marcadas.join() === 'Opción uno M,Consecuencia B M', marcadas.join());
+
+    await page.locator('#lista .carta', { hasText: 'Consecuencia A M' }).click();
+    await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'Consecuencia A M');
+    ok('Mapa: pulsar una tarjeta abre su detalle, con evidencia y criterios', (await page.locator('#detalle .seccion h2', { hasText: /^Evidencia ·/ }).count()) === 1 && (await page.locator('#detalle .seccion h2', { hasText: /^Criterios$/ }).count()) === 1);
+    await page.locator('#lista .ficha', { hasText: 'Filas' }).click();
+    const enFilas = await page.locator('#lista .futuro[aria-label]').count();
+    await page.locator('#lista .ficha', { hasText: 'Mapa' }).click();
+    ok('Mapa: se cambia entre mapa y filas sin perder nada', enFilas === 3 && (await page.locator('#lista .fin').count()) === 3);
+
+    // E-E · subdecisiones: una etapa abre otra decisión
+    await page.getByRole('button', { name: 'Agregar qué pasa después de Consecuencia A M' }).click();
+    await page.keyboard.type('Proveedor M de prueba');
+    await page.locator('#lista .cuadro').getByRole('button', { name: 'Es otra decisión' }).click();
+    const ficha = page.locator('#lista .subdecision', { hasText: 'Proveedor M de prueba' });
+    await ficha.waitFor();
+    const sub = await porTitulo('Proveedor M de prueba');
+    const aAhora = await uno(a.id);
+    ok('Subdecisión: «Es otra decisión» la abre desde la etapa, con el tipo de la decisión madre, y queda bajo su tarjeta', sub?.tipo === 'decision' && sub.clase === 'personal' && sub.padres.length === 0 && aAhora.relaciones.some((x) => x.tipo === 'abre' && x.a === sub.id) && /Sin opciones todavía/.test(await ficha.textContent()) && (await page.locator('#lista .fin').count()) === 3 && (await page.locator('#lista .cuadro').count()) === 1, await ficha.textContent());
+    await ficha.click();
+    await page.waitForFunction(() => document.querySelector('#lista h1')?.textContent === 'Proveedor M de prueba');
+    const saleDe = await page.locator('#lista .sale-de').textContent();
+    await page.locator('#lista .cuadro input').first().click();
+    const opS = await escribir('Opción S M');
+    ok('Subdecisión: tiene su propio mapa y dice de qué etapa sale', /Sale de «Consecuencia A M» en Decisión M de prueba/.test(saleDe) && opS?.padres.join() === sub.id && (await puntas()).join() === 'Futuro 1 · Abierto', saleDe);
+    await page.locator('#lista .sale-de .enlace').click();
+    await page.waitForFunction(() => document.querySelector('#lista h1')?.textContent === 'Decisión M de prueba');
+    await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'Consecuencia A M');
+    const enDetalle = await page.locator('#detalle .seccion').filter({ has: page.locator('h2', { hasText: /^Abre decisiones · 1$/ }) }).textContent();
+    ok('Subdecisión: se vuelve a la decisión madre, y la tarjeta y el detalle de la etapa dicen cómo va', /1 futuro, sin elegir/.test(await ficha.textContent()) && /Proveedor M de prueba/.test(enDetalle) && (await puntas()).length === 3, await ficha.textContent());
+    const vuelta = await pedir('/api/relaciones', { de: opS.id, tipo: 'abre', a: d.id });
+    ok('Subdecisión: una decisión no puede abrirse a sí misma por medio de sus subdecisiones', /lleva de vuelta/.test(vuelta.error ?? ''), vuelta.error);
+
+    await page.setViewportSize({ width: 420, height: 800 });
+    const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
+    ok('Mapa en 420 px: la página no se desplaza a lo ancho (el mapa se desplaza por dentro)', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
+    await page.setViewportSize({ width: 1366, height: 900 });
+
+    await page.locator('#lista').getByRole('button', { name: '‹ Futuros' }).click();
+    const tarjeta = await page.locator('#lista .decision-carta', { hasText: 'Decisión M de prueba' }).textContent();
+    ok('Mapa: la portada lista la decisión con su resumen', /Elegido: Opción uno M → Consecuencia B M/.test(tarjeta) && /2 opciones · 3 futuros · 1 descartado/.test(tarjeta), tarjeta);
+    const tarjetaSub = await page.locator('#lista .decision-carta', { hasText: 'Proveedor M de prueba' }).textContent();
+    ok('Subdecisión: la portada la lista y dice de qué etapa sale', /Sale de «Consecuencia A M»/.test(tarjetaSub) && /1 opción · 1 futuro/.test(tarjetaSub), tarjetaSub);
+    await pedir('/api/eliminar', { ids: (await todos()).filter((r) => / M$| M de prueba$/.test(r.titulo)).map((r) => r.id) });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => / M$| M de prueba$/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+  });
+
+  await seccion('Futuros · sugerencias', async () => {
+    // E-G: una palabra que esté en el título de exactamente dos links da dos sugerencias conocidas: una se acepta y la otra se oculta.
+    const links = (await todos()).filter((r) => r.tipo === 'link');
+    const palabras = [...new Set(links.flatMap((r) => r.titulo.toLowerCase().match(/\b[a-z]{9,}\b/g) ?? []))].filter((p) => !p.endsWith('s'));
+    const conPalabra = (p) => links.filter((r) => new RegExp(`\\b${p}\\b`, 'i').test(r.titulo));
+    const distintos = ([a, b]) => !a.titulo.includes(b.titulo) && !b.titulo.includes(a.titulo);
+    const palabra = palabras.find((p) => conPalabra(p).length === 2 && distintos(conPalabra(p)));
+    const [f1, f2] = conPalabra(palabra);
+    const titulo = `${palabra[0].toUpperCase()}${palabra.slice(1)} Gsug`;
+    await nodo('Futuros').click();
+    await page.locator('#lista .pregunta').fill('Decisión G de prueba');
+    await page.locator('#lista .pregunta').press('Enter');
+    await page.locator('#lista .mapa').waitFor();
+    await page.keyboard.type(titulo);
+    await page.keyboard.press('Enter');
+    const carta = page.locator('#lista .carta', { hasText: titulo });
+    await carta.waitFor();
+    await page.keyboard.press('Escape');
+    const o = (await todos()).find((r) => r.titulo === titulo);
+    await carta.click();
+    await page.waitForFunction((x) => document.querySelector('#detalle .titulo-edit')?.value === x, titulo);
+    const evidencia = page.locator('#detalle .seccion').filter({ has: page.locator('h2', { hasText: /^Evidencia ·/ }) });
+    const fila = (r) => evidencia.locator('.sugerencia').filter({ has: page.locator('.enlace', { hasText: r.titulo }) }).first();
+    await fila(f1).waitFor();
+    const texto = await fila(f1).textContent();
+    const marcas = await evidencia.locator('.sugerencia .marca').allTextContents();
+    ok('E-G una etapa sugiere como evidencia los recursos que comparten palabras con su título, y dice por cuáles',
+      (await fila(f2).count()) === 1 && texto.includes(`Por: ${palabra}`) && /Sugerencias · \d/.test(await evidencia.locator('.sugerencias').textContent()), texto);
+    const estilo = await fila(f1).locator('.marca').evaluate((e) => getComputedStyle(e).borderTopStyle);
+    ok('E-G las sugerencias se distinguen a la vista y no se guardan', marcas.length >= 2 && marcas.every((m) => m === 'Sugerido') && estilo === 'dashed' && (await uno(o.id)).relaciones.length === 0 && (await evidencia.locator('h2').textContent()) === 'Evidencia · 0', `${marcas.length} · ${estilo}`);
+
+    await fila(f2).locator('button', { hasText: /^No sirve$/ }).click();
+    const oculta = await hasta(async () => (await fila(f2).count()) === 0);
+    ok('E-G «No sirve» quita la sugerencia de la vista sin escribir nada', Boolean(oculta) && (await fila(f1).count()) === 1 && (await uno(o.id)).relaciones.length === 0);
+    await fila(f1).locator('button', { hasText: /^En contra$/ }).click();
+    const aceptada = await hasta(async () => (await uno(o.id)).relaciones.some((x) => x.tipo === 'evidencia' && x.a === f1.id && x.sentido === 'en_contra'));
+    await page.locator('#detalle .seccion h2', { hasText: /^Evidencia · 1$/ }).waitFor();
+    ok('E-G aceptar una sugerencia la guarda como evidencia con su sentido y deja de sugerirse', Boolean(aceptada) && (await fila(f1).count()) === 0 && (await evidencia.locator('.relacion:not(.sugerencia) .enlace', { hasText: f1.titulo }).count()) === 1 && (await uno(o.id)).relaciones.length === 1);
+
+    const ids = (await todos()).filter((r) => r.id === o.id || r.titulo === 'Decisión G de prueba').map((r) => r.id);
+    await pedir('/api/eliminar', { ids });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => e.titulo === titulo || e.titulo === 'Decisión G de prueba').map((e) => e.archivo) });
+    await recargar();
+  });
+
+  await seccion('Ventana angosta', async () => {
+    await page.setViewportSize({ width: 420, height: 800 });
+    await nodo('Todos').click();
+    await filas().first().locator('.abrir').click();
+    await page.locator('#detalle .titulo-edit').waitFor();
+    const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
+    await abrirNuevo();
+    const dlg = await page.locator('#dialogo').boundingBox();
+    ok('Ventana de 420 px: sin desplazamiento horizontal y el diálogo cabe', ancho[0] <= ancho[1] && dlg.x >= 0 && dlg.x + dlg.width <= 420, `página ${ancho[0]}/${ancho[1]} · diálogo ${Math.round(dlg.width)} px`);
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1366, height: 900 });
+  });
+
+  await seccion('Aspecto', async () => {
+    await nodo('Bandeja').click();
+    await filas().first().locator('.abrir').click();
+    await page.locator('#detalle .titulo-edit').waitFor();
+    await page.getByRole('button', { name: 'Recargar datos' }).click();
+    await aviso('Datos recargados');
+    ok('No aparece el texto «null» en pantalla', !/null/.test(await page.evaluate(() => document.body.innerText)));
+    const fuera = await page.evaluate(() => { const limite = document.querySelector('#arbol').getBoundingClientRect().right - 12; return [...document.querySelectorAll('#arbol .cuenta')].filter((c) => c.getBoundingClientRect().right > limite + 1).length; });
+    ok('Las cantidades del árbol no se salen de su columna', fuera === 0, `${fuera} fuera`);
+  });
+  const html = await page.evaluate(() => document.querySelectorAll('#lista script, #detalle script, #lista iframe').length);
+  ok('Ningún texto de un recurso terminó como HTML ejecutable', html === 0);
+  ok('Sin errores en la consola del navegador', errores.filter((e) => !/40[0-9]|41[35]/.test(e)).length === 0, errores.filter((e) => !/40[0-9]|41[35]/.test(e)).slice(0, 3).join(' | ') || undefined);
+  return R.join('\n');
+}

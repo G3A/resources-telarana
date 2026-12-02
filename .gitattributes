@@ -1,0 +1,10 @@
+# El servidor y los scripts escriben con LF: el repositorio y las copias clonadas también, en cualquier sistema.
+* text=auto eol=lf
+
+# Adjuntos del vault: nunca se tocan sus bytes.
+*.pdf  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary

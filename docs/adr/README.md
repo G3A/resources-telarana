@@ -1,0 +1,17 @@
+# Registro de decisiones de arquitectura
+
+| # | Decisión | Estado |
+|---|---|---|
+| [0001](0001-almacenamiento-en-archivos-markdown.md) | Almacenamiento en archivos Markdown | Aceptada |
+| [0002](0002-sin-framework-ni-dependencias.md) | Interfaz sin framework y servidor sin dependencias | Aceptada; confirmada para Futuros en el ADR 0012; a revisar con el árbol de nodos compartidos, el grafo o el editor de funciones |
+| [0003](0003-origen-chat-propio-de-teams.md) | Origen de datos: el chat propio de Teams por Microsoft Graph | Aceptada; sincronización desactivada desde el 2026-12-01 |
+| [0004](0004-modelo-de-recurso-y-anidacion.md) | Modelo de recurso, identidad y anidación | Aceptada |
+| [0005](0005-vista-previa-desde-la-pagina.md) | La vista previa de los links se obtiene de cada página | Aceptada |
+| [0006](0006-unir-sin-borrar.md) | Unir duplicados y citas sin borrar archivos | Aceptada |
+| [0007](0007-clasificacion-por-reglas.md) | Clasificación inicial por reglas, sin modelo de lenguaje | Aceptada |
+| [0008](0008-seguridad-del-servidor-local.md) | Protecciones del servidor local | Aceptada |
+| [0009](0009-alcance-de-la-primera-version.md) | Alcance de la primera versión | Aceptada |
+| [0010](0010-papelera-creacion-y-subidas-desde-la-interfaz.md) | Eliminar, crear y subir archivos desde la interfaz | Aceptada |
+| [0011](0011-incrustaciones-y-markdown-propio.md) | Incrustaciones por id con alias y Markdown interpretado a mano | Aceptada |
+| [0012](0012-relaciones-con-tipo-y-futuros.md) | Relaciones con tipo y modelo de Futuros | Aceptada |
+| [0013](0013-sugerencias-de-evidencia-por-reglas.md) | Sugerencias de evidencia por reglas, calculadas y sin guardar | Aceptada |

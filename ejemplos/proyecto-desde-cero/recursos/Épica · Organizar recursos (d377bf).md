@@ -1,0 +1,10 @@
+---
+id: "local-1796241532985-d377bf"
+tipo: "tema"
+titulo: "Épica · Organizar recursos"
+padres: ["local-1796241532979-cf7011"]
+metacampos: {}
+creado: "2026-12-02T19:58:52.985Z"
+---
+
+

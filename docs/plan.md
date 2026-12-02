@@ -1,0 +1,282 @@
+# Plan de Telaraña de recursos
+
+Actualizado el 2026-12-02 en la noche. Las decisiones detrás de este plan están en [`adr/`](adr/README.md) y los mockups en el [lienzo de diseño](https://claude.ai/artifact/PacN52LzqT4ZNxDMSmQw3J).
+
+## Objetivo
+
+Tener en un solo lugar los links, textos e imágenes que el usuario se envió a sí mismo por Teams, organizados por temas, con anidación sin límite de niveles y metacampos para enriquecer cada recurso. La primera versión cubre recursos, futuros (decisiones con sus caminos posibles) e incrustaciones al estilo Obsidian.
+
+## Estado
+
+| Fase | Qué incluye | Estado |
+|---|---|---|
+| 1 · Prueba de acceso | Registro en Entra ID y lectura del chat propio | Hecha |
+| 2 · Importación | Historial completo a archivos Markdown e imágenes | Hecha |
+| 3 · Vista previa de links | Título y descripción de cada página | Hecha (485 de 618 links) |
+| 4 · Limpieza | Unión de duplicados y de mensajes citados | Hecha |
+| 5 · Clasificación inicial | Temas por palabras clave y cercanía | Hecha (636 de 715) |
+| 6 · Aplicación: recursos | Árbol, lista, detalle, metacampos, anidación en lote | Hecha y verificada en navegador (bloque A del [backlog](backlog.md)) |
+| 6b · Revisar la clasificación | Ver cómo se clasificó, mover entre temas, renombrar y unir temas; repartir la Bandeja y dividir los temas grandes | Hecha: herramientas (bloque B), una primera reclasificación de los datos y la revisión aprobada por el usuario, todo el 2026-12-02; la Bandeja quedó vacía y no queda nada «por cercanía» |
+| 7 · Crear recursos a mano | Links, notas, imágenes y PDF desde la interfaz | Hecha (bloque C) |
+| 7b · Borrar entradas | Enviar a la papelera uno o varios recursos desde la interfaz, con «Deshacer»; la vista «Papelera» muestra cada entrada de solo lectura, la restaura o la borra definitivamente | Hecha (C-06, C-07 y C-08, [ADR 0010](adr/0010-papelera-creacion-y-subidas-desde-la-interfaz.md)) |
+| 8 · Incrustaciones | Notas como Markdown; `![[...]]` de recursos, secciones, bloques, imágenes y PDF | Hecha y verificada en navegador (bloque D, [ADR 0011](adr/0011-incrustaciones-y-markdown-propio.md)) |
+| 9 · Futuros | Decisiones, opciones, consecuencias, evidencia, vistas de filas y árbol, sugerencias | Hecha y verificada en navegador (bloque E: E-A a E-G, [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md) y [ADR 0013](adr/0013-sugerencias-de-evidencia-por-reglas.md)) |
+| 9b · Vault de ejemplo | `ejemplos/proyecto-desde-cero/`: esta misma aplicación llevada desde cero como proyecto de software (visión, requisitos, ADR, Futuros, iteraciones, calidad), para ver cómo se usa. 124 recursos, con 7 decisiones, 2 PDF (uno de 3 páginas) e incrustaciones de secciones, bloques y PDF. Los 5 ADR son decisiones de Futuros: sus notas son el registro (Contexto, Decisión, Consecuencias) y su mapa, las opciones comparadas; las otras 2 son una subdecisión del ADR 0001 y la del grafo, abierta | Hecho y revisado en Edge el 2026-12-02; los ADR pasaron de notas a decisiones el 2026-12-02 en la noche, sin revisar aún en el navegador |
+| 9c · Correcciones tras revisar en navegador | El número de cada tema es lo que muestra su lista (antes contaba las etapas de las decisiones y la lista no traía lo de los subtemas); el extracto de la lista va sin marcas de Markdown; el detalle muestra la ruta real del archivo | Hechas el 2026-12-02 en la noche; los 73 nodos del árbol revisados en Edge (47 en una copia de los datos y 26 en el ejemplo) |
+| 9d · Mitigar los riesgos de esas correcciones | Fichas «En:» para acotar la lista de un tema grande a lo directo o a un subtema; el extracto nombra lo incrustado («Título» o «Título › Sección»); PDF de varias páginas comprobado incrustado y en otra pestaña; la verificación de interfaz trae sus propios datos de prueba | Hechas el 2026-12-02 en la noche; 99 pruebas y 144 de 144 comprobaciones en Edge |
+| 10 · Telaraña | Vista de grafo | Pospuesta por el usuario el 2026-12-02: se retoma cuando haya una pregunta que el árbol no resuelva |
+| Diferido | Motor de funciones, conexiones, código como datos, «Convertir en producto» | Solo diseñado ([ADR 0009](adr/0009-alcance-de-la-primera-version.md)) |
+| **V2** · Que el conocimiento evolucione | Proteger lo construido, una sola fuente entre `docs/` y el vault, links y relaciones con tipo, captura, tiempo y repaso | Definida el 2026-12-02 en la noche: 42 historias en el bloque G del [backlog](backlog.md). Hechas G-01 (el proyecto en git) y G-11. D-05 y D-06 tomadas; quedan abiertas D-07 a D-10 y confirmar el alcance de la D-04 |
+
+## Los datos hoy
+
+| | Cantidad |
+|---|---|
+| Mensajes leídos del chat | 656 |
+| Recursos en `datos/recursos/` | 678 (40 temas, 18 de ellos en la raíz; 633 de contenido; y 5 de Futuros) |
+| Links / imágenes / textos | 523 / 48 / 62 |
+| Decisiones / opciones / consecuencias | 1 / 1 / 3 («java o nodejs para esta aplicación?») |
+| Recursos clasificados en temas | Los 633; ninguno queda marcado «por cercanía» |
+| En la Bandeja | 0 (las decisiones sin tema no cuentan aquí, están en «Futuros») |
+| Links con metacampos | 523 con `formato`; además `canal` en 52 (los videos) y `autor` en 50 (donde el dominio es de una persona conocida). Ningún recurso tiene `estado` |
+| Links con otro link anidado | 2: «Validate and sanitize incoming data» (en Seguridad) contiene un link de GitHub, y «Kent Beck» (en TDD y pruebas unitarias) contiene «The unit testing diet». Por eso aparecen en el árbol como si fueran subtemas; el usuario decide si los deja así |
+| Archivos en la papelera | 3 (Guardariel, rivalquest y medium.com/@bytewise010, que nadie sabía qué eran); el usuario vació el resto |
+
+Cifras contadas el 2026-12-02 al final del día, sobre los archivos; cambian con el uso (en la mañana eran 741 recursos y 20 en la Bandeja). El 2026-12-02 en la tarde los 54 fragmentos de los hilos de comentarios de YouTube (más los 3 de un hilo en «JPA, Hibernate y bases de datos») se unieron en 9 notas, una por hilo: el texto se conserva y los avatares, links a perfiles y «hace N años» pasaron a la papelera. Después se aplicó la revisión aprobada por el usuario: 11 de los 14 «por cercanía» confirmados o movidos, 14 de los 16 de la Bandeja ubicados (con los temas nuevos «Herramientas», «Negocio y emprendimiento» y «Personal»), la nota vacía «.» a la papelera y título descriptivo para las 43 imágenes que se llamaban «Imagen del…». Al final del día el usuario resolvió los 2 que quedaban en la Bandeja, vació la papelera y mandó a ella los 3 «por cercanía» sin identificar. La copia de la mañana en `respaldos/` ya no existe; antes de unir los hilos se guardó `respaldos/recursos-20261202-124327/` y `respaldos/imagenes-20261202-124327/`, y antes de la revisión `respaldos/recursos-20261202-124635/`. Esas dos reorganizaciones se hicieron con scripts de un solo uso que no quedaron en el proyecto: no se pueden repetir tal cual, pero su resultado está en los archivos y lo anterior, en los respaldos.
+
+La sincronización con Teams está desactivada: el registro de la aplicación en Entra ID se eliminó después de importar ([ADR 0003](adr/0003-origen-chat-propio-de-teams.md)).
+
+## Cómo se llegó a los datos actuales
+
+Resumen: cinco pasos independientes, cada uno un script que se puede repetir, llevaron los mensajes de Teams a recursos clasificados.
+
+```mermaid
+flowchart TD
+    A["1 · extraer.mjs<br/>Graph · chat 48:notes · Chat.Read delegado"] --> B["2 · 656 mensajes → 749 recursos<br/>datos/recursos + datos/imagenes"]
+    B --> C["3 · enriquecer.mjs<br/>HTTP a cada página · título y descripción"]
+    C --> D["4 · unir.mjs<br/>29 copias y 3 comentarios → datos/_papelera"]
+    D --> E["5 · clasificar.mjs<br/>palabras clave y cercanía · 16 temas"]
+    E --> F["6 · servidor.mjs + web/<br/>organizar a mano lo que falta"]
+```
+
+Sin confirmar: que el identificador `48:notes` siga funcionando si se vuelve a registrar una aplicación, y que el permiso `Files.Read` baste para descargar adjuntos.
+
+## Arquitectura
+
+### N2 · Contenedores
+
+```mermaid
+flowchart LR
+    U["Usuario"]:::persona
+    subgraph local["Telaraña · computador del usuario"]
+        WEB["Interfaz web<br/>HTML, CSS y JS nativos"]:::spa
+        SRV["Servidor local<br/>Node, sin dependencias · 127.0.0.1:4173"]:::cont
+        SCR["Scripts de línea de comandos<br/>extraer, enriquecer, unir, clasificar"]:::cont
+        MD[("Carpeta datos/<br/>Markdown + YAML, imágenes")]:::cont
+    end
+    G["Microsoft Graph<br/>(sincronización desactivada)"]:::ext
+    P["Sitios web de los links"]:::ext
+
+    U -->|navegador| WEB
+    U -->|ejecuta| SCR
+    WEB -->|"REST / JSON + cabecera propia"| SRV
+    SRV -->|lee y escribe archivos| MD
+    SRV -->|"HTTP GET sin sesión · solo «Traer datos de la página»"| P
+    SCR -->|lee y escribe archivos| MD
+    SCR -.->|"REST / JSON + token delegado"| G
+    SCR -->|"HTTP GET sin sesión"| P
+
+    classDef persona fill:#083F75,color:#fff,stroke:#083F75
+    classDef cont fill:#23A2D9,color:#fff,stroke:#23A2D9
+    classDef spa fill:#138D90,color:#fff,stroke:#138D90
+    classDef ext fill:#8C8496,color:#fff,stroke:#8C8496
+```
+
+### Archivos del proyecto
+
+| Archivo | Para qué |
+|---|---|
+| `servidor.mjs` | Servidor local: sirve la interfaz y la API sobre `datos/` |
+| `web/` | Interfaz: `index.html`, `app.js`, `estilos.css`, `markdown.js` (intérprete de Markdown e incrustaciones) y `futuros.js` (reglas de decisiones, relaciones, caminos y sugerencias); los dos últimos no usan DOM y también los usa el servidor |
+| `extraer.mjs` | Importa el chat de Teams (`--crudo` guarda los mensajes originales). Lee el tenant y la aplicación de Entra ID de `TELARANA_TENANT` y `TELARANA_CLIENT_ID` |
+| `enriquecer.mjs` | Trae la vista previa de los links (`--reintentar`, `--prueba <url>`) |
+| `unir.mjs` | Une duplicados y mensajes citados (`--aplicar`) |
+| `clasificar.mjs` | Clasifica la Bandeja por temas (`--aplicar`, `--muestra`) |
+| `.gitignore`, `.gitattributes` | Lo que no entra al repositorio (`datos/`, `respaldos/`, `.playwright-cli/`) y finales de línea LF, con PDF e imágenes como binarios |
+| `datos/` | `recursos/`, `imagenes/`, `archivos/` (PDF subidos), `_crudo/`, `_papelera/`, `_sincronizacion.json` |
+| `ejemplos/` | Vault de ejemplo `proyecto-desde-cero/`: esta misma aplicación llevada como proyecto de software (visión, requisitos, ADR, Futuros, iteraciones). Se crea con `node ejemplos/crear-ejemplo.mjs --rehacer`, que usa la API del servidor y nunca toca `datos/` |
+| `pruebas/` | Pruebas automáticas del servidor y de los scripts; `interfaz/` verifica la aplicación en un navegador |
+
+### Formato de un recurso
+
+```markdown
+---
+id: "teams-1700000000001-1"
+tipo: "link"
+titulo: "Guía del modelo C4"
+url: "https://c4model.com/"
+padres: ["tema-arquitectura"]
+metacampos: {"prioridad":"alta"}
+vista_previa: {"titulo":"…","descripcion":"…","sitio":"…","consultado":"2026-12-01"}
+clasificado_por: "palabras"
+origen:
+  fuente: teams
+  mensaje_id: "1700000000001"
+  fecha: "2026-11-28T14:02:00Z"
+---
+
+La nota que venía en el mismo mensaje.
+```
+
+Las opciones y consecuencias de una decisión llevan además `relaciones`, una lista de relaciones con tipo que salen de ese recurso: `{"tipo":"lleva_a","a":"<id>","condicion":"…"}` `{"tipo":"evidencia","a":"<id>","sentido":"a_favor"}` y `{"tipo":"abre","a":"<id de otra decisión>"}`. Una etapa descartada lleva `descartada` (motivo y fecha). Una decisión guarda `clase`, `criterios` y, si ya se eligió, `elegido` (camino, fecha, motivo y lo que estaba descartado) ([ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md)).
+
+El cuerpo es Markdown y puede incrustar otros recursos: `![[id|Título]]` (todo), `![[id#Encabezado|Título]]` (una sección), `![[id#^abc123|Título]]` (un bloque), `![[id|Título|300]]` (una imagen con ancho) y `![[id#page=3&height=400|Título]]` (un PDF).
+
+## Cómo se prueba
+
+- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 99 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`.
+- **Interfaz:** `node pruebas/interfaz/preparar.mjs` copia los datos y da los pasos para correr 144 comprobaciones en Edge con playwright-cli ([detalle](../pruebas/interfaz/LEEME.md)). Última corrida: 2026-12-02 en la noche, 144 de 144. La copia lleva datos de prueba agregados (relleno en la Bandeja, un tema con recursos «por cercanía» y una imagen en la papelera), así no depende de cómo estén los datos reales.
+- **Vault de ejemplo:** `node ejemplos/crear-ejemplo.mjs --rehacer` lo vuelve a crear con la API del servidor. Para abrirlo: `$env:TELARANA_DATOS="ejemplos\proyecto-desde-cero"; $env:TELARANA_PUERTO="4174"; node servidor.mjs`.
+
+### Flujo de una incrustación
+
+Resumen: la nota guarda solo la referencia; el contenido incrustado se lee del original cada vez que se abre el detalle, por eso cambia cuando cambia el original.
+
+```mermaid
+flowchart TD
+    A["1 · Interfaz<br/>el usuario abre una incrustación en las notas"] --> B["2 · Interfaz<br/>lista recursos; al elegir uno, sus secciones y bloques"]
+    B -->|"elige un bloque · POST /api/recursos/:id/bloque + X-Telarana"| C["3 · Servidor<br/>agrega « ^id» al bloque en el .md de origen"]
+    B -->|elige todo o una sección| D
+    C --> D["4 · Interfaz<br/>inserta la referencia (id, parte y título como alias) y guarda con PATCH"]
+    D --> E["5 · Servidor<br/>escribe la nota en datos/recursos"]
+    E --> F["6 · Interfaz · markdown.js<br/>interpreta la nota y resuelve cada destino: id, archivo o título"]
+    F -->|"GET /api/recursos/:id"| G["7 · Interfaz<br/>pinta el original en su lugar, de solo lectura"]
+    F -->|no existe, ambiguo o circular| X["Aviso en el lugar · el resto de la nota se ve igual"]
+```
+
+Sin confirmar: un PDF escaneado o pesado. El 2026-12-02 se vio en Edge, en el vault de ejemplo, un PDF de 3 páginas incrustado que abre en la página pedida.
+
+### Flujo de una decisión y sus futuros
+
+Resumen: una decisión contiene opciones y consecuencias; lo que las ordena son relaciones «lleva a» guardadas en cada etapa. Los futuros no se guardan: la interfaz los calcula recorriendo esas relaciones.
+
+```mermaid
+flowchart TD
+    A["1 · Interfaz<br/>Nuevo recurso › Decisión · título y tipo"] -->|"POST /api/recursos + X-Telarana"| B["2 · Servidor<br/>crea la decisión con los criterios de su tipo en datos/recursos"]
+    B --> C["3 · Interfaz<br/>Agregar opción"]
+    C -->|"POST /api/recursos · tipo opcion + decision"| D["4 · Servidor<br/>crea la opción con la decisión como padre"]
+    D --> E["5 · Interfaz<br/>Agregar consecuencia desde una etapa · condición opcional"]
+    E -->|"POST /api/recursos · tipo consecuencia + desde"| F["6 · Servidor<br/>crea la consecuencia y escribe «lleva_a» en la etapa de origen"]
+    F -->|"falla el segundo archivo"| X["Se borra la consecuencia · nada queda a medias"]
+    F --> G["7 · Interfaz<br/>conecta un recurso como evidencia o valora un criterio"]
+    G -->|"POST /api/relaciones · PATCH metacampos"| H["8 · Servidor<br/>reescribe solo la etapa en datos/recursos"]
+    H --> I["9 · Interfaz · futuros.js<br/>recorre «lleva_a» desde cada opción: un camino, una fila"]
+    I -->|"Descartar · POST /api/futuros/descartar + motivo"| J["10 · Servidor<br/>escribe «descartada» en la etapa"]
+    I -->|"Elegir · POST /api/futuros/elegir + camino"| K["11 · Servidor<br/>valida el camino y escribe «elegido» en la decisión,<br/>con copia de lo descartado"]
+    K -->|"camino descartado o incompleto"| Y["Rechazo · no se escribe nada"]
+    J --> L["12 · Interfaz · futuros.js<br/>calcula el estado de cada fila: elegido, descartado o abierto"]
+    K --> L
+    H --> M["13 · Interfaz · futuros.js<br/>al abrir una etapa sugiere evidencia: palabras en común con su título<br/>y tema de la decisión · no guarda nada"]
+    M -->|"A favor o En contra · POST /api/relaciones"| H
+```
+
+Sin confirmar: cómo se lee la vista de filas con una decisión real de muchas ramas (se probó con tres futuros; se corta en 200), y si las sugerencias por palabras sirven con decisiones reales.
+
+### Flujo de eliminar y deshacer
+
+Resumen: eliminar no borra; lo eliminado se mueve a la papelera. Se devuelve con «Deshacer» mientras el servidor siga abierto, o después desde la vista «Papelera», donde cada entrada se puede ver antes de decidir y que es también el único lugar donde se borra del disco.
+
+```mermaid
+flowchart TD
+    A["1 · Interfaz<br/>Eliminar uno o varios · diálogo de confirmación"] -->|"POST /api/eliminar + X-Telarana"| B["2 · Servidor<br/>valida todo: ids existen, opción para los anidados"]
+    B -->|algo no cumple| X["Rechazo · no se toca ningún archivo"]
+    B --> C["3 · Servidor<br/>reescribe los padres de los anidados en datos/recursos"]
+    C --> D["4 · Servidor<br/>mueve .md a datos/_papelera<br/>e imagen o PDF sin otro uso"]
+    D --> E["5 · Interfaz<br/>aviso con «Deshacer»"]
+    E -->|"POST /api/restaurar + lote"| F["6 · Servidor<br/>devuelve archivos y padres originales"]
+    D -.->|falla a mitad| F
+    D --> G["7 · Interfaz<br/>vista «Papelera» · pulsar el título de una entrada"]
+    G -->|"GET /api/papelera/:archivo"| H["8 · Servidor<br/>lee el .md de datos/_papelera; sin mover nada"]
+    H -->|"imagen o PDF · GET /papelera/imagenes/… o /imagenes/… si otro lo usa"| I["9 · Interfaz<br/>detalle de solo lectura"]
+    I -->|"POST /api/papelera/restaurar"| J["10 · Servidor<br/>devuelve .md y adjunto a datos/ con los padres que existen"]
+    I -->|"POST /api/papelera/borrar · tras confirmar"| K["11 · Servidor<br/>borra del disco · sin «Deshacer»"]
+```
+
+Sin confirmar: el comportamiento si el computador se apaga entre los pasos 3 y 4 (quedaría un anidado ya reubicado y el recurso sin eliminar; se corrige a mano).
+
+## Qué hace la aplicación hoy
+
+- **Árbol:** Bandeja, Todos, Futuros, Papelera y los temas, con subtemas plegables. El número de cada tema cuenta una vez cada recurso suyo y de sus subtemas (no los subtemas mismos ni las opciones y consecuencias de una decisión, que viven dentro de ella), y es lo mismo que muestra la lista al abrirlo.
+- **Lista:** al abrir un tema trae también lo de sus subtemas, con una marca «› Subtema» en cada fila que viene de uno. La fila de fichas «En:» la acota sin salir del tema: «Directos» deja lo que cuelga del tema mismo y cada subtema de primer nivel tiene su ficha con su cantidad (incluye lo de sus propios subtemas). «Mover a…» saca de ese tema y de sus subtemas. Cada fila muestra el comienzo de la nota como texto, sin las marcas de Markdown; lo incrustado aparece con su título actual entre comillas («Título» o «Título › Sección»), sin su contenido. Filtro por tipo, por «clasificados por cercanía» y por plataforma del link (YouTube, GitHub, LinkedIn, Medium y otras), y paginador de 10 o 25.
+- **Buscador:** busca en todos los recursos, no solo en el tema abierto, y se puede acotar a ese tema. Acepta varios trozos de palabra en cualquier orden y mira título, dirección, nota, tipo, plataforma y metacampos, sin distinguir mayúsculas ni tildes.
+- **Selección en lote:** se marcan varios recursos y se agregan a un tema (existente o creado en el momento), se mueven del tema actual a otro, o se eliminan.
+- **Nuevo recurso:** link (avisa si la dirección ya existe y puede traer el título y la descripción de la página), nota, e imagen o PDF eligiendo, arrastrando o pegando el archivo. Se guarda en el tema abierto o en la Bandeja.
+- **Detalle:** título editable, link, imagen o PDF, vista previa de la página, padres, cómo lo clasificó el programa, metacampos libres y notas. Al pie, la ruta del archivo en la carpeta de datos abierta (`datos/` o la del vault de ejemplo). Queda fijo al desplazar la lista.
+- **Notas en Markdown:** se ven interpretadas (títulos, listas, citas, código, negrita, cursiva y links); «Editar notas» abre el cuadro de texto.
+- **Incrustaciones:** al escribir `![[` se elige un recurso y, si se quiere, una sección o un bloque; lo incrustado se ve en su lugar, de solo lectura, con «Abrir el original». Imágenes con medida y PDF con página y alto. Si el destino no existe o es circular, se ve un aviso. El detalle lista «Incrusta a» e «Incrustado en».
+- **Eliminar:** desde el detalle o en lote; va a la papelera, pregunta qué hacer con lo anidado y ofrece «Deshacer».
+- **Papelera:** en el árbol, con su cantidad. Lista lo eliminado; al pulsar el título de una entrada se ve a la derecha, de solo lectura (notas, imagen o PDF, link, metacampos y en qué temas estaba), con «Restaurar» y «Borrar definitivamente» para esa sola entrada. Permite buscar, filtrar por tipo, seleccionar una, varias o todas las entradas, y restaurarlas o borrarlas definitivamente (con confirmación y sin «Deshacer»).
+- **Futuros:** la entrada «Futuros» del árbol abre una portada donde se escribe la pregunta, se marca el tipo (técnica, personal, de negocio o sin criterios fijos) y se ven las decisiones que ya existen. Cada decisión se abre en un mapa: las opciones a la izquierda y sus consecuencias hacia la derecha. Se agrega escribiendo y pulsando Enter, y el «+» de cada tarjeta agrega lo que pasa después, con condición opcional; las ramas se pliegan. Cada punta es un futuro con «Elegir» y «Descartar». Si lo que sigue a una etapa es otra pregunta, «Es otra decisión» la abre como subdecisión, con su propio mapa; queda bajo la tarjeta de la etapa con un resumen de cómo va. La ficha «Filas» muestra cada futuro como una fila para compararlos. Desde el detalle de una etapa se agregan consecuencias, se conecta con una que ya existe, se conectan recursos como evidencia a favor o en contra y se valora cada criterio. Ahí mismo la aplicación sugiere hasta 5 recursos como evidencia, por palabras en común con el título de la etapa y por estar en el tema de la decisión: se aceptan con «A favor» o «En contra», se ocultan con «No sirve», y no se guardan hasta aceptarlas. Los criterios se cambian en la decisión. Un futuro se descarta desde su fila o descartando una etapa (siempre con motivo; se puede reabrir), y se elige desde su fila: la decisión guarda cuál, cuándo, por qué y qué estaba descartado. Cada fila dice si está abierta, elegida o descartada. Eliminar la decisión se lleva sus opciones y consecuencias.
+- **Temas:** crear, renombrar, unir uno con otro y eliminar; «Eliminar este tema» está en la cabecera de su lista.
+- **Recargar datos:** vuelve a leer la carpeta cuando los archivos cambiaron por fuera.
+
+## Lo que falta de la primera versión
+
+El detalle está en el [backlog](backlog.md). **Los bloques A, B, C, D y E están terminados. No queda nada por construir que no dependa de una definición del usuario.** El 2026-12-02 el usuario decidió:
+
+1. **Sugerencias (E-G):** solo por reglas, con palabras en común y tema. Construidas ([ADR 0013](adr/0013-sugerencias-de-evidencia-por-reglas.md)).
+2. **Telaraña (bloque F):** pospuesta. Quien la retome debe pedir primero qué pregunta responde el grafo que el árbol no resuelva.
+3. **Plantillas de metacampos (D-04):** no se hacen; los metacampos siguen libres.
+
+La única decisión abierta de la primera versión (D-05) se tomó el 2026-12-02: `datos/` queda fuera de git. De la versión 2 quedan abiertas D-07 a D-10, más confirmar el alcance de la D-04; ver «Versión 2».
+
+Lo que no depende de decisiones y queda en manos del usuario:
+
+- **Usarla a diario.** Todo se verificó con pruebas automáticas y con un navegador manejado por script, sobre copias; el uso real es donde aparece lo que ningún criterio previó.
+- **Revisión de los datos: terminada el 2026-12-02.** Queda llenar el metacampo `estado` si le sirve, y mantener vacía la Bandeja con lo nuevo que entre.
+- **Volver a evaluar la jerarquía** tras unas semanas de uso. Hoy son dos niveles, con subtemas solo donde había un grupo claro.
+- **Decidir qué hacer con los 2 links que tienen otro link anidado** (ver «Los datos hoy»): dejarlos así o mover el anidado al tema de su padre.
+- **Reiniciar los servidores abiertos** para tomar los cambios del 2026-12-02 en la noche en `servidor.mjs` (el conteo de temas, el extracto, la ruta del archivo y «Mover a…» desde un tema con subtemas).
+- **Subir un PDF propio** (escaneado o de muchas páginas) y verlo incrustado y en otra pestaña: es lo único de los PDF que no se ha comprobado.
+- **Recorrer el vault de ejemplo** desde «Empieza aquí» para ver la aplicación usada en un proyecto completo.
+
+## Versión 2
+
+Resumen: la primera versión organiza lo que ya existe; la segunda busca que el conocimiento crezca y envejezca dentro de la aplicación, empezando por el vault que la describe a ella misma.
+
+Salió de una mesa de expertos que el 2026-12-02 evaluó la primera versión con los seis sombreros de De Bono: arquitectura de software, desarrollo senior, liderazgo técnico, innovación, UX, UI, arquitectura de información, QA, seguridad, producto y DevOps. Lo que la mesa encontró en los archivos:
+
+- **El proyecto no está en git:** ni el código ni los ADR tienen historial.
+- **El vault de ejemplo se regenera:** `--rehacer` borra lo que se edite a mano.
+- **Hay dos versiones de la documentación:** `docs/` y el vault describen la aplicación por separado, con otra numeración de ADR (el 0004 del vault es el 0008 de `docs/adr/`).
+- **Faltan conexiones simples:** solo existen la incrustación `![[…]]`, la evidencia y el «lleva a»; no hay un link simple `[[…]]` ni relaciones con tipo entre recursos cualquiera.
+- **No hay forma de capturar** desde que se desactivó Teams.
+
+| Grupo | Qué resuelve | Historias | Prioridad A |
+|---|---|---|---|
+| G1 · Proteger lo construido | git, integración continua, respaldos, operaciones recuperables, «Deshacer» persistente, filtro por IP, pruebas faltantes | G-01 a G-11 | G-01, G-02 |
+| G2 · Una sola fuente | El vault deja de regenerarse, una sola numeración de ADR, `docs/` y vault como una fuente, ADR reemplazado y reabierto | G-12 a G-15 | Las cuatro |
+| G3 · Conectar | `[[…]]` y «Mencionado en», relaciones con tipo, trazabilidad y huecos, grafo (antes bloque F), metacampos con tipo | G-16 a G-21 | G-16, G-17, G-18 |
+| G4 · Capturar y ordenar | Marcador del navegador, carpeta vigilada, cambios por fuera, tema sugerido, Bandeja de a uno, Ctrl+K | G-22 a G-28 | G-22 |
+| G5 · Tiempo | Fecha de modificación, enlaces rotos, repaso y vista «Hoy» | G-29 a G-31 | — |
+| G6 · Pulir | Restaurar con anidados, notas rechazadas, accesibilidad, diseño | G-32 a G-37 | — |
+| G7 · Uso real y exploración | Material real, métricas, exportar, búsqueda por significado, celular | G-38 a G-42 | — |
+
+El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el vault sea vivo (D-06), y se hizo G-01. El proyecto ya está en un repositorio git local, todavía sin remoto. Sigue G-02.
+
+## Riesgos y dudas abiertas
+
+- **La interfaz se verificó con script, no con uso real.** Los PDF se vieron bien en Edge el 2026-12-02, en el vault de ejemplo: uno de 3 páginas incrustado abre en la página pedida (`#page=2`) y «Abrir el PDF en otra pestaña» lo muestra en el visor («1 de 3»). Eran PDF generados con texto simple; falta uno escaneado o pesado, de los que el usuario sube de verdad. La vista de una entrada de la papelera (C-08) el usuario la confirmó en su servidor el 2026-12-02, después de reiniciarlo.
+- **Un cambio en `servidor.mjs` exige reiniciar el servidor** (Ctrl+C y `node servidor.mjs`); un cambio en `web/` basta con recargar la página con Ctrl+F5. «Recargar datos» solo vuelve a leer `datos/`, no el código.
+- **Las notas ahora se interpretan como Markdown.** Las notas importadas de Teams no se escribieron pensando en eso: alguna puede verse distinta (por ejemplo, una línea que empieza por `- ` o `1. ` pasa a ser lista). El texto guardado no cambia; solo cómo se muestra.
+- **El intérprete de Markdown es propio y parcial:** no hay tablas, y las imágenes de otros sitios se muestran como enlace.
+- **«Deshacer» dura lo que dure el servidor abierto** y cubre eliminar y unir temas, no anidar, mover ni editar.
+- **El servidor ahora sale a internet** cuando se pulsa «Traer datos de la página». No consulta direcciones internas, pero el filtro mira el nombre y no la IP a la que resuelve.
+- **Sin sincronización:** lo nuevo que se envíe al chat de Teams no entra hasta registrar otra aplicación.
+- **Cambios a medias:** eliminar y unir revierten si fallan; anidar y mover en lote validan antes de escribir, pero no son atómicos si el proceso se corta.
+- **La lista de un tema grande trae lo de todos sus subtemas** («Pruebas» muestra 225). Mitigado el 2026-12-02 con las fichas «En:» (lo directo y cada subtema con su cantidad) además del filtro por tipo; falta ver con el uso si con eso basta o si conviene agrupar la lista por subtema.
+- **Futuros se probó con decisiones de ejemplo.** Falta ver con el uso si los criterios por defecto de cada tipo sirven y si el mapa se lee bien con muchas ramas: crece hacia la derecha y se desplaza dentro de su recuadro.
+- **Sin framework puede no alcanzar para lo que viene:** el árbol de Futuros con nodos compartidos y el grafo pueden necesitar una librería ([ADR 0002](adr/0002-sin-framework-ni-dependencias.md)).
+- **Las sugerencias comparan palabras, no significados:** no encuentran sinónimos ni traducciones, y una etapa con un título genérico trae sugerencias flojas. Lo ocultado con «No sirve» vuelve al recargar la página.
+- **Decisiones pendientes del usuario:** si usará la aplicación en más de un computador, y las de la versión 2 (D-07 a D-10).
+- **`datos/` está fuera de git (D-05):** sus únicas copias son las de `respaldos/`, que se hacen a mano hasta G-04.

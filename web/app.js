@@ -1,0 +1,1430 @@
+// Interfaz de Telaraña, sin framework. Todo el contenido se inserta como texto (nunca como HTML),
+// porque los títulos y notas vienen de mensajes y no son de confianza.
+
+import { bloquesDe, enLinea, extraerParte, candidatosDe, crearResolutor, escribirIncrustacion } from './markdown.js';
+import { CLASES, NIVELES, SENTIDOS, esEtapa, futurosDe, sugerenciasDe } from './futuros.js';
+
+const $ = (id) => document.getElementById(id);
+
+function h(etiqueta, atributos = {}, ...hijos) {
+  const e = document.createElement(etiqueta);
+  for (const [k, v] of Object.entries(atributos)) {
+    if (v === false || v === null || v === undefined) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k in e && k !== 'list') e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const hijo of hijos.flat()) if (hijo !== null && hijo !== undefined && hijo !== false) e.append(hijo);
+  return e;
+}
+
+// replaceChildren convierte null en el texto «null»: aquí se descartan los hijos vacíos, igual que en h().
+function poner(elemento, ...hijos) {
+  elemento.replaceChildren(...hijos.flat().filter((x) => x !== null && x !== undefined && x !== false));
+}
+
+async function api(ruta, metodo = 'GET', cuerpo) {
+  const r = await fetch(ruta, {
+    method: metodo,
+    headers: metodo === 'GET' ? {} : { 'Content-Type': 'application/json', 'X-Telarana': '1' },
+    body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+  });
+  const datos = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(datos.error ?? `Error ${r.status}`);
+  return datos;
+}
+
+let temporizador;
+// «accion» agrega un botón al aviso (por ejemplo «Deshacer») y lo deja más tiempo a la vista.
+function avisar(texto, esError = false, accion = null) {
+  const a = $('aviso');
+  poner(a, h('span', {}, texto), accion ? h('button', { type: 'button', onclick: () => { a.hidden = true; accion.hacer(); } }, accion.texto) : null);
+  a.className = esError ? 'error' : '';
+  a.hidden = false;
+  clearTimeout(temporizador);
+  temporizador = setTimeout(() => { a.hidden = true; }, accion ? 12000 : esError ? 6000 : 2500);
+}
+const intentar = (fn) => async (...args) => { try { await fn(...args); } catch (e) { avisar(e.message, true); } };
+
+// ---------- Estado ----------
+
+let recursos = [];
+let porId = new Map();
+let hijosDe = new Map();
+let papelera = []; // entradas eliminadas: { archivo, tipo, titulo, url, conAdjunto }
+const TAMANOS = [10, 25];
+const MAX_SUBIDA = 20 * 1024 * 1024;
+const METODOS = { palabras: 'palabras clave', cercania: 'cercanía con un mensaje vecino' };
+function tamanoGuardado() {
+  try { const n = Number(localStorage.getItem('telarana.porPagina')); return TAMANOS.includes(n) ? n : 25; } catch { return 25; }
+}
+let resolver = () => null; // a qué apunta el destino de un ![[...]]
+let incrustaA = new Map(); // id → ids de los recursos que incrusta
+let incrustadoEn = new Map(); // id → ids de los recursos que lo incrustan
+let vieneDe = new Map(); // id de una consecuencia → ids de las etapas que llevan a ella
+let evidenciaEn = new Map(); // id de un recurso → [{ etapa, sentido }] donde sirve de evidencia
+let abiertaPor = new Map(); // id de una decisión → ids de las etapas que la abren (es subdecisión de ellas)
+const sugerenciasOcultas = new Map(); // id de una etapa → ids que el usuario marcó «No sirve»; dura hasta recargar la página
+const estado = { nodo: 'bandeja', detalle: null, enPapelera: null, editando: null, texto: '', tipo: '', soloCercania: false, plataforma: '', enTodo: true, modoLote: 'agregar', comoLista: false, vistaFuturos: 'mapa', pagina: 1, porPagina: tamanoGuardado() };
+const nombreTipo = (t) => ({ decision: 'decisión', opcion: 'opción' })[t] ?? t;
+const marcados = new Set();
+const marcadosPapelera = new Set(); // nombres de archivo dentro de la papelera
+const abiertos = new Set();
+
+function reindexar() {
+  porId = new Map(recursos.map((r) => [r.id, r]));
+  hijosDe = new Map();
+  for (const r of recursos) for (const p of r.padres) {
+    if (!hijosDe.has(p)) hijosDe.set(p, []);
+    hijosDe.get(p).push(r);
+  }
+  resolver = crearResolutor(recursos);
+  incrustaA = new Map();
+  incrustadoEn = new Map();
+  const anotar = (mapa, de, a) => { if (!mapa.has(de)) mapa.set(de, new Set()); mapa.get(de).add(a); };
+  for (const r of recursos) for (const destino of r.incrusta ?? []) {
+    const id = resolver(destino)?.id;
+    if (!id || id === r.id) continue;
+    anotar(incrustaA, r.id, id);
+    anotar(incrustadoEn, id, r.id);
+  }
+  vieneDe = new Map();
+  evidenciaEn = new Map();
+  abiertaPor = new Map();
+  for (const r of recursos) for (const x of r.relaciones ?? []) {
+    if (x.tipo === 'lleva_a') anotar(vieneDe, x.a, r.id);
+    else if (x.tipo === 'abre') anotar(abiertaPor, x.a, r.id);
+    else if (x.tipo === 'evidencia') { if (!evidenciaEn.has(x.a)) evidenciaEn.set(x.a, []); evidenciaEn.get(x.a).push({ etapa: r.id, sentido: x.sentido }); }
+  }
+}
+function actualizar(...nuevos) {
+  for (const n of nuevos) {
+    const i = recursos.findIndex((r) => r.id === n.id);
+    if (i >= 0) recursos[i] = { ...recursos[i], ...n }; else recursos.push(n);
+  }
+  reindexar();
+}
+
+const esContenedor = (r) => r.tipo === 'tema' || hijosDe.has(r.id);
+// Una decisión sin tema no es algo por ubicar: tiene su lugar en «Futuros».
+const enBandeja = (r) => r.padres.length === 0 && r.tipo !== 'tema' && r.tipo !== 'decision';
+const dominio = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const dia = (fecha) => (fecha || '').slice(0, 10);
+// Para buscar sin distinguir mayúsculas ni tildes: «guia» encuentra «Guía».
+const plano = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+// De qué plataforma es un link: las conocidas por su nombre y el resto como «Otras webs». Lo que no es link no tiene.
+const PLATAFORMAS = [
+  ['YouTube', /(^|\.)(youtube\.com|youtu\.be)$/], ['GitHub', /(^|\.)(github\.com|github\.io)$/], ['LinkedIn', /(^|\.)linkedin\.com$/],
+  ['Medium', /(^|\.)medium\.com$/], ['X (Twitter)', /^(twitter|x)\.com$/], ['SharePoint', /(^|\.)sharepoint\.com$/], ['Reddit', /(^|\.)reddit\.com$/],
+  ['Stack Overflow', /(^|\.)stackoverflow\.com$/], ['Wikipedia', /(^|\.)wikipedia\.org$/], ['SlideShare', /(^|\.)slideshare\.net$/], ['Substack', /(^|\.)substack\.com$/],
+];
+const plataformaDe = (r) => {
+  const d = r.url ? dominio(r.url) : '';
+  if (!d) return '';
+  return (PLATAFORMAS.find(([, patron]) => patron.test(d)) ?? ['Otras webs'])[0];
+};
+// Cada palabra escrita debe aparecer en algún dato del recurso, en cualquier orden y aunque sea solo un trozo: «you tdd» encuentra los videos de TDD.
+const coincide = (r, q) => {
+  if (!q) return true;
+  const donde = plano([r.titulo, r.url ?? '', r.extracto ?? '', r.tipo, plataformaDe(r), ...Object.entries(r.metacampos).flat()].join(' '));
+  return q.split(/\s+/).every((palabra) => donde.includes(palabra));
+};
+// Dos direcciones son la misma aunque cambien las mayúsculas del dominio o la barra final.
+const claveDeDireccion = (url) => { try { return new URL(url.trim()).href.replace(/\/+$/, ''); } catch { return null; } };
+
+function recursosDelNodo() {
+  if (estado.nodo === 'bandeja') return recursos.filter(enBandeja);
+  if (estado.nodo === 'todos') return recursos;
+  if (estado.nodo === 'futuros') return recursos.filter((r) => r.tipo === 'decision');
+  if (estado.nodo === 'papelera') return [];
+  if (porId.get(estado.nodo)?.tipo === 'decision') return hijosDe.get(estado.nodo) ?? []; // «Ver como lista»: sus opciones y consecuencias
+  return contenidoDe(estado.nodo);
+}
+// Lo que hay en un tema: sus recursos y los de sus subtemas, una vez cada uno. Es lo que cuenta el árbol y lo que muestra
+// la lista. Los subtemas no son filas (están en el árbol), y de una decisión entra la decisión, no sus opciones ni sus
+// consecuencias: viven dentro de ella.
+function contenidoDe(id) {
+  const vistos = new Set([id]), lista = [], pila = [id];
+  while (pila.length) {
+    for (const hijo of hijosDe.get(pila.pop()) ?? []) {
+      if (vistos.has(hijo.id)) continue;
+      vistos.add(hijo.id);
+      if (hijo.tipo !== 'tema') lista.push(hijo);
+      if (hijo.tipo !== 'decision') pila.push(hijo.id);
+    }
+  }
+  return lista;
+}function tituloDelNodo() {
+  if (estado.nodo === 'bandeja') return 'Bandeja';
+  if (estado.nodo === 'todos') return 'Todos los recursos';
+  if (estado.nodo === 'futuros') return 'Futuros';
+  return porId.get(estado.nodo)?.titulo ?? '';
+}
+function irANodo(id) {
+  estado.nodo = id;
+  estado.pagina = 1;
+  estado.soloCercania = false;
+  estado.plataforma = '';
+  estado.tipo = '';
+  estado.enSubtema = ''; // '' todo el tema · 'directos' lo que cuelga del tema mismo · el id de un subtema
+  estado.modoLote = 'agregar';
+  estado.comoLista = false;
+  marcados.clear();
+  marcadosPapelera.clear();
+  estado.enPapelera = null;
+  pintar();
+}
+function descendientes(id) {
+  const vistos = new Set();
+  const pila = [id];
+  while (pila.length) for (const hijo of hijosDe.get(pila.pop()) ?? []) if (!vistos.has(hijo.id)) { vistos.add(hijo.id); pila.push(hijo.id); }
+  return vistos;
+}
+
+// ---------- Diálogo ----------
+
+// Un solo <dialog> para confirmar y para los formularios. «alCerrar» limpia lo que el contenido haya dejado escuchando.
+let alCerrarDialogo = null;
+function abrirDialogo(titulo, ...contenido) {
+  const d = $('dialogo');
+  poner(d, h('h2', { id: 'dialogo-titulo' }, titulo), ...contenido);
+  if (!d.open) d.showModal();
+}
+function cerrarDialogo() { $('dialogo').close(); }
+$('dialogo').addEventListener('close', () => { alCerrarDialogo?.(); alCerrarDialogo = null; $('dialogo').replaceChildren(); });
+
+// ---------- Buscador de recursos (para anidar, mover y unir) ----------
+
+// «solo» limita los candidatos (por ejemplo, a las consecuencias de una decisión); «vacio» es lo que se dice si no hay ninguno.
+function buscadorDeRecurso({ etiqueta, excluir = new Set(), alElegir, soloTemas = false, crear = true, solo = null, vacio = 'Ningún tema coincide.' }) {
+  const opciones = h('div', { class: 'opciones', hidden: true });
+  const entrada = h('input', { type: 'text', placeholder: etiqueta, 'aria-label': etiqueta });
+  entrada.addEventListener('input', () => {
+    const q = plano(entrada.value.trim());
+    opciones.replaceChildren();
+    opciones.hidden = !q;
+    if (!q) return;
+    const candidatos = recursos
+      .filter((r) => !excluir.has(r.id) && (!soloTemas || esContenedor(r)) && (!solo || solo(r)) && plano(r.titulo).includes(q))
+      .sort((a, b) => Number(esContenedor(b)) - Number(esContenedor(a)) || a.titulo.localeCompare(b.titulo, 'es'))
+      .slice(0, 8);
+    for (const c of candidatos) {
+      opciones.append(h('button', { type: 'button', onclick: () => alElegir(c.id) }, h('span', {}, c.titulo), h('span', { class: 'tenue' }, nombreTipo(c.tipo))));
+    }
+    const nombre = entrada.value.trim();
+    if (crear) opciones.append(h('button', { type: 'button', onclick: intentar(async () => {
+      const tema = await api('/api/recursos', 'POST', { tipo: 'tema', titulo: nombre });
+      actualizar(tema);
+      await alElegir(tema.id);
+    }) }, h('span', {}, `Crear el tema «${nombre}»`)));
+    else if (!candidatos.length) opciones.append(h('div', { class: 'vacio' }, vacio));
+  });
+  return h('div', { class: 'buscador' }, entrada, opciones);
+}
+
+// ---------- Markdown e incrustaciones (ADR 0011) ----------
+
+const MAX_NIVELES = 4; // un recurso incrustado puede incrustar a otro, hasta aquí
+const acotar = (n, minimo, maximo) => Math.min(Math.max(n, minimo), maximo);
+
+// Imagen o PDF de datos/, con la medida, la página y el alto que pida la referencia.
+function adjuntoIncrustado(archivo, ref) {
+  const m = typeof archivo === 'string' ? archivo.match(/^(imagenes|archivos)\/([^/\\]+)$/) : null;
+  if (!m) return null;
+  const ruta = `/${m[1]}/${encodeURIComponent(m[2])}`;
+  if (m[1] === 'imagenes') {
+    const medida = ref.ancho ? `width:${acotar(ref.ancho, 16, 2000)}px;height:${ref.alto ? `${acotar(ref.alto, 16, 2000)}px` : 'auto'};max-height:none` : null;
+    return h('img', { class: 'vista', src: ruta, alt: ref.alias ?? '', loading: 'lazy', style: medida });
+  }
+  const conPagina = `${ruta}${ref.pagina ? `#page=${ref.pagina}` : ''}`;
+  return h('div', { class: 'pdf' },
+    h('iframe', { class: 'pdf-marco', src: conPagina, title: ref.alias ? `PDF: ${ref.alias}` : 'PDF incrustado', loading: 'lazy', style: `height:${acotar(ref.altoPdf ?? 400, 120, 1600)}px` }),
+    h('a', { href: conPagina, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir el PDF en otra pestaña'));
+}
+
+// Lo que se ve de un recurso incrustado: una sección, un bloque o todo (dirección, imagen o PDF y notas).
+function contenidoIncrustado(r, ref, ctx) {
+  if (ref.seccion || ref.bloque) {
+    const parte = extraerParte(r.cuerpo, ref);
+    if (parte === null) return [h('div', { class: 'rota', role: 'note' }, ref.seccion ? `El original ya no tiene la sección «${ref.seccion}».` : `El original ya no tiene el bloque ^${ref.bloque}.`)];
+    return pintarMarkdown(parte, ctx);
+  }
+  const urlSegura = r.url && /^https?:\/\//i.test(r.url) ? r.url : null;
+  const partes = [
+    urlSegura ? h('a', { class: 'rompe', href: urlSegura, target: '_blank', rel: 'noopener noreferrer' }, urlSegura) : (r.url ? h('span', { class: 'rompe' }, r.url) : null),
+    adjuntoIncrustado(r.archivo, ref),
+    ...pintarMarkdown(r.cuerpo, ctx),
+  ].filter(Boolean);
+  return partes.length ? partes : [h('span', { class: 'tenue' }, 'El original no tiene contenido.')];
+}
+
+// Una incrustación en su lugar: de solo lectura, con enlace al original. Si está rota o es circular, un aviso.
+function incrustar(ref, crudo, ctx) {
+  const rota = (mensaje) => h('div', { class: 'incrustacion rota', role: 'note' }, h('span', {}, mensaje), h('code', {}, crudo));
+  const hallado = resolver(ref.destino);
+  if (!hallado) return rota('Incrustación rota: no existe lo que se quiso incrustar.');
+  if (hallado.ambiguo) return rota(`Incrustación ambigua: ${hallado.ambiguo} recursos tienen ese título. Elígela con el autocompletado.`);
+  if (hallado.archivo) {
+    if (hallado.archivo === ctx.propio) return null; // el archivo del propio recurso ya se muestra arriba
+    return h('div', { class: 'incrustacion' }, adjuntoIncrustado(hallado.archivo, ref));
+  }
+  const id = hallado.id;
+  if (ctx.camino.includes(id)) return rota('Incrustación circular: este recurso ya se está mostrando.');
+  if (ctx.camino.length > MAX_NIVELES) return rota('Demasiadas incrustaciones una dentro de otra: esta no se muestra.');
+  const parte = ref.seccion ? ` › ${ref.seccion}` : ref.bloque ? ' › un bloque' : '';
+  const cuerpo = h('div', { class: 'incrustacion-cuerpo md' }, h('span', { class: 'tenue' }, 'Cargando…'));
+  ctx.traer(id)
+    .then((r) => poner(cuerpo, ...contenidoIncrustado(r, ref, { ...ctx, camino: [...ctx.camino, id], propio: r.archivo })))
+    .catch((e) => poner(cuerpo, h('span', { class: 'rota' }, `No se pudo cargar el original: ${e.message}`)));
+  return h('div', { class: 'incrustacion', 'data-recurso': id },
+    h('div', { class: 'incrustacion-cabeza' },
+      h('strong', {}, `${porId.get(id)?.titulo || '(sin título)'}${parte}`),
+      h('button', { class: 'enlace', type: 'button', onclick: () => abrirDetalle(id) }, 'Abrir el original')),
+    cuerpo);
+}
+
+function pintarEnLinea(piezas, ctx) {
+  return piezas.map((p) => {
+    if (p.t === 'texto') return p.v;
+    if (p.t === 'codigo') return h('code', {}, p.v);
+    if (p.t === 'negrita') return h('strong', {}, ...pintarEnLinea(p.hijos, ctx));
+    if (p.t === 'cursiva') return h('em', {}, ...pintarEnLinea(p.hijos, ctx));
+    if (p.t === 'link') return h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer' }, ...pintarEnLinea(p.hijos, ctx));
+    return incrustar(p.ref, p.crudo, ctx);
+  });
+}
+
+// Convierte Markdown en elementos. ctx = { camino: ids que ya se están mostrando, propio: archivo del recurso, traer: id → recurso }.
+function pintarMarkdown(texto, ctx) {
+  const uno = (b) => {
+    if (b.tipo === 'codigo') return h('pre', {}, h('code', {}, b.texto));
+    if (b.tipo === 'regla') return h('hr');
+    if (b.tipo === 'cita') return h('blockquote', {}, ...b.bloques.map(uno));
+    if (b.tipo === 'titulo') return h(`h${Math.min(6, b.nivel + 2)}`, {}, ...pintarEnLinea(enLinea(b.texto), ctx));
+    if (b.tipo === 'lista') return h(b.ordenada ? 'ol' : 'ul', {}, ...b.items.map((it) => h('li', { style: it.nivel ? `margin-left:${it.nivel * 18}px` : null }, ...pintarEnLinea(enLinea(it.texto), ctx))));
+    const piezas = enLinea(b.texto);
+    // Una incrustación es una caja: el párrafo que la contiene no puede ser un <p>.
+    const e = h(piezas.some((p) => p.t === 'incrustacion') ? 'div' : 'p', { class: 'parrafo' }, ...pintarEnLinea(piezas, ctx));
+    return e.childNodes.length ? e : null;
+  };
+  return bloquesDe(texto).map(uno).filter(Boolean);
+}
+
+const contextoDe = (r) => {
+  const pedidos = new Map();
+  return { camino: [r.id], propio: r.archivo, traer: (id) => { if (!pedidos.has(id)) pedidos.set(id, api(`/api/recursos/${encodeURIComponent(id)}`)); return pedidos.get(id); } };
+};
+
+// Al escribir «![[» en un cuadro de texto se listan los recursos; al elegir uno, sus secciones y bloques.
+// Solo se inserta algo que existe. Devuelve la lista de opciones, que quien llama pone debajo del cuadro.
+function autocompletarIncrustaciones(area, propio = null) {
+  const opciones = h('div', { class: 'opciones incrustables', hidden: true });
+  let inicio = -1;
+  const cerrar = () => { opciones.hidden = true; opciones.replaceChildren(); inicio = -1; };
+  const insertar = (texto) => {
+    if (inicio < 0) return;
+    area.value = area.value.slice(0, inicio) + texto + area.value.slice(area.selectionStart);
+    const cursor = inicio + texto.length;
+    cerrar();
+    area.focus();
+    area.setSelectionRange(cursor, cursor);
+  };
+  const boton = (texto, dato, alPulsar) => h('button', { type: 'button', onclick: intentar(alPulsar) }, h('span', {}, texto), dato ? h('span', { class: 'tenue' }, dato) : null);
+  const elegir = async (c) => {
+    const { cuerpo } = await api(`/api/recursos/${encodeURIComponent(c.id)}`);
+    const { secciones, bloques } = candidatosDe(cuerpo);
+    const todo = () => insertar(escribirIncrustacion({ id: c.id, titulo: c.titulo }));
+    if (!secciones.length && bloques.length < 2) return todo();
+    poner(opciones,
+      boton('Todo el recurso', c.titulo, todo),
+      ...secciones.map((s) => boton(`Sección: ${s}`, null, () => insertar(escribirIncrustacion({ id: c.id, titulo: c.titulo, seccion: s })))),
+      ...bloques.slice(0, 12).map((b) => boton(`Bloque: ${b.texto.slice(0, 70)}`, null, async () => {
+        const { bloque } = await api(`/api/recursos/${encodeURIComponent(c.id)}/bloque`, 'POST', { texto: b.crudo });
+        insertar(escribirIncrustacion({ id: c.id, titulo: c.titulo, bloque }));
+      })));
+  };
+  area.addEventListener('input', () => {
+    const antes = area.value.slice(0, area.selectionStart);
+    const m = antes.match(/!\[\[([^[\]\n|#]*)$/);
+    if (!m) { cerrar(); return; }
+    inicio = antes.length - m[0].length;
+    const q = plano(m[1].trim());
+    const candidatos = recursos.filter((r) => r.id !== propio && (!q || plano(r.titulo).includes(q)))
+      .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).slice(0, 8);
+    poner(opciones, ...candidatos.map((c) => boton(c.titulo || '(sin título)', c.tipo, () => elegir(c))),
+      candidatos.length ? null : h('div', { class: 'vacio' }, 'Ningún recurso coincide: solo se puede incrustar algo que existe.'));
+    opciones.hidden = false;
+  });
+  area.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !opciones.hidden) { e.preventDefault(); e.stopPropagation(); cerrar(); } });
+  return opciones;
+}
+
+// ---------- Eliminar y unir (con «Deshacer») ----------
+
+const deshacer = (lote, mensaje) => ({ texto: 'Deshacer', hacer: intentar(async () => {
+  await api('/api/restaurar', 'POST', { lote });
+  await cargarTodo();
+  avisar(mensaje);
+}) });
+
+function pedirEliminar(pedidos) {
+  // Las opciones y consecuencias no significan nada sin su decisión: se van a la papelera con ella.
+  const etapas = pedidos.flatMap((id) => (porId.get(id)?.tipo === 'decision' ? (hijosDe.get(id) ?? []).filter(esEtapa).map((x) => x.id) : []));
+  const ids = [...new Set([...pedidos, ...etapas])];
+  const fuera = new Set(ids);
+  const conHijos = ids.filter((id) => (hijosDe.get(id) ?? []).some((hijo) => !fuera.has(hijo.id)));
+  const uno = ids.length === 1 ? porId.get(ids[0]) : null;
+  const opcion = (valor, texto, marcada) => h('label', { class: 'opcion' }, h('input', { type: 'radio', name: 'hijos', value: valor, checked: marcada }), h('span', {}, texto));
+  const formulario = h('form', { method: 'dialog', class: 'formulario', onsubmit: intentar(async (e) => {
+    e.preventDefault();
+    const hijos = conHijos.length ? new FormData(formulario).get('hijos') : undefined;
+    const r = await api('/api/eliminar', 'POST', { ids, hijos });
+    cerrarDialogo();
+    marcados.clear();
+    await cargarTodo();
+    const cuantos = r.eliminados.length === 1 ? '1 recurso enviado' : `${r.eliminados.length} recursos enviados`;
+    avisar(`${cuantos} a la papelera.`, false, deshacer(r.lote, r.eliminados.length === 1 ? 'El recurso volvió a su lugar.' : 'Los recursos volvieron a su lugar.'));
+  }) },
+    h('p', {}, uno ? `«${uno.titulo}» irá a la papelera.` : `${ids.length} recursos irán a la papelera.`,
+      ids.length > pedidos.length ? ` Se incluyen las ${ids.length - pedidos.length} opciones y consecuencias de la decisión.` : '',
+      conHijos.length ? ` ${conHijos.length === 1 ? (uno ? 'Tiene' : '1 tiene') : `${conHijos.length} tienen`} recursos anidados, que no se eliminan.` : ''),
+    conHijos.length ? h('fieldset', {}, h('legend', {}, '¿Qué pasa con los recursos anidados?'),
+      opcion('subir', 'Suben al padre del eliminado', true),
+      opcion('bandeja', 'Dejan de colgar de él (van a la Bandeja si no tienen otro padre)', false)) : null,
+    h('p', { class: 'tenue' }, 'Se pueden restaurar o borrar definitivamente desde «Papelera».'),
+    h('div', { class: 'acciones' },
+      h('button', { type: 'button', onclick: cerrarDialogo }, 'Cancelar'),
+      h('button', { type: 'submit', class: 'peligro' }, ids.length === 1 ? 'Eliminar' : `Eliminar ${ids.length}`)));
+  abrirDialogo(pedidos.length === 1 ? 'Eliminar recurso' : 'Eliminar seleccionados', formulario);
+}
+
+function pedirUnir(origen, destino) {
+  const a = porId.get(origen), b = porId.get(destino);
+  const cuantos = (hijosDe.get(origen) ?? []).length;
+  abrirDialogo('Unir temas',
+    h('p', {}, `Lo que cuelga de «${a.titulo}» (${cuantos} ${cuantos === 1 ? 'recurso' : 'recursos'}) pasará a «${b.titulo}», y «${a.titulo}» irá a la papelera.`),
+    h('div', { class: 'acciones' },
+      h('button', { type: 'button', onclick: cerrarDialogo }, 'Cancelar'),
+      h('button', { type: 'button', class: 'principal', onclick: intentar(async () => {
+        const r = await api('/api/unir', 'POST', { origen, destino });
+        cerrarDialogo();
+        estado.detalle = destino;
+        if (estado.nodo === origen) estado.nodo = destino;
+        await cargarTodo();
+        avisar(`«${a.titulo}» se unió a «${b.titulo}».`, false, deshacer(r.lote, 'Los temas volvieron a estar separados.'));
+      }) }, 'Unir')));
+}
+
+// ---------- Nuevo recurso ----------
+
+function abrirNuevoRecurso() {
+  const padre = porId.has(estado.nodo) ? estado.nodo : null;
+  const destino = padre ? `Se guardará en «${porId.get(padre).titulo}».` : 'Se guardará en la Bandeja, sin tema.';
+  let tipo = 'link';
+  let vista = null; // vista previa traída de la página, si se pidió
+  let archivo = null;
+
+  const alCrear = (nuevo, mensaje) => {
+    actualizar(nuevo);
+    cerrarDialogo();
+    estado.detalle = nuevo.id;
+    if (padre) abiertos.add(padre);
+    pintar();
+    avisar(mensaje);
+  };
+  const campo = (etiqueta, control) => h('label', { class: 'campo' }, h('span', {}, etiqueta), control);
+  const pie = (texto) => h('div', { class: 'acciones' },
+    h('span', { class: 'tenue', style: 'flex:1' }, destino),
+    h('button', { type: 'button', onclick: cerrarDialogo }, 'Cancelar'),
+    h('button', { type: 'submit', class: 'principal' }, texto));
+
+  // --- Link ---
+  const url = h('input', { type: 'url', placeholder: 'https://…', required: true, autocomplete: 'off' });
+  const tituloLink = h('input', { type: 'text', placeholder: 'Si lo dejas vacío, se usa la dirección' });
+  const notaLink = h('textarea', { rows: 3 });
+  const repetido = h('div', { class: 'nota-form', hidden: true });
+  const estadoVista = h('span', { class: 'tenue', role: 'status' });
+  url.addEventListener('input', () => {
+    vista = null;
+    estadoVista.textContent = '';
+    const clave = claveDeDireccion(url.value);
+    const otro = clave && recursos.find((r) => r.url && claveDeDireccion(r.url) === clave);
+    repetido.hidden = !otro;
+    if (otro) repetido.replaceChildren(h('span', {}, `Esta dirección ya está guardada como «${otro.titulo}». Puedes guardarla otra vez de todos modos.`),
+      h('button', { type: 'button', class: 'enlace', onclick: () => { cerrarDialogo(); abrirDetalle(otro.id); } }, 'Abrir el que ya existe'));
+  });
+  const traer = h('button', { type: 'button', onclick: intentar(async () => {
+    if (!/^https?:\/\/\S/i.test(url.value.trim())) { estadoVista.textContent = 'Escribe primero una dirección que empiece por http:// o https://'; return; }
+    traer.disabled = true;
+    estadoVista.textContent = 'Consultando la página…';
+    try {
+      const r = await api('/api/vista-previa', 'POST', { url: url.value.trim() });
+      if (!r.consultada) estadoVista.textContent = r.motivo;
+      else if (r.error) estadoVista.textContent = `No se pudo leer la página (${r.error}). Puedes guardar sin vista previa.`;
+      else {
+        vista = r.vista;
+        if (!tituloLink.value.trim() && vista.titulo) tituloLink.value = vista.titulo; // un título ya escrito no se pisa
+        estadoVista.textContent = vista.descripcion ? `Listo: «${vista.descripcion.slice(0, 120)}»` : 'Listo: se trajo el título.';
+      }
+    } catch (e) { estadoVista.textContent = `No se pudo consultar: ${e.message}`; } finally { traer.disabled = false; }
+  }) }, 'Traer datos de la página');
+  const formLink = h('form', { class: 'formulario', onsubmit: intentar(async (e) => {
+    e.preventDefault();
+    const nuevo = await api('/api/recursos', 'POST', { tipo: 'link', url: url.value, titulo: tituloLink.value, cuerpo: notaLink.value, padres: padre ? [padre] : [], vistaPrevia: vista ?? undefined });
+    alCrear(nuevo, 'Link guardado.');
+  }) },
+    campo('Dirección', url), repetido,
+    h('div', { class: 'linea' }, traer, estadoVista),
+    campo('Título', tituloLink), campo('Nota (opcional)', notaLink), pie('Guardar link'));
+
+  // --- Nota ---
+  const tituloNota = h('input', { type: 'text', placeholder: 'Si lo dejas vacío, se usa la primera línea' });
+  const contenido = h('textarea', { rows: 8 });
+  const formNota = h('form', { class: 'formulario', onsubmit: intentar(async (e) => {
+    e.preventDefault();
+    if (!tituloNota.value.trim() && !contenido.value.trim()) { avisar('Escribe un título o un contenido.', true); return; }
+    const nuevo = await api('/api/recursos', 'POST', { tipo: 'nota', titulo: tituloNota.value, cuerpo: contenido.value, padres: padre ? [padre] : [] });
+    alCrear(nuevo, 'Nota guardada.');
+  }) }, campo('Título', tituloNota), campo('Contenido', contenido), autocompletarIncrustaciones(contenido),
+    h('span', { class: 'tenue' }, 'Admite Markdown. Escribe ![[ para incrustar otro recurso.'), pie('Guardar nota'));
+
+  // --- Imagen o PDF ---
+  const tituloArchivo = h('input', { type: 'text', placeholder: 'Si lo dejas vacío, se usa el nombre del archivo' });
+  const elegido = h('div', { class: 'tenue', role: 'status' }, 'Ningún archivo elegido.');
+  const selector = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp,image/bmp,application/pdf', class: 'oculto', 'aria-label': 'Elegir archivo' });
+  const tomar = (f) => {
+    if (!f) return;
+    if (!/^image\/(png|jpeg|gif|webp|bmp)$/.test(f.type) && f.type !== 'application/pdf') { archivo = null; elegido.textContent = `«${f.name}» no es una imagen ni un PDF.`; return; }
+    if (f.size > MAX_SUBIDA) { archivo = null; elegido.textContent = `«${f.name}» pesa más de 20 MB.`; return; }
+    archivo = f;
+    elegido.textContent = `${f.name} · ${(f.size / 1024).toFixed(0)} KB`;
+  };
+  selector.addEventListener('change', () => tomar(selector.files[0]));
+  const zona = h('div', { class: 'zona', ondragover: (e) => { e.preventDefault(); zona.classList.add('encima'); }, ondragleave: () => zona.classList.remove('encima'),
+    ondrop: (e) => { e.preventDefault(); zona.classList.remove('encima'); tomar(e.dataTransfer.files[0]); } },
+    h('div', {}, 'Arrastra aquí una imagen o un PDF, o pega una imagen con Ctrl+V.'),
+    h('button', { type: 'button', onclick: () => selector.click() }, 'Elegir archivo…'), selector, elegido);
+  const formArchivo = h('form', { class: 'formulario', onsubmit: intentar(async (e) => {
+    e.preventDefault();
+    if (!archivo) { avisar('Elige, arrastra o pega un archivo.', true); return; }
+    const consulta = new URLSearchParams({ nombre: archivo.name, titulo: tituloArchivo.value.trim() });
+    if (padre) consulta.set('padre', padre);
+    const r = await fetch(`/api/subir?${consulta}`, { method: 'POST', headers: { 'X-Telarana': '1', 'Content-Type': 'application/octet-stream' }, body: archivo });
+    const datos = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(datos.error ?? `Error ${r.status}`);
+    alCrear(datos, datos.tipo === 'pdf' ? 'PDF guardado.' : 'Imagen guardada.');
+  }) }, zona, campo('Título', tituloArchivo), pie('Guardar archivo'));
+
+  // --- Decisión ---
+  const tituloDecision = h('input', { type: 'text', required: true, placeholder: 'La pregunta que hay que decidir' });
+  const clase = h('select', {}, ...Object.entries(CLASES).map(([k, c]) => h('option', { value: k }, c.nombre)));
+  const criteriosDeClase = h('span', { class: 'tenue', role: 'status' });
+  const mostrarCriterios = () => {
+    const c = CLASES[clase.value].criterios;
+    criteriosDeClase.textContent = c.length ? `Criterios para comparar: ${c.join(' · ')}. Se pueden cambiar después.` : 'Sin criterios por defecto: los agregas tú en la decisión.';
+  };
+  clase.addEventListener('change', mostrarCriterios);
+  mostrarCriterios();
+  const formDecision = h('form', { class: 'formulario', onsubmit: intentar(async (e) => {
+    e.preventDefault();
+    const nueva = await api('/api/recursos', 'POST', { tipo: 'decision', titulo: tituloDecision.value, clase: clase.value, padres: padre ? [padre] : [] });
+    actualizar(nueva);
+    cerrarDialogo();
+    if (padre) abiertos.add(padre);
+    estado.detalle = nueva.id;
+    enfocarCuadro = '';
+    estado.vistaFuturos = 'mapa';
+    irANodo(nueva.id); // se abre en su mapa, con el cursor listo para escribir la primera opción
+    avisar('Decisión creada. Agrega sus opciones.');
+  }) }, campo('Decisión', tituloDecision), campo('Tipo de decisión', clase), criteriosDeClase, pie('Crear decisión'));
+
+  const formularios = { link: formLink, nota: formNota, archivo: formArchivo, decision: formDecision };
+  const nombres = { link: 'Link', nota: 'Nota', archivo: 'Imagen o PDF', decision: 'Decisión' };
+  const cuerpo = h('div', {});
+  const pestanas = h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo de recurso' });
+  const elegir = (t) => {
+    tipo = t;
+    pestanas.replaceChildren(...Object.keys(formularios).map((k) => h('button', { class: 'ficha', type: 'button', 'aria-pressed': String(k === tipo), onclick: () => elegir(k) }, nombres[k])));
+    cuerpo.replaceChildren(formularios[tipo]);
+    formularios[tipo].querySelector('input:not([type="file"]), textarea')?.focus();
+  };
+  // Pegar una imagen en cualquier parte del formulario la toma como archivo.
+  const alPegar = (e) => {
+    const imagen = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/') || f.type === 'application/pdf');
+    if (!imagen) return;
+    e.preventDefault();
+    elegir('archivo');
+    tomar(imagen);
+  };
+  $('dialogo').addEventListener('paste', alPegar);
+  alCerrarDialogo = () => $('dialogo').removeEventListener('paste', alPegar);
+  abrirDialogo('Nuevo recurso', pestanas, cuerpo);
+  elegir('link');
+}
+
+// ---------- Árbol ----------
+
+function pintarArbol() {
+  const nav = $('arbol');
+  const abierta = porId.get(estado.nodo);
+  const decisionSuelta = abierta?.tipo === 'decision' && abierta.padres.length === 0; // está en «Futuros», no en un tema
+  const boton = (id, nombre, cuenta, nivel = 0, conFlecha = false) => {
+    const fila = h('div', { style: `display:flex;align-items:center;padding-left:${nivel * 14}px` });
+    fila.append(conFlecha
+      ? h('button', { class: 'flecha', type: 'button', 'aria-label': `${abiertos.has(id) ? 'Plegar' : 'Desplegar'} ${nombre}`, 'aria-expanded': String(abiertos.has(id)), onclick: () => { abiertos.has(id) ? abiertos.delete(id) : abiertos.add(id); pintarArbol(); } }, abiertos.has(id) ? '▾' : '▸')
+      : h('span', { class: 'flecha' }));
+    fila.append(h('button', { class: 'nodo', type: 'button', 'aria-current': String(estado.nodo === id || (id === 'futuros' && decisionSuelta)), onclick: () => irANodo(id) },
+      h('span', { class: 'nombre' }, nombre), h('span', { class: 'cuenta' }, String(cuenta))));
+    return fila;
+  };
+  const rama = (r, nivel, camino) => {
+    if (camino.has(r.id)) return [];
+    const sub = (hijosDe.get(r.id) ?? []).filter(esContenedor).sort((a, b) => a.titulo.localeCompare(b.titulo, 'es'));
+    // El mismo número que la lista al abrir el tema (ver contenidoDe).
+    const total = r.tipo === 'decision' ? (hijosDe.get(r.id) ?? []).length : contenidoDe(r.id).length;
+    const filas = [boton(r.id, r.titulo, total, nivel, sub.length > 0)];
+    if (abiertos.has(r.id)) for (const s of sub) filas.push(...rama(s, nivel + 1, new Set([...camino, r.id])));
+    return filas;
+  };
+  const raices = recursos.filter((r) => esContenedor(r) && r.padres.length === 0 && r.tipo !== 'decision').sort((a, b) => a.titulo.localeCompare(b.titulo, 'es'));
+  poner(nav,
+    boton('bandeja', 'Bandeja', recursos.filter(enBandeja).length),
+    boton('todos', 'Todos', recursos.length),
+    boton('futuros', 'Futuros', recursos.filter((r) => r.tipo === 'decision').length),
+    boton('papelera', 'Papelera', papelera.length),
+    h('div', { class: 'separador' }, 'Temas'),
+    ...(raices.length ? raices.flatMap((r) => rama(r, 0, new Set())) : [h('div', { class: 'vacio' }, 'Aún no hay temas. Crea uno y anida recursos en él.')]),
+  );
+}
+
+// ---------- Papelera ----------
+
+function pedirBorrarDefinitivo(archivos) {
+  const uno = archivos.length === 1 ? papelera.find((e) => e.archivo === archivos[0]) : null;
+  abrirDialogo('Borrar definitivamente',
+    h('p', {}, uno ? `«${uno.titulo}» se borrará del disco.` : `${archivos.length} entradas se borrarán del disco, con sus imágenes o PDF.`),
+    h('p', {}, h('strong', {}, 'Esto no se puede deshacer.')),
+    h('div', { class: 'acciones' },
+      h('button', { type: 'button', onclick: cerrarDialogo }, 'Cancelar'),
+      h('button', { type: 'button', class: 'peligro', onclick: intentar(async () => {
+        const r = await api('/api/papelera/borrar', 'POST', { archivos });
+        cerrarDialogo();
+        marcadosPapelera.clear();
+        await cargarTodo();
+        avisar(r.borrados === 1 ? '1 entrada borrada definitivamente.' : `${r.borrados} entradas borradas definitivamente.`);
+      }) }, archivos.length === 1 ? 'Borrar definitivamente' : `Borrar ${archivos.length} definitivamente`)));
+}
+
+// Detalle de solo lectura de una entrada de la papelera (C-08): se ve, se restaura o se borra; no se edita.
+async function abrirDePapelera(archivo) {
+  estado.enPapelera = archivo;
+  pintarLista();
+  await intentar(pintarDetalle)();
+}
+
+async function pintarDetalleDePapelera(caja) {
+  const pedido = estado.enPapelera;
+  if (!pedido || !papelera.some((e) => e.archivo === pedido)) { estado.enPapelera = null; caja.replaceChildren(); return; }
+  const r = await api(`/api/papelera/${encodeURIComponent(pedido)}`);
+  if (estado.enPapelera !== pedido || estado.nodo !== 'papelera') return;
+  const seccion = (titulo, ...contenido) => h('section', { class: 'seccion' }, titulo ? h('h2', {}, titulo) : null, ...contenido);
+  const urlSegura = r.url && /^https?:\/\//i.test(r.url) ? r.url : null;
+  const esImagen = r.rutaAdjunto && /^\/(papelera\/)?imagenes\//.test(r.rutaAdjunto);
+  const metas = Object.entries(r.metacampos);
+  const cerrar = () => { estado.enPapelera = null; caja.replaceChildren(); pintarLista(); };
+  poner(caja,
+    seccion(null,
+      h('div', { class: 'aviso-papelera' }, 'En la papelera · solo lectura'),
+      h('div', { class: 'tenue' }, `${nombreTipo(r.tipo)}${r.fecha ? ` · ${dia(r.fecha)}` : ''}`),
+      h('h2', { class: 'titulo-solo' }, r.titulo || '(sin título)'),
+      urlSegura ? h('a', { class: 'rompe', href: urlSegura, target: '_blank', rel: 'noopener noreferrer' }, urlSegura) : (r.url ? h('span', { class: 'rompe' }, r.url) : null),
+      esImagen ? h('img', { class: 'vista', src: r.rutaAdjunto, alt: r.titulo }) : null,
+      r.rutaAdjunto && !esImagen ? h('a', { href: r.rutaAdjunto, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir el PDF en otra pestaña') : null,
+      r.archivo && !r.rutaAdjunto ? h('span', { class: 'tenue' }, 'Su imagen o PDF ya no está en el disco.') : null),
+    seccion('Estaba en', r.padres.length
+      ? h('div', { class: 'chips' }, ...r.padres.map((p) => h('span', { class: 'chip' }, porId.get(p)?.titulo ?? '(tema que ya no existe)')))
+      : h('span', { class: 'tenue' }, 'La Bandeja.'),
+      h('span', { class: 'tenue' }, 'Al restaurar vuelve a los que aún existen.')),
+    r.vistaPrevia && (r.vistaPrevia.descripcion || r.vistaPrevia.titulo) ? seccion(`Vista previa${r.vistaPrevia.sitio ? ` · ${r.vistaPrevia.sitio}` : ''}`,
+      r.vistaPrevia.titulo && r.vistaPrevia.titulo !== r.titulo ? h('strong', {}, r.vistaPrevia.titulo) : null,
+      r.vistaPrevia.descripcion ? h('div', {}, r.vistaPrevia.descripcion) : null) : null,
+    metas.length ? seccion('Metacampos', ...metas.map(([k, v]) => h('div', {}, h('strong', {}, `${k}: `), String(v)))) : null,
+    seccion('Notas', r.cuerpo.trim() ? h('div', { class: 'md' }, ...pintarMarkdown(r.cuerpo, contextoDe(r))) : h('span', { class: 'tenue' }, 'Sin notas.')),
+    seccion(null, h('div', { class: 'ruta' }, `datos/_papelera/${r.archivoMd}`),
+      h('div', { class: 'linea' },
+        h('button', { class: 'enlace', type: 'button', onclick: cerrar }, 'Cerrar'),
+        h('span', { style: 'flex:1' }),
+        h('button', { type: 'button', onclick: intentar(async () => {
+          await api('/api/papelera/restaurar', 'POST', { archivos: [r.archivoMd] });
+          marcadosPapelera.delete(r.archivoMd);
+          estado.enPapelera = null;
+          await cargarTodo();
+          avisar('1 recurso restaurado.');
+        }) }, 'Restaurar'),
+        h('button', { class: 'peligro', type: 'button', onclick: () => pedirBorrarDefinitivo([r.archivoMd]) }, 'Borrar definitivamente'))),
+  );
+}
+
+function pintarPapelera() {
+  const q = plano(estado.texto.trim());
+  const tipoDe = (e) => e.tipo || 'sin tipo';
+  const tipos = [...new Set(papelera.map(tipoDe))].sort();
+  if (!tipos.includes(estado.tipo)) estado.tipo = '';
+  const visibles = papelera.filter((e) => (!estado.tipo || tipoDe(e) === estado.tipo) && (!q || [e.titulo, e.url ?? '', e.archivo].some((t) => plano(t).includes(q))));
+  const ficha = (texto, activo, alPulsar) => h('button', { class: 'ficha', type: 'button', 'aria-pressed': String(activo), onclick: alPulsar }, texto);
+  const filtros = tipos.length > 1 ? h('div', { class: 'filtros' },
+    ficha('Todos', !estado.tipo, () => { estado.tipo = ''; estado.pagina = 1; pintarLista(); }),
+    ...tipos.map((t) => ficha(`${t} · ${papelera.filter((e) => tipoDe(e) === t).length}`, estado.tipo === t, () => { estado.tipo = t; estado.pagina = 1; pintarLista(); }))) : null;
+  const paginas = Math.max(1, Math.ceil(visibles.length / estado.porPagina));
+  estado.pagina = Math.min(Math.max(1, estado.pagina), paginas);
+  const desde = (estado.pagina - 1) * estado.porPagina;
+  const mostrados = visibles.slice(desde, desde + estado.porPagina);
+  const restaurar = intentar(async () => {
+    const r = await api('/api/papelera/restaurar', 'POST', { archivos: [...marcadosPapelera] });
+    marcadosPapelera.clear();
+    await cargarTodo();
+    avisar(r.restaurados.length === 1 ? '1 recurso restaurado.' : `${r.restaurados.length} recursos restaurados.`);
+  });
+  const lote = marcadosPapelera.size ? h('div', { class: 'lote' },
+    h('strong', {}, `${marcadosPapelera.size} ${marcadosPapelera.size === 1 ? 'seleccionada' : 'seleccionadas'}`),
+    h('span', { style: 'flex:1' }),
+    h('button', { type: 'button', onclick: restaurar }, 'Restaurar'),
+    h('button', { type: 'button', class: 'peligro', onclick: () => pedirBorrarDefinitivo([...marcadosPapelera]) }, 'Borrar definitivamente'),
+    h('button', { type: 'button', onclick: () => { marcadosPapelera.clear(); pintarLista(); } }, 'Quitar selección'),
+  ) : null;
+  const irA = (p) => { estado.pagina = p; pintarLista(); $('lista').scrollIntoView({ block: 'nearest' }); };
+  const paginador = paginas > 1 ? h('div', { class: 'paginador' },
+    h('span', { class: 'tenue' }, `${desde + 1}–${desde + mostrados.length} de ${visibles.length}`),
+    h('span', { style: 'flex:1' }),
+    h('button', { type: 'button', disabled: estado.pagina <= 1, onclick: () => irA(estado.pagina - 1) }, 'Anterior'),
+    h('span', {}, `Página ${estado.pagina} de ${paginas}`),
+    h('button', { type: 'button', disabled: estado.pagina >= paginas, onclick: () => irA(estado.pagina + 1) }, 'Siguiente'),
+  ) : null;
+  const filas = mostrados.map((e) => h('div', { class: 'fila', 'aria-current': String(estado.enPapelera === e.archivo) },
+    h('input', { type: 'checkbox', checked: marcadosPapelera.has(e.archivo), 'aria-label': `Seleccionar ${e.titulo}`, onchange: (ev) => { ev.target.checked ? marcadosPapelera.add(e.archivo) : marcadosPapelera.delete(e.archivo); pintarLista(); } }),
+    h('span', { class: 'tipo' }, e.tipo || '—'),
+    h('button', { class: 'abrir', type: 'button', onclick: () => abrirDePapelera(e.archivo) }, h('span', { class: 'titulo' }, e.titulo), h('span', { class: 'nota' }, e.archivo)),
+    h('span', { class: 'dato' }, e.url ? dominio(e.url) : ''),
+    h('span', { class: 'dato' }, e.conAdjunto ? 'con archivo' : ''),
+  ));
+  poner($('lista'),
+    h('div', { class: 'cabecera' },
+      h('h1', {}, 'Papelera'),
+      h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
+        h('span', { class: 'tenue' }, `${visibles.length} de ${papelera.length}`),
+        visibles.length ? h('button', { type: 'button', onclick: () => { for (const e of visibles) marcadosPapelera.add(e.archivo); pintarLista(); } }, visibles.length === papelera.length ? 'Seleccionar todo' : `Seleccionar los ${visibles.length} que coinciden`) : null)),
+    h('p', { class: 'tenue' }, 'Lo eliminado queda aquí hasta que lo restaures o lo borres definitivamente. Al restaurar un tema, lo que tenía anidado no vuelve a colgar de él.'),
+    filtros, lote,
+    ...(filas.length ? filas : [h('div', { class: 'vacio' }, papelera.length ? 'Ninguna entrada coincide con el filtro.' : 'La papelera está vacía.')]),
+    paginador,
+  );
+}
+
+// ---------- Futuros (ADR 0012) ----------
+
+const decisionDe = (r) => r.padres.map((p) => porId.get(p)).find((p) => p?.tipo === 'decision') ?? null;
+const evidenciaDe = (r) => (r.relaciones ?? []).filter((x) => x.tipo === 'evidencia');
+// Subdecisiones: las decisiones que abre una etapa, y en una línea cómo va cada una.
+const subdecisionesDe = (r) => (r.relaciones ?? []).filter((x) => x.tipo === 'abre').map((x) => porId.get(x.a)).filter(Boolean);
+function resumenDeDecision(d) {
+  const { futuros } = futurosDe(d.id, porId);
+  const elegido = futuros.find((f) => f.estado === 'elegido');
+  if (elegido) return `Elegido: ${elegido.etapas.map((e) => porId.get(e.id)?.titulo).join(' → ')}`;
+  return futuros.length ? `${futuros.length} ${futuros.length === 1 ? 'futuro' : 'futuros'}, sin elegir` : 'Sin opciones todavía';
+}
+const fichaDeSubdecision = (d) => h('button', { class: 'subdecision', type: 'button', title: 'Abrir el mapa de esta decisión', onclick: () => irANodo(d.id) },
+  h('span', { class: 'dato' }, '↳ Abre la decisión'), h('span', { class: 'texto' }, d.titulo), h('span', { class: 'dato' }, resumenDeDecision(d)));
+
+function pedirSubdecision(etapa) {
+  const madre = decisionDe(etapa);
+  const titulo = h('input', { type: 'text', required: true, maxLength: 200, placeholder: 'La pregunta que se abre aquí' });
+  const clase = h('select', {}, ...Object.entries(CLASES).map(([k, c]) => h('option', { value: k, selected: k === (madre?.clase ?? 'libre') }, c.nombre)));
+  abrirDialogo('Abrir otra decisión', h('form', { class: 'formulario', onsubmit: intentar(async (e) => {
+    e.preventDefault();
+    const { origen, ...nueva } = await api('/api/recursos', 'POST', { tipo: 'decision', titulo: titulo.value, clase: clase.value, desde: etapa.id });
+    actualizar(nueva, origen);
+    cerrarDialogo();
+    pintar();
+    avisar('Decisión abierta. Entra a ella desde la tarjeta para agregar sus opciones.');
+  }) },
+    h('p', { class: 'tenue' }, `«${etapa.titulo}» abre una decisión nueva, con su propio mapa.`),
+    h('label', { class: 'campo' }, h('span', {}, 'Decisión'), titulo),
+    h('label', { class: 'campo' }, h('span', {}, 'Tipo de decisión'), clase),
+    h('div', { class: 'acciones' },
+      h('button', { type: 'button', onclick: cerrarDialogo }, 'Cancelar'),
+      h('button', { type: 'submit', class: 'principal' }, 'Abrir decisión'))));
+  titulo.focus();
+}
+function textoDeEvidencia(r) {
+  const e = evidenciaDe(r);
+  const favor = e.filter((x) => x.sentido === 'a_favor').length, contra = e.length - favor;
+  return [favor ? `${favor} a favor` : '', contra ? `${contra} en contra` : ''].filter(Boolean).join(' · ') || 'Sin evidencia';
+}
+
+// Formulario para una opción (dentro de una decisión) o una consecuencia (a partir de una etapa).
+function pedirEtapa({ decision = null, desde = null }) {
+  const titulo = h('input', { type: 'text', required: true, placeholder: desde ? 'Qué pasa después' : 'Un camino posible' });
+  const condicion = h('input', { type: 'text', placeholder: 'Por ejemplo: solo si hay varios usuarios' });
+  const formulario = h('form', { class: 'formulario', onsubmit: intentar(async (e) => {
+    e.preventDefault();
+    const { origen, ...nueva } = await api('/api/recursos', 'POST', desde
+      ? { tipo: 'consecuencia', titulo: titulo.value, desde: desde.id, condicion: condicion.value }
+      : { tipo: 'opcion', titulo: titulo.value, decision: decision.id });
+    actualizar(...[nueva, origen].filter(Boolean));
+    cerrarDialogo();
+    estado.detalle = nueva.id;
+    pintar();
+    avisar(desde ? 'Consecuencia agregada.' : 'Opción agregada.');
+  }) },
+    h('p', { class: 'tenue' }, desde ? `«${desde.titulo}» lleva a…` : `Opción de «${decision.titulo}».`),
+    h('label', { class: 'campo' }, h('span', {}, desde ? 'Consecuencia' : 'Opción'), titulo),
+    desde ? h('label', { class: 'campo' }, h('span', {}, 'Condición (opcional)'), condicion) : null,
+    h('div', { class: 'acciones' },
+      h('button', { type: 'button', onclick: cerrarDialogo }, 'Cancelar'),
+      h('button', { type: 'submit', class: 'principal' }, desde ? 'Agregar consecuencia' : 'Agregar opción')));
+  abrirDialogo(desde ? 'Nueva consecuencia' : 'Nueva opción', formulario);
+  titulo.focus();
+}
+
+// Descartar y elegir (E-F). Lo que devuelve el servidor es el recurso que cambió: la etapa o la decisión.
+const ESTADOS = { abierto: 'Abierto', elegido: 'Elegido', descartado: 'Descartado' };
+const accionDeFuturo = (ruta, mensaje) => intentar(async (datos) => { actualizar(await api(`/api/futuros/${ruta}`, 'POST', datos)); avisar(mensaje); pintar(); });
+const reabrirEtapa = accionDeFuturo('reabrir', 'Reabierta: sus futuros vuelven a estar abiertos.');
+const quitarEleccion = accionDeFuturo('quitar-eleccion', 'Se quitó la elección.');
+const tituloDeCamino = (ids) => ids.map((id) => porId.get(id)?.titulo || '(sin título)').join(' → ');
+
+function pedirMotivo({ titulo, explicacion, obligatorio, boton, alGuardar }) {
+  const motivo = h('textarea', { rows: 3, required: obligatorio, maxLength: 500 });
+  abrirDialogo(titulo, h('form', { class: 'formulario', onsubmit: intentar(async (e) => {
+    e.preventDefault();
+    await alGuardar(motivo.value);
+    cerrarDialogo();
+    pintar();
+  }) },
+    ...explicacion.map((t) => h('p', {}, t)),
+    h('label', { class: 'campo' }, h('span', {}, obligatorio ? 'Por qué' : 'Por qué (opcional)'), motivo),
+    h('div', { class: 'acciones' },
+      h('button', { type: 'button', onclick: cerrarDialogo }, 'Cancelar'),
+      h('button', { type: 'submit', class: 'principal' }, boton))));
+  motivo.focus();
+}
+
+function pedirDescarte(etapa) {
+  const decision = decisionDe(etapa);
+  const pasan = decision ? futurosDe(decision.id, porId).futuros.filter((f) => f.etapas.some((e) => e.id === etapa.id)).length : 0;
+  pedirMotivo({
+    titulo: 'Descartar', obligatorio: true, boton: 'Descartar',
+    explicacion: [`«${etapa.titulo}» quedará descartada${pasan > 1 ? `, y con ella los ${pasan} futuros que pasan por esta etapa.` : pasan === 1 ? ', y con ella el futuro que pasa por esta etapa.' : '.'} Se puede reabrir después.`],
+    alGuardar: async (motivo) => { actualizar(await api('/api/futuros/descartar', 'POST', { etapa: etapa.id, motivo })); avisar('Descartada.'); },
+  });
+}
+
+function pedirEleccion(decision, camino) {
+  const descartados = futurosDe(decision.id, porId).futuros.filter((f) => f.estado === 'descartado').length;
+  pedirMotivo({
+    titulo: 'Elegir este futuro', obligatorio: false, boton: 'Elegir',
+    explicacion: [tituloDeCamino(camino),
+      `Queda registrado con la fecha de hoy${descartados ? ` y con ${descartados === 1 ? 'el futuro descartado' : `los ${descartados} futuros descartados`} hasta ahora` : ''}.${decision.elegido ? ' Reemplaza la elección anterior.' : ''}`],
+    alGuardar: async (motivo) => { actualizar(await api('/api/futuros/elegir', 'POST', { decision: decision.id, camino, motivo })); avisar('Futuro elegido.'); },
+  });
+}
+
+// Lo que comparten el mapa y las filas: título, cambio de vista, cuentas por estado y avisos.
+function marcoDeFuturos(decision, { futuros, sueltas, cortado, eleccionPerdida }, ...contenido) {
+  const criterios = decision.criterios ?? [];
+  const cuantos = (estadoDe) => futuros.filter((f) => f.estado === estadoDe).length;
+  const cuenta = (estadoDe, uno, varios) => (cuantos(estadoDe) ? h('span', { class: `cuenta-futuros ${estadoDe}` }, h('strong', {}, String(cuantos(estadoDe))), ` ${cuantos(estadoDe) === 1 ? uno : varios}`) : null);
+  const vista = (clave, nombre) => h('button', { class: 'ficha', type: 'button', 'aria-pressed': String(estado.vistaFuturos === clave), onclick: () => { estado.vistaFuturos = clave; pintarLista(); } }, nombre);
+  poner($('lista'),
+    h('div', { class: 'cabecera' },
+      h('div', {}, h('button', { class: 'enlace', type: 'button', onclick: () => irANodo('futuros') }, '‹ Futuros'), h('h1', {}, decision.titulo),
+        // Si es una subdecisión, de qué etapa sale y un camino de vuelta a la decisión madre.
+        ...[...(abiertaPor.get(decision.id) ?? [])].map((id) => porId.get(id)).filter((e) => e && decisionDe(e)).map((e) => h('div', { class: 'sale-de' },
+          h('span', { class: 'tenue' }, `Sale de «${e.titulo}» en `),
+          h('button', { class: 'enlace', type: 'button', onclick: () => { estado.detalle = e.id; irANodo(decisionDe(e).id); } }, decisionDe(e).titulo)))),
+      h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
+        h('span', { class: 'vistas', role: 'group', 'aria-label': 'Cómo ver los futuros' }, vista('mapa', 'Mapa'), vista('filas', 'Filas')),
+        estado.vistaFuturos === 'filas' ? h('button', { type: 'button', class: 'principal', onclick: () => pedirEtapa({ decision }) }, 'Agregar opción') : null,
+        h('button', { type: 'button', onclick: () => abrirDetalle(decision.id) }, 'Ver la decisión'),
+        h('button', { type: 'button', onclick: () => { estado.comoLista = true; pintarLista(); } }, 'Ver como lista'))),
+    h('div', { class: 'filtros' },
+      h('span', { class: 'cuenta-futuros' }, h('strong', {}, String(futuros.length)), futuros.length === 1 ? ' futuro' : ' futuros'),
+      cuenta('elegido', 'elegido', 'elegidos'), cuenta('descartado', 'descartado', 'descartados'), cuantos('abierto') < futuros.length ? cuenta('abierto', 'abierto', 'abiertos') : null,
+      h('span', { class: 'tenue' }, criterios.length ? `Criterios: ${criterios.join(' · ')}` : 'Sin criterios: se agregan en «Ver la decisión».')),
+    eleccionPerdida ? h('div', { class: 'nota-form', style: 'margin:0 6px 10px' },
+      h('span', {}, `La elección guardada («${decision.elegido.texto}») ya no coincide con ningún futuro: el camino cambió después de elegirlo.`),
+      h('button', { type: 'button', onclick: () => quitarEleccion({ decision: decision.id }) }, 'Quitar la elección')) : null,
+    ...contenido,
+    cortado ? h('p', { class: 'tenue' }, `Se muestran los primeros ${futuros.length} futuros: hay más combinaciones de las que caben aquí.`) : null,
+    sueltas.length ? h('section', { class: 'futuro' },
+      h('div', { class: 'futuro-cabeza' }, h('span', { class: 'futuro-nombre' }, `Consecuencias sin conectar · ${sueltas.length}`)),
+      h('span', { class: 'tenue' }, 'Ninguna opción lleva a ellas. Ábrelas para conectarlas desde otra etapa o eliminarlas.'),
+      h('div', { class: 'camino' }, ...sueltas.map((id) => h('button', { class: 'etapa', type: 'button', 'aria-current': String(estado.detalle === id), onclick: () => abrirDetalle(id) },
+        h('span', { class: 'texto' }, porId.get(id).titulo || '(sin título)'), h('span', { class: 'dato' }, textoDeEvidencia(porId.get(id))))))) : null,
+  );
+}
+
+// ---------- Futuros: mapa (se crea escribiendo, sin diálogos) ----------
+
+const plegadas = new Set(); // ramas plegadas: la clave es el camino de ids hasta la etapa
+let agregando = null; // clave de la etapa a la que se le está escribiendo una consecuencia
+let enfocarCuadro = null; // tras pintar, el cuadro de escritura que recibe el cursor ('' es el de opciones)
+let claseNueva = 'tecnica'; // tipo marcado para la próxima decisión
+
+// Las opciones a la izquierda y lo que sigue a cada una hacia la derecha. Cada punta es un futuro.
+function pintarMapa(decision) {
+  const v = futurosDe(decision.id, porId);
+  const criterios = decision.criterios ?? [];
+  // Los caminos que empiezan igual se juntan en una sola rama.
+  const raiz = { hijos: [] };
+  v.futuros.forEach((f, n) => {
+    let nodo = raiz;
+    f.etapas.forEach((e, i) => {
+      let hijo = nodo.hijos.find((x) => x.id === e.id);
+      if (!hijo) nodo.hijos.push(hijo = { id: e.id, condicion: e.condicion, clave: f.etapas.slice(0, i + 1).map((x) => x.id).join('>'), hijos: [] });
+      nodo = hijo;
+    });
+    nodo.futuro = { ...f, n: n + 1 };
+  });
+  const claveElegida = decision.elegido && !v.eleccionPerdida ? decision.elegido.camino.join('>') : '';
+  const puntas = (nodo) => (nodo.hijos.length ? nodo.hijos.reduce((suma, x) => suma + puntas(x), 0) : 1);
+
+  // Cuadro para escribir una opción (desde = null) o lo que pasa después de una etapa. Enter guarda y deja listo el siguiente.
+  const cuadro = (desde, clave) => {
+    const titulo = h('input', { type: 'text', class: 'nueva-etapa', maxLength: 200, 'aria-label': desde ? `Qué pasa después de ${desde.titulo}` : 'Opción nueva',
+      placeholder: desde ? '¿Qué pasa después?' : raiz.hijos.length ? 'Otra opción…' : 'Escribe la primera opción y pulsa Enter' });
+    const condicion = desde ? h('input', { type: 'text', class: 'nueva-condicion', maxLength: 300, placeholder: 'Solo si… (opcional)', 'aria-label': 'Condición para que pase' }) : null;
+    const cerrar = () => { agregando = null; pintarLista(); };
+    return h('form', { class: 'rama cuadro', 'data-cuadro': clave,
+      onkeydown: (e) => { if (e.key === 'Escape' && desde) { e.preventDefault(); cerrar(); } },
+      onsubmit: intentar(async (e) => {
+        e.preventDefault();
+        if (!titulo.value.trim()) { titulo.focus(); return; }
+        const { origen, ...nueva } = await api('/api/recursos', 'POST', desde
+          ? { tipo: 'consecuencia', titulo: titulo.value, desde: desde.id, condicion: condicion.value }
+          : { tipo: 'opcion', titulo: titulo.value, decision: decision.id });
+        actualizar(...[nueva, origen].filter(Boolean));
+        enfocarCuadro = clave;
+        pintar();
+      }) },
+      titulo, condicion,
+      h('button', { type: 'submit', class: 'principal' }, 'Agregar'),
+      // Lo escrito no es una consecuencia sino otra pregunta por decidir: se abre como subdecisión de esta etapa.
+      desde ? h('button', { type: 'button', title: 'Lo escrito es otra pregunta por decidir: se abre como una decisión propia, con su mapa', onclick: intentar(async () => {
+        if (!titulo.value.trim()) { titulo.focus(); return; }
+        const { origen, ...nueva } = await api('/api/recursos', 'POST', { tipo: 'decision', titulo: titulo.value, desde: desde.id });
+        actualizar(nueva, origen);
+        agregando = null;
+        pintar();
+        avisar('Decisión abierta. Entra a ella desde la tarjeta para agregar sus opciones.');
+      }) }, 'Es otra decisión') : null,
+      desde ? h('button', { type: 'button', 'aria-label': 'Cerrar', title: 'Cerrar (Esc)', onclick: cerrar }, '✕') : null);
+  };
+
+  // La punta de un camino: qué futuro es, su estado y qué se puede hacer con él.
+  const fin = (f) => {
+    const camino = f.etapas.map((e) => e.id);
+    const acciones = f.estado === 'elegido' ? [h('button', { type: 'button', onclick: () => quitarEleccion({ decision: decision.id }) }, 'Quitar la elección')]
+      : f.estado === 'descartado' ? [h('button', { type: 'button', onclick: () => reabrirEtapa({ etapa: f.descartadaEn }) }, 'Reabrir')]
+      : [h('button', { type: 'button', class: 'elegir', 'aria-label': `Elegir el futuro ${f.n}`, onclick: () => pedirEleccion(decision, camino) }, 'Elegir'),
+        h('button', { type: 'button', 'aria-label': `Descartar el futuro ${f.n}`, onclick: () => pedirDescarte(porId.get(camino.at(-1))) }, 'Descartar')];
+    return h('div', { class: `rama fin ${f.estado}`, role: 'group', 'aria-label': `Futuro ${f.n}` },
+      h('span', { class: 'futuro-estado' }, `Futuro ${f.n} · ${ESTADOS[f.estado]}`), ...acciones,
+      f.motivo ? h('span', { class: 'motivo' }, f.motivo) : null);
+  };
+
+  const rama = (nodo) => {
+    const r = porId.get(nodo.id);
+    const plegada = plegadas.has(nodo.clave);
+    const e = evidenciaDe(r);
+    const favor = e.filter((x) => x.sentido === 'a_favor').length, contra = e.length - favor;
+    const marcas = [
+      r.descartada ? 'Descartada' : '', favor ? `▲ ${favor} a favor` : '', contra ? `▼ ${contra} en contra` : '',
+      ...criterios.filter((c) => r.metacampos[c]).map((c) => `${c}: ${r.metacampos[c]}`),
+      (vieneDe.get(r.id)?.size ?? 0) > 1 ? '↔ compartida' : '',
+    ].filter(Boolean);
+    const enElegido = claveElegida === nodo.clave || claveElegida.startsWith(`${nodo.clave}>`);
+    const hijos = plegada ? [] : nodo.hijos.map(rama);
+    if (!plegada && agregando === nodo.clave) hijos.push(cuadro(r, nodo.clave));
+    else if (!plegada && nodo.futuro) hijos.push(fin(nodo.futuro));
+    return h('div', { class: `rama${r.descartada ? ' apagada' : ''}` },
+      h('div', { class: 'carta-fila' },
+        h('div', { class: 'carta-pila' },
+          h('button', { class: `etapa carta${r.tipo === 'opcion' ? ' opcion' : ''}${r.descartada ? ' descartada' : ''}${enElegido ? ' en-elegido' : ''}`, type: 'button', title: 'Abrir: evidencia, criterios y notas',
+            'aria-current': String(estado.detalle === r.id), onclick: () => abrirDetalle(r.id) },
+            nodo.condicion ? h('span', { class: 'condicion' }, nodo.condicion) : null,
+            h('span', { class: 'texto' }, r.titulo || '(sin título)'),
+            marcas.length ? h('span', { class: 'dato' }, marcas.join(' · ')) : null),
+          ...subdecisionesDe(r).map(fichaDeSubdecision)),
+        h('button', { class: 'mas', type: 'button', 'aria-label': `Agregar qué pasa después de ${r.titulo}`, title: 'Agregar lo que pasa después',
+          onclick: () => { agregando = nodo.clave; plegadas.delete(nodo.clave); enfocarCuadro = nodo.clave; pintarLista(); } }, '+'),
+        nodo.hijos.length ? h('button', { class: 'plegar', type: 'button', 'aria-expanded': String(!plegada), 'aria-label': `${plegada ? 'Desplegar' : 'Plegar'} lo que sigue a ${r.titulo}`,
+          title: plegada ? 'Desplegar' : 'Plegar', onclick: () => { plegada ? plegadas.delete(nodo.clave) : plegadas.add(nodo.clave); pintarLista(); } },
+          plegada ? `▸ ${puntas(nodo)}` : '▾') : null),
+      hijos.length ? h('div', { class: 'hijos' }, ...hijos) : null);
+  };
+
+  marcoDeFuturos(decision, v,
+    h('p', { class: 'tenue ayuda-mapa' }, 'Escribe y pulsa Enter para agregar. El «+» de una tarjeta agrega lo que pasa después, o abre otra decisión si lo que sigue es una pregunta; pulsa la tarjeta para ver su evidencia y sus criterios.'),
+    h('div', { class: 'mapa' }, h('div', { class: 'hijos' }, ...raiz.hijos.map(rama), cuadro(null, ''))));
+  if (enfocarCuadro !== null) {
+    $('lista').querySelector(`[data-cuadro="${CSS.escape(enfocarCuadro)}"] input`)?.focus();
+    enfocarCuadro = null;
+  }
+}
+
+// Portada de Futuros: una pregunta para empezar una decisión y, debajo, las que ya existen.
+function pintarInicioFuturos() {
+  const decisiones = recursos.filter((r) => r.tipo === 'decision').sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  const pregunta = h('input', { type: 'text', class: 'pregunta', maxLength: 200, placeholder: '¿Qué necesitas decidir?', 'aria-label': 'Decisión nueva' });
+  const criteriosDeClase = h('span', { class: 'tenue', role: 'status' });
+  const tipos = Object.entries(CLASES).map(([k, c]) => h('button', { class: 'ficha', type: 'button', 'data-clase': k, onclick: () => { claseNueva = k; marcar(); pregunta.focus(); } }, c.nombre));
+  const marcar = () => {
+    for (const b of tipos) b.setAttribute('aria-pressed', String(b.dataset.clase === claseNueva));
+    const c = CLASES[claseNueva].criterios;
+    criteriosDeClase.textContent = c.length ? `Se compara por: ${c.join(' · ')}. Se pueden cambiar después.` : 'Sin criterios por defecto: los agregas tú después.';
+  };
+  marcar();
+  const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+  const tarjeta = (d) => {
+    const { futuros } = futurosDe(d.id, porId);
+    const opciones = (hijosDe.get(d.id) ?? []).filter((x) => x.tipo === 'opcion').length;
+    const elegido = futuros.find((f) => f.estado === 'elegido');
+    const descartados = futuros.filter((f) => f.estado === 'descartado').length;
+    const tema = d.padres.map((p) => porId.get(p)?.titulo).filter(Boolean).join(', ');
+    return h('button', { class: `decision-carta${elegido ? ' elegida' : ''}`, type: 'button', onclick: () => irANodo(d.id) },
+      h('span', { class: 'texto' }, d.titulo),
+      elegido ? h('span', { class: 'futuro-estado' }, `Elegido: ${tituloDeCamino(elegido.etapas.map((e) => e.id))}`) : null,
+      h('span', { class: 'dato' }, opciones ? `${plural(opciones, 'opción', 'opciones')} · ${plural(futuros.length, 'futuro', 'futuros')}${descartados ? ` · ${plural(descartados, 'descartado', 'descartados')}` : ''}` : 'Sin opciones todavía'),
+      ...[...(abiertaPor.get(d.id) ?? [])].map((id) => h('span', { class: 'dato' }, `↳ Sale de «${porId.get(id)?.titulo ?? ''}»`)),
+      h('span', { class: 'dato' }, [tema ? `En ${tema}` : '', dia(d.fecha)].filter(Boolean).join(' · ')));
+  };
+  poner($('lista'),
+    h('div', { class: 'cabecera' }, h('div', {}, h('h1', {}, 'Futuros'), h('div', { class: 'tenue' }, 'Una decisión, sus opciones y a dónde lleva cada una.'))),
+    h('form', { class: 'nueva-decision', onsubmit: intentar(async (e) => {
+      e.preventDefault();
+      if (!pregunta.value.trim()) { pregunta.focus(); return; }
+      const nueva = await api('/api/recursos', 'POST', { tipo: 'decision', titulo: pregunta.value, clase: claseNueva });
+      actualizar(nueva);
+      enfocarCuadro = '';
+      estado.vistaFuturos = 'mapa';
+      irANodo(nueva.id);
+    }) },
+      h('div', { class: 'linea' }, pregunta, h('button', { type: 'submit', class: 'principal' }, 'Empezar')),
+      h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo de decisión', style: 'padding:0' }, h('span', { class: 'tenue' }, 'Tipo:'), ...tipos),
+      criteriosDeClase),
+    decisiones.length ? h('div', { class: 'decisiones' }, ...decisiones.map(tarjeta)) : h('div', { class: 'vacio' }, 'Aún no hay decisiones. Escribe arriba la primera y pulsa Enter.'),
+  );
+}
+
+// Vista de filas: cada camino de una opción hasta una punta es un futuro. Pulsar una etapa abre su detalle.
+function pintarFuturos(decision) {
+  const v = futurosDe(decision.id, porId);
+  const { futuros } = v;
+  const criterios = decision.criterios ?? [];
+  const etapa = (e, i) => {
+    const r = porId.get(e.id);
+    const valores = criterios.filter((c) => r.metacampos[c]).map((c) => `${c}: ${r.metacampos[c]}`).join(' · ');
+    return [
+      i ? h('span', { class: 'lleva', 'aria-hidden': 'true' }, '→') : null,
+      h('button', { class: `etapa${i ? '' : ' opcion'}${r.descartada ? ' descartada' : ''}`, type: 'button', 'aria-current': String(estado.detalle === r.id), onclick: () => abrirDetalle(r.id) },
+        e.condicion ? h('span', { class: 'condicion' }, e.condicion) : null,
+        h('span', { class: 'texto' }, r.titulo || '(sin título)'),
+        valores ? h('span', { class: 'dato' }, valores) : null,
+        h('span', { class: 'dato' }, `${r.descartada ? 'Descartada · ' : ''}${textoDeEvidencia(r)}`),
+        ...subdecisionesDe(r).map((d) => h('span', { class: 'dato' }, `↳ Abre: ${d.titulo}`))),
+    ];
+  };
+  const acciones = (f) => {
+    const punta = porId.get(f.etapas.at(-1).id);
+    if (f.estado === 'elegido') return [h('button', { type: 'button', onclick: () => quitarEleccion({ decision: decision.id }) }, 'Quitar la elección')];
+    if (f.estado === 'descartado') return [h('button', { type: 'button', onclick: () => reabrirEtapa({ etapa: f.descartadaEn }) }, `Reabrir «${porId.get(f.descartadaEn).titulo}»`)];
+    return [
+      h('button', { type: 'button', onclick: () => pedirEtapa({ desde: punta }) }, 'Agregar consecuencia'),
+      h('button', { type: 'button', onclick: () => pedirDescarte(punta) }, 'Descartar este futuro'),
+      h('button', { type: 'button', class: 'elegir', onclick: () => pedirEleccion(decision, f.etapas.map((e) => e.id)) }, 'Elegir este futuro'),
+    ];
+  };
+  const filas = futuros.map((f, n) => h('section', { class: `futuro ${f.estado}`, 'aria-label': `Futuro ${n + 1}` },
+    h('div', { class: 'futuro-cabeza' }, h('span', { class: 'futuro-nombre' }, `Futuro ${n + 1}`), h('span', { class: 'futuro-estado' }, ESTADOS[f.estado])),
+    h('div', { class: 'camino' }, ...f.etapas.flatMap(etapa)),
+    f.motivo ? h('div', { class: 'motivo' }, h('strong', {}, 'Por qué: '), f.motivo) : null,
+    h('div', { class: 'linea' }, ...acciones(f))));
+  marcoDeFuturos(decision, v,
+    ...(filas.length ? filas : [h('div', { class: 'vacio' }, 'Esta decisión todavía no tiene opciones. Agrega la primera con «Agregar opción».')]));
+}
+
+// ---------- Lista ----------
+
+function pintarLista() {
+  if (estado.nodo === 'papelera') return pintarPapelera();
+  const q = plano(estado.texto.trim());
+  const decision = porId.get(estado.nodo)?.tipo === 'decision' ? porId.get(estado.nodo) : null;
+  if (estado.nodo === 'futuros' && !q) return pintarInicioFuturos();
+  if (decision && !estado.comoLista && !q) return estado.vistaFuturos === 'filas' ? pintarFuturos(decision) : pintarMapa(decision);
+  // Con texto escrito se busca en todos los recursos, salvo que se pida buscar solo en el tema abierto.
+  const acotable = Boolean(q) && !['todos'].includes(estado.nodo);
+  const enTodo = acotable && estado.enTodo;
+  const base = enTodo ? recursos : recursosDelNodo();
+  // En un tema con subtemas la lista trae también lo de ellos; cada fila dice de qué subtema viene.
+  const esTema = !enTodo && porId.has(estado.nodo) && porId.get(estado.nodo).tipo !== 'decision';
+  const dentro = esTema ? descendientes(estado.nodo) : new Set();
+  const subtemas = [...dentro].filter((x) => porId.get(x)?.tipo === 'tema');
+  // Fichas «En:» para acotar un tema grande sin salir de él: lo directo y cada subtema de primer nivel (con lo de los suyos).
+  // Un recurso que no es tema pero tiene anidados (un link dentro de otro) también tiene su ficha, para que nada quede fuera.
+  const esDirecto = (r) => r.padres.includes(estado.nodo);
+  const ramas = esTema ? (hijosDe.get(estado.nodo) ?? []).filter((x) => x.tipo !== 'decision' && hijosDe.has(x.id)).map((x) => ({ id: x.id, titulo: x.titulo, ids: new Set(contenidoDe(x.id).map((y) => y.id)) })).filter((x) => x.ids.size) : [];
+  if (estado.enSubtema && estado.enSubtema !== 'directos' && !ramas.some((x) => x.id === estado.enSubtema)) estado.enSubtema = '';
+  const rama = ramas.find((x) => x.id === estado.enSubtema);
+  const enRama = (r) => !estado.enSubtema || (estado.enSubtema === 'directos' ? esDirecto(r) : rama.ids.has(r.id));
+  const vieneDe = (r) => (esTema && !r.padres.includes(estado.nodo) ? r.padres.filter((p) => dentro.has(p)).map((p) => porId.get(p).titulo) : []);
+  const porCercania = base.filter((r) => r.clasificadoPor === 'cercania').length;
+  if (!porCercania) estado.soloCercania = false;
+  if (estado.plataforma && !base.some((r) => plataformaDe(r) === estado.plataforma && coincide(r, q))) estado.plataforma = '';
+  const visibles = base
+    .filter((r) => (!estado.tipo || r.tipo === estado.tipo) && (!estado.plataforma || plataformaDe(r) === estado.plataforma) && (!estado.soloCercania || r.clasificadoPor === 'cercania') && enRama(r) && coincide(r, q))
+    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  const tipos = [...new Set(base.map((r) => r.tipo))].sort();
+  const cuentaPlataformas = new Map();
+  for (const r of base) { const pl = plataformaDe(r); if (pl && coincide(r, q)) cuentaPlataformas.set(pl, (cuentaPlataformas.get(pl) ?? 0) + 1); }
+  const plataformas = [...cuentaPlataformas].sort((a, b) => Number(a[0] === 'Otras webs') - Number(b[0] === 'Otras webs') || b[1] - a[1]);
+
+  const ficha = (texto, activo, alPulsar) => h('button', { class: 'ficha', type: 'button', 'aria-pressed': String(activo), onclick: alPulsar }, texto);
+  const filtros = h('div', { class: 'filtros' },
+    ficha('Todos', !estado.tipo, () => { estado.tipo = ''; estado.pagina = 1; pintarLista(); }),
+    ...tipos.map((t) => ficha(nombreTipo(t), estado.tipo === t, () => { estado.tipo = t; estado.pagina = 1; pintarLista(); })),
+    porCercania ? ficha(`Clasificados por cercanía · ${porCercania}`, estado.soloCercania, () => { estado.soloCercania = !estado.soloCercania; estado.pagina = 1; pintarLista(); }) : null,
+  );
+  const elegirRama = (id) => () => { estado.enSubtema = estado.enSubtema === id ? '' : id; estado.pagina = 1; pintarLista(); };
+  const cuantosEn = (cumple) => base.filter((r) => cumple(r) && coincide(r, q)).length;
+  const filtroRama = ramas.length ? h('div', { class: 'filtros' },
+    h('span', { class: 'tenue' }, 'En:'),
+    ficha(`Directos · ${cuantosEn(esDirecto)}`, estado.enSubtema === 'directos', elegirRama('directos')),
+    ...ramas.sort((a, b) => a.titulo.localeCompare(b.titulo, 'es')).map((x) => ficha(`${x.titulo} · ${cuantosEn((r) => x.ids.has(r.id))}`, estado.enSubtema === x.id, elegirRama(x.id))),
+  ) : null;
+  const filtroPlataforma = plataformas.length > 1 ? h('div', { class: 'filtros' },
+    h('span', { class: 'tenue' }, 'Links de:'),
+    ...plataformas.map(([pl, n]) => ficha(`${pl} · ${n}`, estado.plataforma === pl, () => { estado.plataforma = estado.plataforma === pl ? '' : pl; estado.pagina = 1; pintarLista(); })),
+  ) : null;
+  const alcance = acotable && estado.nodo !== 'papelera' ? h('div', { class: 'filtros' },
+    h('span', { class: 'tenue' }, 'Buscar en:'),
+    ficha('Todos los recursos', estado.enTodo, () => { estado.enTodo = true; estado.pagina = 1; pintarLista(); }),
+    ficha(`Solo «${tituloDelNodo()}»`, !estado.enTodo, () => { estado.enTodo = false; estado.pagina = 1; pintarLista(); }),
+  ) : null;
+
+  // En un tema se puede mover (cambiar este tema por otro) o agregar; en la Bandeja y en Todos no hay tema de origen.
+  const enTema = !enTodo && porId.has(estado.nodo);
+  const mover = enTema && estado.modoLote === 'mover';
+  const lote = marcados.size ? h('div', { class: 'lote' },
+    h('strong', {}, `${marcados.size} ${marcados.size === 1 ? 'seleccionado' : 'seleccionados'}`),
+    enTema ? h('select', { 'aria-label': 'Qué hacer con la selección', onchange: (e) => { estado.modoLote = e.target.value; pintarLista(); } },
+      h('option', { value: 'agregar', selected: !mover }, 'Agregar a…'),
+      h('option', { value: 'mover', selected: mover }, 'Mover a…')) : null,
+    h('div', { style: 'flex:1 1 220px' }, buscadorDeRecurso({
+      etiqueta: mover ? 'Mover a… (escribe un tema)' : 'Agregar a… (escribe un tema)',
+      excluir: new Set([...marcados, ...(mover ? [estado.nodo] : [])]),
+      alElegir: intentar(async (padre) => {
+        // Mover saca del tema abierto y de sus subtemas: la lista también mostraba lo de ellos.
+        const cambiados = await api('/api/anidar', 'POST', { ids: [...marcados], padre, quitar: mover ? [estado.nodo, ...subtemas] : undefined });
+        actualizar(...cambiados);
+        const uno = cambiados.length === 1;
+        const hecho = mover ? (uno ? '1 recurso movido a' : `${cambiados.length} recursos movidos a`) : (uno ? '1 recurso anidado en' : `${cambiados.length} recursos anidados en`);
+        avisar(`${hecho} «${porId.get(padre).titulo}».`);
+        marcados.clear();
+        estado.modoLote = 'agregar'; // mover se elige cada vez: así no se saca nada de un tema por descuido
+        pintar();
+      }) })),
+    h('button', { type: 'button', class: 'peligro', onclick: () => pedirEliminar([...marcados]) }, 'Eliminar seleccionados'),
+    h('button', { type: 'button', onclick: () => { marcados.clear(); pintarLista(); } }, 'Quitar selección'),
+  ) : null;
+
+  const paginas = Math.max(1, Math.ceil(visibles.length / estado.porPagina));
+  estado.pagina = Math.min(Math.max(1, estado.pagina), paginas);
+  const desde = (estado.pagina - 1) * estado.porPagina;
+  const mostrados = visibles.slice(desde, desde + estado.porPagina);
+  const irA = (p) => { estado.pagina = p; pintarLista(); $('lista').scrollIntoView({ block: 'nearest' }); };
+  const paginador = visibles.length ? h('div', { class: 'paginador' },
+    h('label', { for: 'por-pagina' }, 'Mostrar'),
+    h('select', { id: 'por-pagina', onchange: (e) => {
+      estado.porPagina = Number(e.target.value);
+      estado.pagina = Math.floor(desde / estado.porPagina) + 1; // se queda donde estaba el primer recurso visible
+      try { localStorage.setItem('telarana.porPagina', String(estado.porPagina)); } catch { /* sin almacenamiento: solo dura esta sesión */ }
+      pintarLista();
+    } }, ...TAMANOS.map((n) => h('option', { value: String(n), selected: n === estado.porPagina }, `${n} por página`))),
+    h('span', { class: 'tenue' }, `${desde + 1}–${desde + mostrados.length} de ${visibles.length}`),
+    h('span', { style: 'flex:1' }),
+    h('button', { type: 'button', disabled: estado.pagina <= 1, onclick: () => irA(estado.pagina - 1) }, 'Anterior'),
+    h('span', {}, `Página ${estado.pagina} de ${paginas}`),
+    h('button', { type: 'button', disabled: estado.pagina >= paginas, onclick: () => irA(estado.pagina + 1) }, 'Siguiente'),
+  ) : null;
+  const filas = mostrados.map((r) => h('div', { class: 'fila', 'aria-current': String(estado.detalle === r.id) },
+    h('input', { type: 'checkbox', checked: marcados.has(r.id), 'aria-label': `Seleccionar ${r.titulo}`, onchange: (e) => { e.target.checked ? marcados.add(r.id) : marcados.delete(r.id); pintarLista(); } }),
+    h('span', { class: 'tipo', title: nombreTipo(r.tipo) }, nombreTipo(r.tipo)),
+    h('button', { class: 'abrir', type: 'button', onclick: () => abrirDetalle(r.id) }, h('span', { class: 'titulo' }, r.titulo || '(sin título)'),
+      vieneDe(r).length ? h('span', { class: 'en-subtema' }, `› ${vieneDe(r).join(' · ')}`) : null,
+      r.extracto && r.extracto !== r.titulo ? h('span', { class: 'nota' }, r.extracto) : null),
+    h('span', { class: 'dato' }, r.url ? dominio(r.url) : ''),
+    h('span', { class: 'dato' }, dia(r.fecha)),
+  ));
+
+  poner($('lista'),
+    h('div', { class: 'cabecera' },
+      h('h1', {}, enTodo ? `Resultados de «${estado.texto.trim()}»` : tituloDelNodo()),
+      h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
+        h('span', { class: 'tenue' }, `${visibles.length} de ${base.length}`),
+        mostrados.length ? h('button', { type: 'button', onclick: () => { for (const r of mostrados) marcados.add(r.id); pintarLista(); } }, 'Seleccionar esta página') : null,
+        enTema && decision ? h('button', { type: 'button', onclick: () => { estado.comoLista = false; pintarLista(); } }, 'Ver futuros') : null,
+        enTema ? h('button', { type: 'button', onclick: () => abrirDetalle(estado.nodo) }, decision ? 'Ver la decisión' : 'Ver este tema') : null,
+        enTema ? h('button', { type: 'button', class: 'peligro', onclick: () => pedirEliminar([estado.nodo]) }, decision ? 'Eliminar esta decisión' : 'Eliminar este tema') : null)),
+    alcance, filtros, filtroRama, filtroPlataforma, lote,
+    ...(filas.length ? filas : [h('div', { class: 'vacio' }, base.length ? 'Ningún recurso coincide con el filtro.' : 'Aquí no hay recursos todavía.')]),
+    paginador,
+  );
+}
+
+// ---------- Detalle ----------
+
+async function abrirDetalle(id) {
+  if (estado.detalle !== id) estado.editando = null;
+  estado.detalle = id;
+  pintarLista();
+  await intentar(pintarDetalle)();
+}
+
+async function pintarDetalle() {
+  const caja = $('detalle');
+  if (estado.nodo === 'papelera') return pintarDetalleDePapelera(caja);
+  if (!estado.detalle) { caja.replaceChildren(); return; }
+  const pedido = estado.detalle;
+  const r = await api(`/api/recursos/${encodeURIComponent(pedido)}`);
+  if (estado.detalle !== pedido) return; // mientras llegaba la respuesta se abrió otro recurso
+  const guardar = async (cambios, mensaje = 'Guardado.') => {
+    try {
+      const nuevo = await api(`/api/recursos/${encodeURIComponent(r.id)}`, 'PATCH', cambios);
+      actualizar(nuevo);
+      avisar(mensaje);
+      pintar();
+    } catch (e) {
+      avisar(e.message, true);
+      intentar(pintarDetalle)(); // un cambio rechazado no se queda escrito en pantalla
+    }
+  };
+  const seccion = (titulo, ...contenido) => h('section', { class: 'seccion' }, titulo ? h('h2', {}, titulo) : null, ...contenido);
+
+  const titulo = h('input', { class: 'titulo-edit', type: 'text', value: r.titulo, 'aria-label': 'Título', onchange: (e) => guardar({ titulo: e.target.value }) });
+  const urlSegura = r.url && /^https?:\/\//i.test(r.url) ? r.url : null;
+  const adjunto = typeof r.archivo === 'string' ? r.archivo.match(/^(imagenes|archivos)\/([^/\\]+)$/) : null;
+  const rutaAdjunto = adjunto ? `/${adjunto[1]}/${encodeURIComponent(adjunto[2])}` : null;
+
+  const padres = h('div', { class: 'chips' }, ...r.padres.map((p) => h('span', { class: 'chip' },
+    porId.get(p)?.titulo ?? '(recurso eliminado)',
+    h('button', { type: 'button', 'aria-label': `Quitar de ${porId.get(p)?.titulo ?? p}`, onclick: () => guardar({ padres: r.padres.filter((x) => x !== p) }, 'Se quitó el padre.') }, 'Quitar'))));
+
+  const metas = Object.entries(r.metacampos);
+  const filasMeta = metas.map(([clave, valor]) => h('div', { class: 'meta' },
+    h('input', { type: 'text', value: clave, 'aria-label': 'Nombre del metacampo', onchange: (e) => {
+      const nuevo = {};
+      for (const [k, v] of metas) nuevo[k === clave ? e.target.value.trim() : k] = v;
+      guardar({ metacampos: nuevo });
+    } }),
+    h('input', { type: 'text', value: String(valor), 'aria-label': `Valor de ${clave}`, onchange: (e) => guardar({ metacampos: { ...r.metacampos, [clave]: e.target.value } }) }),
+    h('button', { type: 'button', 'aria-label': `Eliminar ${clave}`, onclick: () => { const n = { ...r.metacampos }; delete n[clave]; guardar({ metacampos: n }, 'Metacampo eliminado.'); } }, 'Eliminar')));
+  const nuevaClave = h('input', { type: 'text', placeholder: 'Nombre', 'aria-label': 'Nombre del metacampo nuevo', list: 'claves-usadas' });
+  const nuevoValor = h('input', { type: 'text', placeholder: 'Valor', 'aria-label': 'Valor del metacampo nuevo' });
+  const clavesUsadas = [...new Set(recursos.flatMap((x) => Object.keys(x.metacampos)))].sort();
+  const agregarMeta = () => {
+    const k = nuevaClave.value.trim();
+    if (!k) { avisar('Escribe el nombre del metacampo.', true); return; }
+    guardar({ metacampos: { ...r.metacampos, [k]: nuevoValor.value } }, 'Metacampo agregado.');
+  };
+
+  // Las notas se ven interpretadas; el cuadro de texto aparece al pulsar «Editar notas» o si aún no hay nada escrito.
+  const editando = estado.editando === r.id || !r.cuerpo.trim();
+  const cuerpo = h('textarea', { rows: 8, value: r.cuerpo, 'aria-label': 'Notas' });
+  const notas = editando
+    ? [cuerpo, autocompletarIncrustaciones(cuerpo, r.id),
+      h('span', { class: 'tenue' }, 'Admite Markdown. Escribe ![[ para incrustar otro recurso.'),
+      h('div', { class: 'linea' },
+        h('button', { class: 'principal', type: 'button', onclick: () => { estado.editando = null; guardar({ cuerpo: cuerpo.value }, 'Notas guardadas.'); } }, 'Guardar notas'),
+        r.cuerpo.trim() ? h('button', { type: 'button', onclick: () => { estado.editando = null; intentar(pintarDetalle)(); } }, 'Cancelar') : null)]
+    : [h('div', { class: 'md' }, ...pintarMarkdown(r.cuerpo, contextoDe(r))),
+      h('div', {}, h('button', { type: 'button', onclick: () => { estado.editando = r.id; intentar(pintarDetalle)(); } }, 'Editar notas'))];
+  const relacion = (titulo, ids) => (ids?.size ? seccion(`${titulo} · ${ids.size}`, h('div', { class: 'relaciones' },
+    ...[...ids].map((id) => h('button', { class: 'enlace', type: 'button', onclick: () => abrirDetalle(id) }, porId.get(id)?.titulo || '(sin título)')))) : null);
+  const anidados = hijosDe.get(r.id) ?? [];
+  const clasificado = METODOS[r.clasificadoPor];
+
+  // Futuros: una decisión muestra sus criterios; una etapa, a qué lleva, su evidencia y su valor en cada criterio.
+  const cambiarRelacion = (ruta) => intentar(async (datos, mensaje) => { actualizar(await api(ruta, 'POST', datos)); avisar(mensaje); pintar(); });
+  const relacionar = cambiarRelacion('/api/relaciones'), desrelacionar = cambiarRelacion('/api/relaciones/quitar');
+  const tituloDe = (id) => porId.get(id)?.titulo || '(sin título)';
+  const abrir = (id) => h('button', { class: 'enlace', type: 'button', onclick: () => abrirDetalle(id) }, tituloDe(id));
+  const decision = esEtapa(r) ? decisionDe(r) : null;
+  let seccionesDeFuturos = [];
+  if (r.tipo === 'decision') {
+    const criterios = r.criterios ?? [];
+    const nuevoCriterio = h('input', { type: 'text', placeholder: 'Nombre del criterio', 'aria-label': 'Criterio nuevo', maxLength: 40 });
+    const agregarCriterio = () => {
+      if (!nuevoCriterio.value.trim()) { avisar('Escribe el nombre del criterio.', true); return; }
+      guardar({ criterios: [...criterios, nuevoCriterio.value] }, 'Criterio agregado.');
+    };
+    const origenes = [...(abiertaPor.get(r.id) ?? [])];
+    seccionesDeFuturos = [
+      origenes.length ? seccion(`Sale de · ${origenes.length}`, h('div', { class: 'relaciones' }, ...origenes.map((id) => h('div', { class: 'relacion' }, abrir(id),
+        decisionDe(porId.get(id)) ? h('span', { class: 'tenue' }, `en «${decisionDe(porId.get(id)).titulo}»`) : null)))) : null,
+      seccion('Criterios de comparación',
+      h('span', { class: 'tenue' }, `Decisión ${(CLASES[r.clase]?.nombre ?? CLASES.libre.nombre).toLowerCase()}. Cada opción y consecuencia se valora en estos criterios.`),
+      criterios.length ? h('div', { class: 'chips' }, ...criterios.map((c) => h('span', { class: 'chip' }, c,
+        h('button', { type: 'button', 'aria-label': `Quitar el criterio ${c}`, onclick: () => guardar({ criterios: criterios.filter((x) => x !== c) }, 'Criterio quitado.') }, 'Quitar')))) : null,
+      h('div', { class: 'linea' }, nuevoCriterio, h('button', { type: 'button', onclick: agregarCriterio }, 'Agregar criterio')),
+      h('div', {}, h('button', { type: 'button', onclick: () => irANodo(r.id) }, 'Ver sus futuros'))),
+    seccion('Elección', ...(r.elegido ? [
+      h('strong', {}, r.elegido.texto || tituloDeCamino(r.elegido.camino)),
+      h('span', { class: 'tenue' }, `Elegido el ${dia(r.elegido.fecha) || 'día que no quedó anotado'}.`),
+      r.elegido.motivo ? h('div', {}, h('strong', {}, 'Por qué: '), r.elegido.motivo) : null,
+      r.elegido.descartados.length ? h('div', { class: 'relaciones' }, h('span', { class: 'tenue' }, `Al elegir ya se había descartado · ${r.elegido.descartados.length}`),
+        ...r.elegido.descartados.map((x) => h('div', {}, x.texto || tituloDeCamino(x.camino), x.motivo ? h('span', { class: 'tenue' }, ` — ${x.motivo}`) : null))) : h('span', { class: 'tenue' }, 'Al elegir no había ningún futuro descartado.'),
+      h('div', {}, h('button', { type: 'button', onclick: () => quitarEleccion({ decision: r.id }) }, 'Quitar la elección')),
+    ] : [h('span', { class: 'tenue' }, 'Todavía no se eligió ningún futuro. Se elige desde su fila, en «Ver sus futuros».')]))];
+  } else if (esEtapa(r)) {
+    const lleva = r.relaciones.filter((x) => x.tipo === 'lleva_a');
+    const evidencia = evidenciaDe(r);
+    const sentido = h('select', { 'aria-label': 'Sentido de la evidencia' }, ...Object.entries(SENTIDOS).map(([k, texto]) => h('option', { value: k }, texto)));
+    const grupo = (clave) => {
+      const suyas = evidencia.filter((x) => x.sentido === clave);
+      return suyas.length ? h('div', { class: 'relaciones' }, h('strong', {}, SENTIDOS[clave]), ...suyas.map((x) => h('div', { class: 'relacion' }, abrir(x.a),
+        h('button', { type: 'button', 'aria-label': `Quitar la evidencia ${tituloDe(x.a)}`, onclick: () => desrelacionar({ de: r.id, tipo: 'evidencia', a: x.a }, 'Evidencia quitada.') }, 'Quitar')))) : null;
+    };
+    const criterios = decision?.criterios ?? [];
+    // Sugerencias (E-G): se calculan aquí por reglas y no se guardan; aceptar una la conecta como cualquier otra evidencia.
+    const ocultas = sugerenciasOcultas.get(r.id) ?? new Set();
+    const sugeridas = sugerenciasDe(r.id, porId, { excluir: ocultas });
+    const aceptar = (id, clave) => relacionar({ de: r.id, tipo: 'evidencia', a: id, sentido: clave }, 'Evidencia conectada.');
+    const sugerencias = sugeridas.length ? h('div', { class: 'sugerencias' },
+      h('strong', {}, `Sugerencias · ${sugeridas.length}`),
+      h('span', { class: 'tenue' }, 'Recursos que comparten palabras con el título de esta etapa. No se guardan hasta que aceptes una.'),
+      ...sugeridas.map((x) => h('div', { class: 'relacion sugerencia' },
+        h('span', { class: 'marca' }, 'Sugerido'), abrir(x.id),
+        h('span', { class: 'tenue motivo' }, `Por: ${x.palabras.join(', ')}${x.mismoTema ? ' · mismo tema' : ''}`),
+        ...Object.entries(SENTIDOS).map(([clave, texto]) => h('button', { type: 'button', 'aria-label': `Aceptar ${tituloDe(x.id)} como evidencia ${texto.toLowerCase()}`, onclick: () => aceptar(x.id, clave) }, texto)),
+        h('button', { type: 'button', 'aria-label': `No sugerir ${tituloDe(x.id)}`, onclick: () => { sugerenciasOcultas.set(r.id, ocultas.add(x.id)); intentar(pintarDetalle)(); } }, 'No sirve')))) : null;
+    seccionesDeFuturos = [
+      decision ? seccion('Decisión', h('div', {}, h('button', { class: 'enlace', type: 'button', onclick: () => irANodo(decision.id) }, decision.titulo))) : null,
+      seccion('Estado', ...(r.descartada ? [
+        h('span', {}, `Descartada${dia(r.descartada.fecha) ? ` el ${dia(r.descartada.fecha)}` : ''}. Los futuros que pasan por aquí quedan descartados.`),
+        h('div', {}, h('strong', {}, 'Por qué: '), r.descartada.motivo),
+        h('div', {}, h('button', { type: 'button', onclick: () => reabrirEtapa({ etapa: r.id }) }, 'Reabrir')),
+      ] : [h('div', {}, h('button', { type: 'button', onclick: () => pedirDescarte(r) }, 'Descartar esta etapa'))])),
+      seccion(`Lleva a · ${lleva.length}`,
+        ...lleva.map((x) => h('div', { class: 'relacion' }, abrir(x.a),
+          h('input', { type: 'text', value: x.condicion ?? '', placeholder: 'Condición (opcional)', 'aria-label': `Condición para llegar a ${tituloDe(x.a)}`, onchange: (e) => relacionar({ de: r.id, tipo: 'lleva_a', a: x.a, condicion: e.target.value }, 'Condición guardada.') }),
+          h('button', { type: 'button', 'aria-label': `Quitar la conexión con ${tituloDe(x.a)}`, onclick: () => desrelacionar({ de: r.id, tipo: 'lleva_a', a: x.a }, 'Conexión quitada: la consecuencia sigue en la decisión.') }, 'Quitar'))),
+        decision ? h('div', {}, h('button', { type: 'button', onclick: () => pedirEtapa({ desde: r }) }, 'Agregar consecuencia')) : null,
+        decision ? buscadorDeRecurso({ etiqueta: 'O conectar con una consecuencia que ya existe…', crear: false, vacio: 'Ninguna consecuencia de esta decisión coincide.',
+          solo: (x) => x.tipo === 'consecuencia' && x.padres.includes(decision.id), excluir: new Set([r.id, ...lleva.map((x) => x.a)]),
+          alElegir: (a) => relacionar({ de: r.id, tipo: 'lleva_a', a }, 'Conectada.') }) : null),
+      decision ? seccion(`Abre decisiones · ${subdecisionesDe(r).length}`,
+        ...subdecisionesDe(r).map((d) => h('div', { class: 'relacion' },
+          h('button', { class: 'enlace', type: 'button', onclick: () => irANodo(d.id) }, d.titulo), h('span', { class: 'tenue' }, resumenDeDecision(d)),
+          h('button', { type: 'button', 'aria-label': `Quitar el enlace con la decisión ${d.titulo}`, onclick: () => desrelacionar({ de: r.id, tipo: 'abre', a: d.id }, 'Enlace quitado: la decisión sigue en «Futuros».') }, 'Quitar'))),
+        h('div', {}, h('button', { type: 'button', onclick: () => pedirSubdecision(r) }, 'Abrir otra decisión')),
+        buscadorDeRecurso({ etiqueta: 'O enlazar una decisión que ya existe…', crear: false, vacio: 'Ninguna decisión coincide.',
+          solo: (x) => x.tipo === 'decision' && x.id !== decision.id, excluir: new Set(subdecisionesDe(r).map((d) => d.id)),
+          alElegir: (a) => relacionar({ de: r.id, tipo: 'abre', a }, 'Decisión enlazada.') })) : null,
+      vieneDe.get(r.id)?.size ? seccion(`Viene de · ${vieneDe.get(r.id).size}`, h('div', { class: 'relaciones' }, ...[...vieneDe.get(r.id)].map(abrir))) : null,
+      seccion(`Evidencia · ${evidencia.length}`, grupo('a_favor'), grupo('en_contra'),
+        h('div', { class: 'linea' }, h('span', { class: 'tenue' }, 'Conectar un recurso como evidencia:'), sentido),
+        buscadorDeRecurso({ etiqueta: 'Escribe el título del recurso…', crear: false, vacio: 'Ningún recurso coincide.',
+          solo: (x) => !esEtapa(x), excluir: new Set([r.id, ...evidencia.map((x) => x.a)]),
+          alElegir: (a) => relacionar({ de: r.id, tipo: 'evidencia', a, sentido: sentido.value }, 'Evidencia conectada.') }),
+        sugerencias),
+      criterios.length ? seccion('Criterios', h('div', { class: 'criterios' }, ...criterios.map((c) => {
+        const actual = r.metacampos[c] === undefined ? '' : String(r.metacampos[c]);
+        return h('label', { class: 'campo' }, h('span', {}, c),
+          h('select', { onchange: (e) => { const n = { ...r.metacampos }; if (e.target.value) n[c] = e.target.value; else delete n[c]; guardar({ metacampos: n }, 'Criterio guardado.'); } },
+            ...[...new Set(['', ...NIVELES, actual])].map((v) => h('option', { value: v, selected: v === actual }, v || 'Sin valorar'))));
+      }))) : null,
+    ];
+  }
+  const sirveDe = evidenciaEn.get(r.id) ?? [];
+
+  poner(caja,
+    seccion(null,
+      h('div', { class: 'tenue' }, `${nombreTipo(r.tipo)}${r.adjunto ? ' · adjunto de Teams' : ''}${r.fecha ? ` · ${dia(r.fecha)}` : ''}`),
+      titulo,
+      urlSegura ? h('a', { class: 'rompe', href: urlSegura, target: '_blank', rel: 'noopener noreferrer' }, urlSegura) : (r.url ? h('span', { class: 'rompe' }, r.url) : null),
+      rutaAdjunto && adjunto[1] === 'imagenes' ? h('img', { class: 'vista', src: rutaAdjunto, alt: r.titulo }) : null,
+      rutaAdjunto && adjunto[1] === 'archivos' ? h('a', { href: rutaAdjunto, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir el PDF en otra pestaña') : null),
+    seccion('Cuelga de', r.padres.length ? padres : h('span', { class: 'tenue' }, 'Está en la Bandeja.'),
+      clasificado ? h('span', { class: 'tenue' }, `Lo clasificó el programa por ${clasificado}. Si cambias sus padres, deja de contar como clasificado por el programa.`) : null,
+      buscadorDeRecurso({ etiqueta: 'Anidar en… (escribe un tema o recurso)', excluir: new Set([r.id, ...r.padres]), alElegir: (p) => guardar({ padres: [...r.padres, p] }, 'Anidado.') })),
+    r.vistaPrevia && (r.vistaPrevia.descripcion || r.vistaPrevia.titulo) ? seccion(`Vista previa${r.vistaPrevia.sitio ? ` · ${r.vistaPrevia.sitio}` : ''}`,
+      r.vistaPrevia.titulo && r.vistaPrevia.titulo !== r.titulo ? h('strong', {}, r.vistaPrevia.titulo) : null,
+      r.vistaPrevia.descripcion ? h('div', {}, r.vistaPrevia.descripcion) : null) : null,
+    ...seccionesDeFuturos,
+    sirveDe.length ? seccion(`Es evidencia de · ${sirveDe.length}`, h('div', { class: 'relaciones' },
+      ...sirveDe.map((x) => h('div', { class: 'relacion' }, h('span', { class: 'tenue' }, SENTIDOS[x.sentido]), abrir(x.etapa))))) : null,
+    anidados.length && r.tipo !== 'decision' ? seccion(`Contiene · ${anidados.length}`, h('button', { class: 'enlace', type: 'button', onclick: () => irANodo(r.id) }, 'Ver sus recursos en la lista')) : null,
+    esContenedor(r) && r.tipo !== 'decision' ? seccion('Unir con otro tema',
+      h('span', { class: 'tenue' }, 'Todo lo que cuelga de este pasa al tema que elijas, y este va a la papelera.'),
+      buscadorDeRecurso({ etiqueta: 'Unir con… (escribe un tema)', soloTemas: true, crear: false, excluir: new Set([r.id, ...descendientes(r.id)]), alElegir: (destino) => pedirUnir(r.id, destino) })) : null,
+    seccion('Metacampos', ...filasMeta,
+      h('div', { class: 'meta' }, nuevaClave, nuevoValor, h('button', { type: 'button', onclick: agregarMeta }, 'Agregar')),
+      h('datalist', { id: 'claves-usadas' }, ...clavesUsadas.map((k) => h('option', { value: k })))),
+    seccion('Notas', ...notas),
+    relacion('Incrusta a', incrustaA.get(r.id)),
+    relacion('Incrustado en', incrustadoEn.get(r.id)),
+    seccion(null, h('div', { class: 'ruta' }, r.ruta ?? `datos/recursos/${r.archivoMd}`),
+      h('div', { class: 'linea' },
+        h('button', { class: 'enlace', type: 'button', onclick: () => { estado.detalle = null; pintar(); } }, 'Cerrar'),
+        h('span', { style: 'flex:1' }),
+        h('button', { class: 'peligro', type: 'button', onclick: () => pedirEliminar([r.id]) }, 'Eliminar'))),
+  );
+}
+
+// ---------- Arranque ----------
+
+function pintar() {
+  $('contador').textContent = `${recursos.length} recursos`;
+  pintarArbol();
+  pintarLista();
+  intentar(pintarDetalle)();
+}
+
+$('buscar').addEventListener('input', (e) => { estado.texto = e.target.value; estado.pagina = 1; pintarLista(); });
+$('nuevo-recurso').addEventListener('click', abrirNuevoRecurso);
+$('nuevo-tema').addEventListener('click', intentar(async () => {
+  const nombre = prompt('Nombre del tema nuevo:');
+  if (!nombre || !nombre.trim()) return;
+  const padres = porId.has(estado.nodo) ? [estado.nodo] : [];
+  const tema = await api('/api/recursos', 'POST', { tipo: 'tema', titulo: nombre, padres });
+  actualizar(tema);
+  for (const p of padres) abiertos.add(p);
+  avisar(`Tema «${tema.titulo}» creado.`);
+  pintar();
+}));
+
+async function cargarTodo() {
+  [recursos, papelera] = await Promise.all([api('/api/recursos'), api('/api/papelera')]);
+  reindexar();
+  const enPapelera = new Set(papelera.map((e) => e.archivo));
+  for (const a of [...marcadosPapelera]) if (!enPapelera.has(a)) marcadosPapelera.delete(a);
+  if (estado.detalle && !porId.has(estado.detalle)) estado.detalle = null;
+  if (estado.editando && estado.editando !== estado.detalle) estado.editando = null;
+  if (!['bandeja', 'todos', 'papelera', 'futuros'].includes(estado.nodo) && !porId.has(estado.nodo)) estado.nodo = 'bandeja';
+  for (const id of [...marcados]) if (!porId.has(id)) marcados.delete(id);
+  pintar();
+}
+
+$('recargar').addEventListener('click', intentar(async () => {
+  const boton = $('recargar');
+  boton.disabled = true;
+  try {
+    const r = await api('/api/recargar', 'POST', {});
+    await cargarTodo();
+    avisar(`Datos recargados: ${r.recursos} recursos${r.omitidos ? ` (${r.omitidos} archivos omitidos)` : ''}.`);
+  } finally { boton.disabled = false; }
+}));
+
+intentar(cargarTodo)();

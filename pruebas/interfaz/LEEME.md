@@ -1,0 +1,21 @@
+# Verificación de la interfaz
+
+`verificar.js` recorre en un navegador real los criterios de aceptación de los bloques A, B, C y D y E del [backlog](../../docs/backlog.md): navegar, buscar, anidar, mover, editar, crear links, notas, imágenes y PDF, eliminar, deshacer, unir temas, incrustar recursos, secciones, bloques, imágenes y PDF, y Futuros (crear una decisión con opciones, encadenar consecuencias, conectar evidencia, valorar criterios, ver los futuros en filas, descartar, reabrir y elegir, y crear una decisión completa desde la portada «Futuros» y el mapa, solo escribiendo, abrir una subdecisión desde una etapa, y ver, ocultar y aceptar las sugerencias de evidencia). Además comprueba la búsqueda en todos los recursos, el filtro por plataforma, «Eliminar este tema» y la vista Papelera (filtrar, ver una entrada de solo lectura con su imagen, restaurar y borrar definitivamente). También comprueba una ventana de 420 px.
+
+No corre con `node --test`, porque necesita un navegador. Usa [playwright-cli](https://github.com/microsoft/playwright-cli), que se instala aparte (`npm install -g @playwright/cli`) y no es una dependencia de la aplicación.
+
+## Cómo correrla
+
+```
+node pruebas/interfaz/preparar.mjs
+```
+
+El comando copia `datos/` a una carpeta temporal e imprime los pasos que siguen. La verificación crea, mueve y elimina recursos: por eso trabaja siempre sobre la copia y en el puerto 4188, nunca sobre `datos/`. A la copia se le agregan 15 textos de relleno sin tema («Relleno de Bandeja NN»), porque la paginación y la selección en lote se prueban en la Bandeja y la real puede estar casi vacía. También se agrega el «Tema de cercanía UI» con dos links clasificados «por cercanía» y uno «por palabras» (para B-01), y una imagen en la papelera, «Imagen en la papelera UI» (para C-08.3): con el uso, los datos reales pueden no tener ninguno de los dos.
+
+## Qué no cubre
+
+- Que el visor de PDF del navegador abra el archivo: solo comprueba que el enlace existe y que el servidor lo entrega como PDF. Del PDF incrustado comprueba la dirección y el alto del marco, no lo que el visor muestra.
+- «Traer datos de la página» contra un sitio real depende de que haya internet; usa `https://example.com/`.
+- Pegar y arrastrar se simulan con eventos; no pasan por el portapapeles del sistema.
+
+Última corrida completa: 2026-12-02 en la noche, Edge, 1366 × 900, 144 de 144 comprobaciones.

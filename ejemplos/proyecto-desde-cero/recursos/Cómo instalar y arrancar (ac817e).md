@@ -1,0 +1,20 @@
+---
+id: "local-1796241533811-ac817e"
+tipo: "nota"
+titulo: "Cómo instalar y arrancar"
+padres: ["local-1796241533028-e6caac"]
+metacampos: {"estado":"vigente"}
+creado: "2026-12-02T19:58:53.811Z"
+---
+
+1. Instalar Node 20 o superior.
+2. `git clone` del repositorio.
+3. `node servidor.mjs` y abrir http://127.0.0.1:4173
+
+Para abrir otro vault (como este ejemplo), antes de arrancar:
+
+```powershell
+$env:TELARANA_DATOS = "ejemplos/proyecto-desde-cero"; $env:TELARANA_PUERTO = "4174"; node servidor.mjs
+```
+
+Un cambio en `servidor.mjs` exige reiniciar; un cambio en `web/` basta con Ctrl+F5.

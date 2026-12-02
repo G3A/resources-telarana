@@ -1,0 +1,699 @@
+# Backlog de Telaraña
+
+Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado general; aquí, el trabajo pendiente con sus criterios de aceptación.
+
+## Cómo leerlo
+
+- **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
+- **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
+- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 99 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 144 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
+- **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
+
+## Definición de «hecho»
+
+Una historia se cierra solo si:
+
+1. Todos sus criterios de aceptación se comprobaron, y quedó anotado cómo (prueba automática o prueba manual en navegador).
+2. Lo que toca el servidor tiene una prueba automática en `pruebas/` que corre con `node --test` contra una carpeta de datos de prueba, nunca contra `datos/`.
+3. Lo que toca la interfaz se probó en Edge o Chrome, a 1366 px de ancho o más y en una ventana angosta: a mano o con `pruebas/interfaz/verificar.js`.
+4. Ningún texto que venga de un recurso se inserta como HTML.
+5. Si cambió una decisión de arquitectura, hay un ADR nuevo o actualizado; si cambió una pantalla, el mockup o su título de estado se ajustó.
+6. `docs/plan.md` refleja el nuevo estado.
+
+## Orden sugerido
+
+A (verificar lo construido) → B (revisar la clasificación) → C (crear recursos a mano) → D (incrustaciones) → E (futuros) → F (telaraña).
+
+A, B, C, D y E están hechos. F (telaraña) quedó pospuesto por el usuario el 2026-12-02: se retoma cuando, tras usar la aplicación, haya una pregunta que el árbol no resuelva. G-18 propone esa pregunta (la trazabilidad), y F pasa a ser G-19.
+
+Versión 2 (bloque G): G1 (proteger) → G2 (una sola fuente) → G3 (conectar) → G4 (capturar) → G5 (tiempo) → G6 y G7 según el uso. Dentro de cada grupo, primero la prioridad A. Las decisiones D-05 (datos fuera de git) y D-06 (vault vivo) se tomaron el 2026-12-02.
+
+---
+
+## Bloque A · Verificar lo construido
+
+### A-01 · Navegar por la Bandeja, Todos y los temas — `Hecha`
+
+Como usuario quiero recorrer mis recursos por tema para encontrar lo que guardé.
+
+**Criterios de aceptación**
+
+1. *Dado* que abro la aplicación, *cuando* termina de cargar, *entonces* veo seleccionada la Bandeja con los recursos que no tienen padre y no son temas.
+2. *Dado* el árbol, *cuando* miro la cantidad junto a cada tema, *entonces* coincide con el número de recursos que cuelgan directamente de él.
+3. *Dado* un tema con subtemas, *cuando* pulso su flecha, *entonces* se despliegan o pliegan sus subtemas sin cambiar el tema seleccionado.
+4. *Dado* un tema seleccionado, *cuando* pulso otro, *entonces* la lista cambia a sus recursos, vuelve a la página 1 y se limpia la selección de casillas.
+5. *Dado* un recurso con dos padres, *cuando* abro cualquiera de los dos temas, *entonces* aparece en ambos.
+
+**Comprobado:** los cinco criterios con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos); `GET /api/recursos` con prueba automática en `pruebas/servidor.test.mjs`. De paso se corrigieron dos defectos de aspecto: aparecía el texto «null» en la lista y el detalle, y las cantidades del árbol se salían de su columna.
+
+### A-02 · Buscar, filtrar y paginar la lista — `Hecha`
+
+**Criterios de aceptación**
+
+1. *Dado* un tema abierto, *cuando* escribo en el buscador, *entonces* la lista muestra solo los recursos cuyo título, dirección, nota o metacampos contienen el texto, sin distinguir mayúsculas.
+2. *Dado* un tema con links e imágenes, *cuando* pulso el filtro «imagen», *entonces* solo veo imágenes y el contador dice «N de M».
+3. *Dado* que hay dominios repetidos, *cuando* pulso el botón de un dominio, *entonces* se filtra por él; *cuando* lo pulso otra vez, *entonces* se quita el filtro.
+4. *Dado* una lista de más de 25 recursos, *cuando* elijo «10 por página», *entonces* veo 10, el rango y el total de páginas se recalculan, y la elección se conserva al recargar la página del navegador.
+5. *Dado* que estoy en la última página, *cuando* miro el paginador, *entonces* «Siguiente» está deshabilitado.
+6. *Dado* un filtro sin resultados, *cuando* miro la lista, *entonces* dice que ningún recurso coincide, y no aparece el paginador.
+
+**Comprobado:** los seis criterios con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos). La búsqueda ahora ignora tildes además de mayúsculas («guia» encuentra «Guía»).
+
+**Detalle conocido:** el botón de un dominio filtra buscando ese texto, así que puede mostrar algún recurso más que la cantidad del botón (los que mencionan el dominio en su nota).
+
+### A-03 · Anidar varios recursos de una vez — `Hecha`
+
+Como usuario quiero mover un grupo de recursos a un tema para clasificar rápido.
+
+**Criterios de aceptación**
+
+1. *Dado* tres recursos marcados, *cuando* escribo el nombre de un tema existente y lo elijo, *entonces* los tres quedan con ese tema como padre, se muestra un aviso con la cantidad y la selección se limpia.
+2. *Dado* recursos marcados, *cuando* escribo un nombre que no existe y elijo «Crear el tema», *entonces* se crea el tema y los recursos quedan anidados en él.
+3. *Dado* un tema marcado junto con otros recursos, *cuando* intento anidarlos dentro de un descendiente de ese tema, *entonces* la operación se rechaza completa con el mensaje de ciclo y ningún archivo cambia.
+4. *Dado* que uno de los recursos marcados ya tenía ese padre, *cuando* anido, *entonces* no se duplica el padre.
+5. *Dado* que pulso «Seleccionar esta página», *entonces* se marcan solo los recursos visibles en esa página.
+
+**Comprobado:** `POST /api/anidar` (éxito, ciclo, id inexistente, sin escritura parcial, sin duplicar el padre) con prueba automática en `pruebas/servidor.test.mjs`; los cinco criterios con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos).
+
+**Nota:** «anidar» agrega un padre; para quitar el anterior está «Mover a…» (B-02).
+
+### A-04 · Ver y editar el detalle de un recurso — `Hecha`
+
+**Criterios de aceptación**
+
+1. *Dado* un link, *cuando* lo abro, *entonces* veo tipo, fecha, título, dirección como enlace que abre en otra pestaña, la vista previa si existe, sus padres, metacampos y notas.
+2. *Dado* una imagen, *cuando* la abro, *entonces* se muestra la imagen guardada en `datos/imagenes/`.
+3. *Dado* el título, *cuando* lo cambio y salgo del campo, *entonces* se guarda en el archivo y la lista y el árbol muestran el nuevo título; *cuando* lo dejo vacío, *entonces* se rechaza y se conserva el anterior.
+4. *Dado* un padre, *cuando* pulso «Quitar», *entonces* el recurso deja de colgar de él; si era el único, vuelve a la Bandeja.
+5. *Dado* los metacampos, *cuando* agrego, renombro, cambio o elimino uno, *entonces* el archivo refleja el cambio y los demás metacampos no se alteran.
+6. *Dado* las notas, *cuando* edito y pulso «Guardar notas», *entonces* el cuerpo del archivo cambia y el bloque de origen de Teams se conserva intacto.
+7. *Dado* una pantalla de 1100 px o más, *cuando* desplazo la lista, *entonces* el detalle queda fijo y completo a la vista.
+8. *Dado* una dirección que no empieza por http o https, *cuando* abro ese recurso, *entonces* se muestra como texto y no como enlace.
+
+**Comprobado:** `PATCH /api/recursos/:id` (cada campo, rechazos, conservación del bloque de origen y de campos desconocidos) con prueba automática en `pruebas/servidor.test.mjs`; los ocho criterios con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos). Se corrigió que un título rechazado por vacío se quedaba escrito en pantalla: ahora vuelve el anterior.
+
+### A-05 · Recargar datos — `Hecha`
+
+**Criterios de aceptación**
+
+1. *Dado* que edité un archivo por fuera de la aplicación, *cuando* pulso «Recargar datos», *entonces* la lista y el detalle muestran el cambio sin reiniciar el servidor.
+2. *Dado* que el recurso abierto fue eliminado por fuera, *cuando* recargo, *entonces* el detalle se cierra sin error.
+3. *Dado* dos archivos con el mismo id, *cuando* recargo, *entonces* se carga uno, y el aviso dice cuántos archivos se omitieron.
+
+**Comprobado:** `POST /api/recargar` con prueba automática en `pruebas/servidor.test.mjs`; criterios 1 y 3 con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos). El criterio 2 (el recurso abierto desaparece por fuera) se comprobó en la interfaz por la vía equivalente de eliminar el recurso abierto: el detalle se cierra sin error.
+
+### A-06 · Protecciones del servidor — `Hecha`
+
+Los criterios se comprobaron a mano el 2026-12-01 con peticiones directas. Ver [ADR 0008](adr/0008-seguridad-del-servidor-local.md).
+
+1. Una petición de escritura sin la cabecera `X-Telarana` recibe 403.
+2. Una petición con otro anfitrión o con un origen ajeno recibe 403.
+3. Una ruta que intenta salir de `web/` o de `datos/imagenes/` recibe 403.
+4. El servidor solo escucha en `127.0.0.1`.
+
+**Comprobado:** las cuatro están en `pruebas/servidor.test.mjs` desde el 2026-12-02, junto con una quinta: un campo `archivo` manipulado no puede sacar nada de `datos/imagenes/` ni de `datos/archivos/` al eliminar.
+
+### A-07 · Conjunto de pruebas del servidor — `Hecha`
+
+Habilita la definición de «hecho» del resto del backlog.
+
+**Criterios de aceptación**
+
+1. *Dado* el proyecto recién clonado, *cuando* ejecuto `node --test` en la raíz, *entonces* corren las pruebas sin instalar nada. (Con Node 24 el comando no lleva la carpeta: `node --test pruebas/` falla; sin argumentos encuentra solo los `*.test.mjs`.)
+2. *Dado* que corren las pruebas, *cuando* terminan, *entonces* `datos/` no cambió: usan una carpeta temporal mediante `TELARANA_DATOS`.
+3. Están cubiertos: lectura y escritura de un recurso (ida y vuelta sin pérdida), validación de ciclos, validación de metacampos, y las protecciones de A-06.
+4. Las funciones puras de `extraer.mjs`, `enriquecer.mjs` y `unir.mjs` que hoy se probaron con guiones sueltos tienen su prueba en `pruebas/`.
+
+**Comprobado:** 56 pruebas en `pruebas/servidor.test.mjs`, `pruebas/papelera.test.mjs` y `pruebas/scripts.test.mjs`. El servidor exporta `iniciar({ datos, puerto })`; cada prueba usa una carpeta temporal. `unir.mjs` no tiene funciones exportadas: se prueba ejecutándolo sobre una carpeta temporal. `clasificar.mjs` sigue sin prueba.
+
+---
+
+## Bloque B · Revisar la clasificación
+
+### B-01 · Ver cómo se clasificó cada recurso — `Hecha`
+
+Como usuario quiero encontrar los recursos clasificados con menos certeza para revisarlos primero.
+
+**Criterios de aceptación**
+
+1. *Dado* un recurso clasificado por el programa, *cuando* lo abro, *entonces* el detalle dice si fue por palabras clave o por cercanía.
+2. *Dado* un tema, *cuando* activo el filtro «clasificados por cercanía», *entonces* la lista muestra solo esos.
+3. *Dado* que cambio a mano los padres de un recurso, *cuando* se guarda, *entonces* deja de figurar como clasificado por el programa.
+
+**Comprobado:** los tres criterios con prueba automática en `pruebas/servidor.test.mjs` y con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos).
+
+### B-02 · Mover un recurso de un tema a otro — `Hecha`
+
+**Criterios de aceptación**
+
+1. *Dado* recursos marcados dentro de un tema, *cuando* elijo «Mover a…» y un destino, *entonces* dejan de colgar del tema actual y pasan a colgar del destino; sus otros padres no cambian.
+2. *Dado* la misma selección, *cuando* elijo «Agregar a…», *entonces* conservan el tema actual y suman el destino.
+3. *Dado* que estoy en la Bandeja o en Todos, *cuando* marco recursos, *entonces* solo se ofrece «Agregar a…», porque no hay tema de origen.
+4. *Dado* un movimiento que formaría un ciclo, *entonces* se rechaza completo.
+
+**Comprobado:** los cuatro criterios con prueba automática en `pruebas/servidor.test.mjs` y con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos). «Mover a…» se elige cada vez: después de mover, la barra vuelve a «Agregar a…» para no sacar nada de un tema por descuido.
+
+### B-03 · Renombrar, unir y vaciar temas — `Hecha`
+
+**Criterios de aceptación**
+
+1. *Dado* un tema, *cuando* le cambio el título, *entonces* sus recursos siguen anidados en él.
+2. *Dado* dos temas, *cuando* uno se une al otro, *entonces* todos los recursos y subtemas del primero pasan al segundo y el primero va a la papelera.
+3. *Dado* un tema vacío, *cuando* lo elimino, *entonces* va a la papelera; si no está vacío, se me pregunta qué hacer con su contenido.
+
+**Comprobado:** los tres criterios con prueba automática en `pruebas/servidor.test.mjs` y con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos). Unir está en el detalle del tema («Unir con otro tema») y se puede deshacer. No se permite unir un tema con uno de sus subtemas.
+
+---
+
+## Bloque C · Crear recursos a mano
+
+Mockups de referencia: pantallas 4 a 7 del lienzo. Se construye una versión más simple que la dibujada: sin plantillas heredadas ni sugerencia de destino, que dependen de D-04.
+
+### C-01 · Crear un link — `Hecha`
+
+Como usuario quiero guardar un link sin pasar por Teams.
+
+**Criterios de aceptación**
+
+1. *Dado* que estoy en un tema, *cuando* pulso «Nuevo recurso» y pego una dirección válida, *entonces* se crea un recurso de tipo link anidado en ese tema y aparece en la lista sin recargar.
+2. *Dado* que estoy en la Bandeja o en Todos, *cuando* creo un link, *entonces* queda sin padre.
+3. *Dado* que no escribo título, *cuando* guardo, *entonces* el título es el dominio y la ruta de la dirección.
+4. *Dado* una dirección que no empieza por http o https, *cuando* intento guardar, *entonces* se rechaza con un mensaje y no se crea ningún archivo.
+5. *Dado* un link recién creado, *cuando* reviso su archivo, *entonces* tiene id, tipo, título, dirección y fecha de creación, y no tiene bloque de origen.
+
+**Comprobado:** los cinco criterios con prueba automática en `pruebas/servidor.test.mjs` y con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos).
+
+### C-02 · Avisar si la dirección ya existe — `Hecha`
+
+**Criterios de aceptación**
+
+1. *Dado* que la dirección ya está en otro recurso, *cuando* la pego en el formulario, *entonces* se muestra cuál es, con la opción de abrirlo.
+2. *Dado* ese aviso, *cuando* decido crear de todos modos, *entonces* se crea; el aviso no bloquea.
+3. La comparación ignora la barra final y las mayúsculas del dominio.
+
+**Comprobado:** los tres criterios con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos). La comparación vive en la interfaz, no en el servidor.
+
+### C-03 · Traer título y descripción al crear un link — `Hecha`
+
+**Criterios de aceptación**
+
+1. *Dado* una dirección pública pegada en el formulario, *cuando* pulso «Traer datos de la página», *entonces* el título se completa con el de la página y se guarda su vista previa.
+2. *Dado* que yo ya escribí un título, *cuando* llegan los datos, *entonces* no se sobrescribe.
+3. *Dado* una dirección interna o de un sitio que exige sesión, *entonces* el botón no consulta nada y lo dice.
+4. *Dado* que la página no responde en 12 segundos, *entonces* el formulario sigue utilizable y se puede guardar sin vista previa.
+
+**Comprobado:** criterios 1 a 3 con prueba automática en `pruebas/servidor.test.mjs` (con una consulta simulada, porque el servicio se niega a consultar direcciones locales) y con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos) contra `https://example.com/`. El criterio 4 se comprobó en el servidor (la espera agotada devuelve un mensaje y no un error); en la interfaz no se esperó de verdad los 12 segundos.
+
+**Atención:** es la primera vez que el servidor hace peticiones a internet. Se dispara solo por una acción explícita, nunca al escribir.
+
+### C-04 · Crear una nota o un texto — `Hecha`
+
+**Criterios de aceptación**
+
+1. *Dado* el formulario en tipo «nota», *cuando* escribo título y contenido y guardo, *entonces* se crea el recurso con el contenido como cuerpo del archivo.
+2. *Dado* que pego texto sin título, *cuando* guardo, *entonces* el título es la primera línea, cortada a 80 caracteres.
+3. *Dado* un título vacío y un contenido vacío, *entonces* no se puede guardar.
+
+**Comprobado:** los tres criterios con prueba automática en `pruebas/servidor.test.mjs` y con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos).
+
+**Decisión tomada:** «texto» (lo que vino de Teams) y «nota» (lo creado a mano) siguen siendo dos tipos ([ADR 0010](adr/0010-papelera-creacion-y-subidas-desde-la-interfaz.md)).
+
+### C-05 · Crear una imagen o un PDF — `Hecha`
+
+**Criterios de aceptación**
+
+1. *Dado* el formulario abierto, *cuando* pego una imagen del portapapeles o arrastro un archivo de imagen, *entonces* se guarda en `datos/imagenes/` con su hash como nombre y se crea el recurso de tipo imagen.
+2. *Dado* un PDF arrastrado, *entonces* se guarda en `datos/archivos/` y se crea un recurso de tipo pdf titulado con el nombre del archivo.
+3. *Dado* un archivo que no es imagen ni PDF, o que pesa más de 20 MB, *entonces* se rechaza con un mensaje y no se guarda nada.
+4. *Dado* una imagen idéntica a una ya guardada, *entonces* no se duplica el archivo, pero sí se crea el recurso.
+5. *Dado* un PDF, *cuando* abro su detalle, *entonces* puedo abrirlo en otra pestaña.
+
+**Comprobado:** los cinco criterios con prueba automática en `pruebas/servidor.test.mjs` y con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos). Pegar y arrastrar se simularon con eventos del navegador. Del criterio 5 se comprobó que el enlace existe y que el servidor entrega el PDF; **falta ver a ojo que el visor del navegador lo abra.**
+
+### C-06 · Borrar entradas (enviar a la papelera) — `Hecha`
+
+Como usuario quiero borrar los recursos que no me sirven, de a uno o varios a la vez, sin riesgo de perderlos por error.
+
+**Criterios de aceptación**
+
+1. *Dado* un recurso sin hijos, *cuando* elijo «Eliminar» y confirmo, *entonces* su archivo pasa a `datos/_papelera/` y desaparece de la lista.
+2. *Dado* un recurso con hijos, *cuando* intento eliminarlo, *entonces* se me pregunta si los hijos suben al padre del eliminado o quedan en la Bandeja; no se eliminan en cascada.
+3. *Dado* un recurso eliminado, *cuando* otros lo tenían como padre, *entonces* ninguno queda apuntando a un id inexistente.
+4. *Dado* una imagen usada por un solo recurso, *cuando* elimino ese recurso, *entonces* el archivo de imagen también va a la papelera.
+5. *Dado* varios recursos marcados en la lista, *cuando* elijo «Eliminar seleccionados» y confirmo, *entonces* todos van a la papelera; la confirmación dice cuántos son y cuántos tienen hijos.
+6. *Dado* una eliminación en lote, *cuando* alguno de los recursos no se puede eliminar, *entonces* no se elimina ninguno y se indica cuál lo impidió.
+7. *Dado* que acabo de eliminar, *cuando* aparece el aviso, *entonces* ofrece «Deshacer» y, al pulsarlo, los recursos vuelven con sus padres originales.
+8. *Dado* un recurso en la papelera, *cuando* recargo datos o reinicio el servidor, *entonces* sigue sin aparecer en la lista ni en el árbol.
+
+**Comprobado:** los ocho criterios con prueba automática en `pruebas/servidor.test.mjs`; 1, 2, 3, 5, 7 y 8 también con la verificación en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos). «Deshacer» funciona mientras el servidor siga abierto (recuerda las últimas 20 operaciones); ver [ADR 0010](adr/0010-papelera-creacion-y-subidas-desde-la-interfaz.md).
+
+**Fuera del alcance:** la pantalla de la papelera, que se hizo después en C-07.
+
+### C-07 · Papelera: restaurar y borrar definitivamente — `Hecha`
+
+**Como** usuario, **quiero** ver lo que eliminé, devolverlo o borrarlo del disco, **para** no acumular basura ni depender de mover archivos a mano.
+
+**Criterios de aceptación**
+
+1. *Dado* recursos eliminados, *cuando* abro «Papelera» en el árbol, *entonces* veo cada entrada con su título, tipo y nombre de archivo, incluidas las de sesiones anteriores.
+2. *Dado* varias entradas marcadas (o «Seleccionar todo»), *cuando* elijo «Borrar definitivamente» y confirmo, *entonces* sus archivos y sus imágenes o PDF sin otro uso desaparecen del disco; si cancelo, no se borra nada.
+3. *Dado* una selección con un nombre que no está en la papelera, *cuando* pido borrar o restaurar, *entonces* se rechaza todo y no se toca ningún archivo.
+4. *Dado* una entrada de la papelera, *cuando* elijo «Restaurar», *entonces* vuelve a `datos/recursos/` con su imagen o PDF y con los padres que aún existen.
+5. *Dado* una entrada cuyo id o nombre de archivo ya está en uso, *cuando* la restauro, *entonces* se rechaza y sigue en la papelera.
+6. *Dado* una eliminación con «Deshacer» pendiente, *cuando* borro definitivamente sus archivos, *entonces* ese «Deshacer» deja de estar disponible.
+
+**Comprobado:** los seis con prueba automática en `pruebas/papelera.test.mjs`; 1, 2 y 4 también en Edge a 1366 px y 420 px sobre una copia de los datos (2026-12-02). El borrado definitivo no tiene «Deshacer»: es la única acción irreversible de la aplicación.
+
+### C-08 · Papelera: ver una entrada antes de decidir — `Hecha`
+
+Pedida por el usuario el 2026-12-02: en la papelera solo se veía el título y el nombre de archivo, y no se podía saber qué era una entrada sin restaurarla.
+
+**Como** usuario, **quiero** abrir una entrada de la papelera y ver su contenido, **para** decidir si la restauro o la borro sin tener que devolverla primero.
+
+**Criterios de aceptación**
+
+1. *Dado* una entrada de la papelera, *cuando* pulso su título, *entonces* se abre a la derecha un detalle de solo lectura (tipo, fecha, título, link, notas interpretadas como Markdown, metacampos y vista previa), y la entrada no queda marcada ni sale de la papelera.
+2. *Dado* ese detalle, *entonces* dice en qué temas estaba y ofrece «Restaurar» y «Borrar definitivamente» solo para esa entrada.
+3. *Dado* una imagen o un PDF eliminados, *cuando* abro la entrada, *entonces* se ven desde la papelera; si otro recurso vivo sigue usando ese archivo, se ven desde su carpeta.
+4. *Dado* un nombre que no está en la papelera o una ruta que sale de ella, *cuando* se pide al servidor, *entonces* responde 403 o 404 y no entrega nada.
+
+**Comprobado:** 1, 3 y 4 con prueba automática en `pruebas/papelera.test.mjs` (`GET /api/papelera/<archivo>` y `/papelera/imagenes|archivos/…`); 1, 2 y 3 en Edge con `pruebas/interfaz/verificar.js` (C-08.1 a C-08.4) sobre una copia de los datos (2026-12-02). Para que la verificación no dependa de cuánto quede en la Bandeja real, `preparar.mjs` agrega a la copia 15 textos de relleno sin tema. El usuario la confirmó con sus datos reales el mismo día.
+
+---
+
+## Bloque D · Incrustaciones — `Hecha`
+
+Mockup: pantalla 8. Las decisiones D-01 y D-03 se tomaron el 2026-12-02 y están en el [ADR 0011](adr/0011-incrustaciones-y-markdown-propio.md): una incrustación se escribe `![[id|Título]]` y el Markdown se interpreta con un módulo propio, sin librería.
+
+| Historia | Criterio general | Estado |
+|---|---|---|
+| D-0 · Ver las notas como Markdown | Las notas se muestran interpretadas; «Editar notas» abre el cuadro de texto. Nada de lo escrito se inserta como HTML | Hecha |
+| D-A · Incrustar un recurso completo con `![[...]]` | El contenido incrustado se ve en el lugar, de solo lectura, con enlace al original, y cambia cuando cambia el original | Hecha |
+| D-B · Incrustar una sección o un bloque | `#Encabezado` y `#^id` muestran solo esa parte; el id de bloque se agrega al origen al incrustar | Hecha |
+| D-C · Incrustar una imagen con tamaño | `\|300` y `\|300x200` fijan el ancho o ambas medidas | Hecha |
+| D-D · Incrustar un PDF con página y alto | `#page=3&height=400` abre en esa página con ese alto | Hecha; falta verlo a ojo con un PDF real |
+| D-E · Autocompletar al escribir `![[` | Se listan recursos, secciones y bloques; solo se puede elegir algo que existe | Hecha |
+| D-F · Incrustación rota o circular | Se muestra un aviso en el lugar y la página sigue funcionando | Hecha |
+| D-G · Ver «Incrusta a» e «Incrustado en» | El detalle lista ambas direcciones | Hecha |
+
+**Comprobado:** el intérprete, las referencias, las secciones, los bloques y la resolución de destinos con 14 pruebas automáticas en `pruebas/markdown.test.mjs` (incluye `POST /api/recursos/:id/bloque` y que un link que no es http(s) nunca se vuelve enlace); las siete historias con 12 comprobaciones nuevas en Edge con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos).
+
+**Detalles conocidos:**
+
+- El autocompletado está en las notas del detalle y en el contenido de una nota nueva, no en la nota de un link nuevo.
+- Quien escribe una incrustación a mano puede poner cualquier cosa: si no existe, se ve como aviso (D-F). «Solo se puede elegir algo que existe» vale para el autocompletado.
+- Del PDF incrustado se comprobó que el marco apunta a la página pedida y tiene el alto pedido, con un PDF de prueba vacío; no se vio un PDF real dentro del visor.
+- El mockup de la pantalla 8 no se ajustó a lo construido.
+
+## Bloque E · Futuros — `Hecha`
+
+A nivel de historia. Mockups: pantallas 9 y 10. Las decisiones D-02 y D-03 se tomaron el 2026-12-02 y están, con el modelo de relaciones con tipo, en el [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md).
+
+| Historia | Criterio general | Estado |
+|---|---|---|
+| E-A · Crear una decisión con opciones | Una decisión es un recurso; sus opciones cuelgan de ella | Hecha |
+| E-B · Encadenar consecuencias con «lleva a» | Cada etapa admite varias ramas, a cualquier profundidad, con condición opcional | Hecha |
+| E-C · Conectar recursos como evidencia | A favor o en contra de una opción o consecuencia | Hecha |
+| E-D · Ver los futuros en filas | Cada camino de la raíz a una punta es una fila con su estado | Hecha |
+| E-E · Ver los futuros en árbol | Ramas plegables, subdecisiones y nodos compartidos | Hecha: el mapa tiene ramas plegables, marca los nodos compartidos y muestra las subdecisiones bajo la etapa que las abre |
+| E-F · Descartar y elegir | Descartar una etapa descarta lo que pasa por ella y exige un motivo; elegir registra cuál, cuándo y qué se descartó | Hecha |
+| E-G · Sugerir relaciones por reglas | Las sugerencias se distinguen a la vista y no se guardan hasta aceptarlas | Hecha: el detalle de una etapa sugiere evidencia por palabras en común con su título y por tema ([ADR 0013](adr/0013-sugerencias-de-evidencia-por-reglas.md)) |
+
+**Comprobado (E-A a E-D y E-F):** las reglas, la API y los rechazos con 19 pruebas automáticas en `pruebas/futuros.test.mjs`; las historias con 38 comprobaciones nuevas en Edge (12 del mapa y 5 de las subdecisiones) con `pruebas/interfaz/verificar.js` (1366 px y 420 px, sobre una copia de los datos).
+
+**Rediseño para crear futuros (2026-12-02, a pedido del usuario: lo más simple posible, sin perder funciones y muy visual):**
+
+- El árbol de la izquierda tiene una entrada fija **«Futuros»**. Su portada pide una sola cosa, «¿Qué necesitas decidir?», con el tipo de decisión como fichas, y debajo lista las decisiones como tarjetas con su resumen.
+- Una decisión se abre en el **mapa**: las opciones a la izquierda y lo que sigue a cada una hacia la derecha, unidas por líneas. Se crea escribiendo y pulsando Enter, sin diálogos: el cuadro queda abierto para la siguiente. El «+» de cada tarjeta agrega lo que pasa después, con su condición.
+- Cada punta del mapa es un futuro, con su estado y los botones «Elegir» y «Descartar». El camino elegido queda resaltado y lo descartado, atenuado. Una rama se pliega y dice cuántos futuros guarda.
+- No se perdió nada: la vista de filas sigue en la ficha «Filas», el detalle de cada tarjeta conserva evidencia, criterios, condiciones y conexión con una consecuencia que ya existe, y «Nuevo recurso › Decisión» sigue ahí para crear una decisión dentro de un tema.
+- Una decisión sin tema ya no cuenta en la Bandeja ni aparece entre los temas: vive en «Futuros».
+
+**Subdecisiones (2026-12-02; el usuario confirmó que una etapa puede abrir otra decisión):**
+
+- En el mapa, el «+» de una tarjeta tiene el botón «Es otra decisión»: lo escrito se abre como una decisión propia en vez de una consecuencia. Desde el detalle de la etapa también se abre una nueva o se enlaza una que ya existe.
+- La subdecisión aparece bajo la tarjeta de la etapa, con un resumen de cómo va (cuántos futuros tiene o cuál se eligió). Al entrar, su cabecera dice de qué etapa sale y lleva de vuelta a la decisión madre.
+- Hereda el tema y el tipo de la decisión madre, y se rechaza que una decisión termine abriéndose a sí misma.
+
+**Detalles conocidos:**
+
+- En el mapa, un nodo compartido se dibuja una vez en cada camino que pasa por él, con la marca «compartida»; no se dibuja como un solo nodo con varias entradas.
+- El mapa crece hacia la derecha: con caminos largos o con el detalle abierto se desplaza a lo ancho dentro de su recuadro.
+- Al crear una decisión se elige su tipo (técnica, personal, de negocio o sin criterios fijos), que trae los criterios por defecto. Cada etapa se valora en cada criterio con Bajo, Medio o Alto; el valor es un metacampo de la etapa.
+- Los nodos compartidos se crean desde el detalle de una etapa («conectar con una consecuencia que ya existe»).
+- Una consecuencia a la que ninguna opción llega se muestra aparte, como «sin conectar».
+- Eliminar una decisión se lleva a la papelera sus opciones y consecuencias; esto se hizo sin historia propia y lo cubre `verificar.js`.
+- Lo que se elige en una subdecisión no elige ni descarta nada en la decisión madre; solo se ve resumido bajo la etapa. Eliminar la decisión madre no elimina sus subdecisiones.
+- Descartar se hace desde la fila («Descartar este futuro» descarta su última etapa) o desde el detalle de cualquier etapa; siempre pide el motivo y se puede reabrir. Elegir se hace desde la fila; el motivo es opcional.
+- Elegir un futuro no descarta los demás: pueden seguir abiertos, como en el mockup.
+- Si el camino elegido cambia después de elegirlo, la vista avisa que la elección ya no coincide con ningún futuro y ofrece quitarla.
+- Los mockups de las pantallas 9 y 10 muestran las sugerencias de otra forma que la construida.
+
+**Sugerencias (E-G, 2026-12-02; el usuario confirmó que son solo por reglas: palabras en común con el título de la etapa, con más peso para el mismo tema de la decisión):**
+
+- En el detalle de una opción o consecuencia, dentro de «Evidencia», un recuadro punteado lista hasta 5 recursos sugeridos, cada uno con la marca «Sugerido» y el porqué («Por: nodejs, código · mismo tema»).
+- «A favor» y «En contra» la aceptan: se guarda como cualquier otra evidencia y deja de sugerirse. «No sirve» la oculta en esa etapa hasta recargar la página.
+- Nada se escribe hasta aceptar: las sugerencias se calculan en la interfaz y no existen en los archivos.
+- Solo se sugiere evidencia; no se sugieren consecuencias ni conexiones entre etapas.
+- **Comprobado:** 3 pruebas automáticas (la regla y que la etapa no cambia hasta aceptar) y 4 comprobaciones en Edge sobre una copia de los datos.
+
+## Bloque F · Telaraña — `Pendiente`
+
+| Historia | Criterio general |
+|---|---|
+| F-A · Ver el vecindario de un recurso como grafo | Parte del recurso elegido y muestra sus conexiones directas |
+| F-B · Expandir por clic y resaltar conexiones | Abrir un nodo trae sus vecinos; seleccionar atenúa el resto |
+| F-C · Distinguir tipos de conexión | Contiene, relacionado e incrusta se diferencian sin depender solo del color |
+
+**Pospuesta por el usuario el 2026-12-02:** todavía no hay una pregunta que el árbol no resuelva. Se vuelve a evaluar tras unas semanas de uso; antes de construirla hay que definir esa pregunta.
+
+---
+
+## Bloque G · Versión 2: que el conocimiento evolucione — `Pendiente`
+
+Definido el 2026-12-02 en la noche, a partir de una mesa de expertos que evaluó la primera versión con los seis sombreros de De Bono: arquitectura de software, desarrollo senior, liderazgo técnico, innovación, UX, UI, arquitectura de información, QA, seguridad, producto y DevOps. La pregunta fue qué le falta a la aplicación para que los recursos, empezando por el vault que la describe a ella misma (`ejemplos/proyecto-desde-cero/`), crezcan y envejezcan dentro de ella en lugar de regenerarse con un script.
+
+La mesa coincidió en tres líneas, que dan el orden de los grupos:
+
+1. **Proteger lo construido** (G1): el proyecto no está en git y «Deshacer» se pierde al cerrar el servidor.
+2. **Una sola fuente** (G2): hoy `docs/` y el vault describen la aplicación por separado, con otra numeración de ADR, y `--rehacer` borra lo que se edite a mano en el vault.
+3. **Conexiones y tiempo** (G3 a G5): sin links simples, relaciones con tipo, estados y repaso, el conocimiento viejo pesa igual que el vigente.
+
+Lo vistoso (grafo, IA, modo oscuro) va después y se justifica con el uso (G6 y G7).
+
+**Prioridad:** A (antes de seguir), M (media), B (baja o exploratoria). **Origen:** quién lo planteó en la mesa. Las historias que dependen de una decisión del usuario están `Bloqueada` y la decisión está en la tabla «Decisiones que bloquean» (D-04 y D-06 a D-10).
+
+### G1 · Proteger lo construido
+
+#### G-01 · Versionar el proyecto en git — `Hecha` · A · DevOps, Líder técnico
+
+**Como** usuario, **quiero** que cada cambio del código, la documentación y el vault quede en un historial, **para** volver atrás si un script o un error de mano estropea algo.
+
+1. *Dado* el proyecto, *cuando* ejecuto `git status` en la raíz, *entonces* responde un repositorio con el código, `docs/`, `ejemplos/` y `pruebas/`.
+2. *Dado* el `.gitignore`, *entonces* excluye `respaldos/`, `.playwright-cli/` y lo que la D-05 decida sobre `datos/`.
+3. *Dado* el primer commit, *cuando* clono el repositorio en otra carpeta y corro `node --test`, *entonces* las pruebas pasan sin instalar nada.
+
+**Hecho el 2026-12-02 (D-05: datos fuera de git).** Repositorio local en la rama `main`, todavía sin repositorio remoto. Además de los criterios:
+
+- `.gitattributes` fija LF para el texto, como lo escriben el servidor y los scripts, y marca como binarios los PDF e imágenes. Sin esto, la conversión a CRLF de la configuración global de git corrompía los PDF del vault al clonar.
+- El id del tenant y el de la aplicación de Entra ID salieron de `extraer.mjs`: ahora los lee de `TELARANA_TENANT` y `TELARANA_CLIENT_ID`. Así no quedan en el historial, que es público si el repositorio se publica.
+- `prueba-acceso.mjs` se movió a `respaldos/retirados/`, fuera del repositorio, porque llevaba los mismos ids (G-11).
+
+**Comprobado:** `git status` responde en la raíz; `git check-ignore` confirma que `datos/`, `respaldos/` y `.playwright-cli/` quedan fuera; ningún archivo del índice contiene los ids; un clon en una carpeta temporal pasa `node --test` sin instalar nada y abre el PDF del vault con los mismos bytes que el original.
+
+#### G-02 · Una prueba que genera el vault de ejemplo — `Pendiente` · A · QA
+
+**Como** desarrollador, **quiero** que `node --test` construya el vault de ejemplo, **para** que cualquier cambio en la API que lo rompa se vea antes de llegar al usuario.
+
+1. *Dado* `node --test`, *cuando* corre, *entonces* una prueba ejecuta `crear-ejemplo.mjs` sobre una carpeta temporal y nunca sobre `ejemplos/` ni `datos/`.
+2. *Dado* el vault generado, *entonces* la prueba comprueba la cantidad de recursos, que cada ADR es una decisión con camino elegido y que ninguna incrustación queda rota.
+3. *Dado* un cambio en el servidor que rechaza una llamada del script, *cuando* corro las pruebas, *entonces* fallan con el mensaje del rechazo.
+
+#### G-03 · Integración continua — `Pendiente` (depende de G-01) · M · DevOps
+
+1. *Dado* un commit enviado al repositorio remoto, *cuando* llega, *entonces* corre `node --test` y el resultado queda visible en el commit.
+2. *Dado* una prueba que falla, *entonces* el commit queda marcado en rojo con el nombre de la prueba.
+3. La integración no instala dependencias: solo Node.
+
+#### G-04 · Respaldo automático antes de un script que escribe — `Pendiente` · M · DevOps
+
+Lo pidió la retrospectiva de la iteración 1 del vault y hoy se hace a mano.
+
+1. *Dado* `unir.mjs --aplicar` o `clasificar.mjs --aplicar`, *cuando* empiezan, *entonces* copian `recursos/` e `imagenes/` a `respaldos/<script>-<fecha>/` antes de escribir.
+2. *Dado* que el respaldo falla (disco lleno, sin permiso), *entonces* el script se detiene sin escribir nada.
+3. *Dado* más de 10 respaldos del mismo script, *entonces* el script avisa cuánto ocupan; no borra ninguno por su cuenta.
+
+#### G-05 · Operaciones de varios archivos que se recuperan si se cortan — `Pendiente` · M · Chief architect
+
+1. *Dado* anidar o mover en lote, *cuando* el proceso se corta a mitad de la escritura, *entonces* al arrancar el servidor detecta la operación incompleta y la termina o la revierte.
+2. *Dado* esa recuperación, *entonces* el aviso al arrancar dice qué operación era y qué hizo con ella.
+3. Una prueba automática corta la operación a mitad (simulando el error de escritura) y comprueba los dos criterios anteriores.
+
+#### G-06 · «Deshacer» que sobrevive al reinicio y cubre más operaciones — `Pendiente` · M · Desarrollador senior
+
+1. *Dado* que eliminé un recurso y reinicié el servidor, *cuando* abro el historial de operaciones, *entonces* puedo deshacer esa eliminación.
+2. *Dado* anidar, mover o editar título, padres, metacampos o notas, *cuando* pulso «Deshacer», *entonces* el recurso vuelve a como estaba.
+3. *Dado* un recurso que cambió después de la operación, *cuando* intento deshacerla, *entonces* se rechaza con un mensaje en vez de pisar el cambio nuevo.
+
+#### G-07 · Filtro de direcciones internas por IP resuelta — `Pendiente` · M · Seguridad
+
+1. *Dado* un nombre público que resuelve a `127.0.0.1`, `10.x`, `192.168.x` o `169.254.x`, *cuando* pido «Traer datos de la página», *entonces* se rechaza.
+2. *Dado* un nombre validado, *entonces* la conexión se hace a la misma IP que se validó, no a una segunda resolución.
+3. Pruebas automáticas cubren los dos criterios con un resolvedor simulado, sin salir a internet.
+
+#### G-08 · Pruebas de `clasificar.mjs` y de `unir.mjs` por funciones — `Pendiente` · M · QA, Desarrollador senior
+
+1. *Dado* `clasificar.mjs`, *entonces* sus reglas (palabras clave con peso del título y cercanía de 5 minutos) tienen pruebas sobre una carpeta temporal.
+2. *Dado* `unir.mjs`, *entonces* exporta sus funciones puras y cada una tiene su prueba, además de la que lo ejecuta completo.
+
+#### G-09 · Esperas por dato en `verificar.js` — `Pendiente` · M · QA
+
+1. *Dado* `pruebas/interfaz/verificar.js`, *entonces* ninguna comprobación espera un tiempo fijo: espera el dato o el aviso propio de su paso, como ya hacen C-01.2 y C-05.1.
+2. *Dado* cinco corridas seguidas, *entonces* las 144 comprobaciones pasan en las cinco.
+
+#### G-10 · README de entrada al proyecto — `Pendiente` · M · Líder técnico
+
+1. *Dado* el repositorio recién clonado, *cuando* abro el `README.md` de la raíz, *entonces* dice qué es la aplicación, cómo arrancarla, cómo abrir el vault de ejemplo y dónde están el plan, el backlog y los ADR.
+2. *Dado* el README, *entonces* no repite lo que ya está en `docs/plan.md`: lo enlaza.
+
+#### G-11 · Retirar `prueba-acceso.mjs` — `Hecha` · B · Desarrollador senior
+
+Se hizo junto con G-01: el archivo está en `respaldos/retirados/`, fuera del repositorio.
+
+1. *Dado* el proyecto, *entonces* `prueba-acceso.mjs` ya no está y `docs/plan.md` no lo menciona como archivo vigente.
+
+### G2 · Una sola fuente: el vault como documentación viva
+
+#### G-12 · El vault que describe la aplicación deja de regenerarse — `Pendiente` (D-06 tomada: vivo) · A · Arquitectura de información
+
+**Como** usuario, **quiero** editar el vault de la aplicación con la misma aplicación, **para** que crezca con el proyecto en vez de ser una maqueta.
+
+1. *Dado* el vault vivo, *cuando* lo edito en la aplicación y vuelvo a abrirlo después, *entonces* los cambios siguen ahí: ningún script lo borra.
+2. *Dado* `crear-ejemplo.mjs`, *entonces* solo crea vaults de demostración en una carpeta nueva o temporal (lo usa G-02) y se niega a escribir sobre el vault vivo.
+
+#### G-13 · Una sola numeración de ADR — `Pendiente` · A · Chief architect
+
+Hoy el ADR 0004 del vault es la seguridad del servidor, que en `docs/adr/` es el 0008.
+
+1. *Dado* un número de ADR, *cuando* lo busco en `docs/adr/` y en el vault, *entonces* es la misma decisión en los dos.
+2. *Dado* el vault, *entonces* tiene los 13 ADR de `docs/adr/` como decisiones de Futuros, con sus opciones cuando el ADR original las nombra.
+
+#### G-14 · `docs/` y el vault, una sola fuente — `Bloqueada (D-07)` · A · Chief architect, Arquitectura de información
+
+1. *Dado* un ADR, el plan o el backlog, *cuando* cambio su contenido, *entonces* lo hago en un solo lugar y el otro lado lo refleja sin copiar a mano.
+2. *Dado* GitHub o Azure Repos, *cuando* abro la documentación del proyecto, *entonces* se lee como Markdown, con los diagramas Mermaid, sin la aplicación.
+3. *Dado* una incrustación `![[…]]` en lo que se publica fuera de la aplicación, *entonces* se ve como texto o enlace legible, no como la sintaxis cruda.
+
+#### G-15 · Ciclo de vida de un ADR: reemplazar y reabrir — `Pendiente` · A · Chief architect
+
+1. *Dado* un ADR elegido, *cuando* creo otro y marco «Reemplaza a ADR NNNN», *entonces* el anterior muestra «Reemplazada por ADR MMMM» y en Futuros se distingue a la vista de los vigentes.
+2. *Dado* una decisión elegida, *cuando* pulso «Reabrir», *entonces* la elección anterior se conserva en un historial con su fecha, camino y motivo, y la decisión vuelve a estar abierta.
+3. *Dado* una decisión con historial, *cuando* la abro, *entonces* veo cuántas veces se decidió y por qué cambió.
+
+### G3 · Conectar
+
+#### G-16 · Links simples `[[…]]` y «Mencionado en» — `Pendiente` · A · Arquitectura de información
+
+1. *Dado* una nota con `[[id|Título]]`, *cuando* la veo, *entonces* aparece un enlace con el título actual del destino que abre su detalle, sin incrustar su contenido.
+2. *Dado* que escribo `[[`, *entonces* el autocompletado ofrece recursos como en `![[`.
+3. *Dado* un recurso mencionado, *cuando* lo abro, *entonces* el detalle lista «Mencionado en» con cada recurso que lo enlaza.
+4. *Dado* un destino que no existe, *entonces* el enlace se ve como aviso y el resto de la nota se ve igual.
+
+#### G-17 · Relaciones con tipo entre recursos cualquiera — `Pendiente` · A · Chief architect
+
+Amplía las relaciones del [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md), que hoy salen solo de opciones y consecuencias. Requiere un ADR nuevo.
+
+1. *Dado* dos recursos cualquiera, *cuando* los relaciono desde el detalle, *entonces* elijo un tipo: «implementa», «depende de», «reemplaza», «contradice» o «relacionado».
+2. *Dado* una relación, *entonces* se ve en los dos recursos, con el sentido correcto («Implementa a» y «Implementado por»).
+3. *Dado* el archivo `.md`, *entonces* la relación se guarda en el recurso de origen, en `relaciones`, como las de Futuros.
+4. *Dado* que elimino uno de los dos recursos, *entonces* ninguna relación queda apuntando a un id inexistente.
+
+#### G-18 · Trazabilidad y huecos — `Pendiente` (depende de G-17) · A · Innovación, Chief architect
+
+Es la pregunta que el árbol no responde y que destraba el bloque F: «¿qué historias, tareas, pruebas y decisiones están conectadas, y dónde falta una conexión?».
+
+1. *Dado* una historia, *cuando* la abro, *entonces* veo sus tareas, las pruebas que la cubren y los ADR de los que depende.
+2. *Dado* la vista «Huecos», *entonces* lista las historias sin tareas, los ADR sin evidencia en ninguna etapa y las tareas «hecha» sin prueba relacionada.
+3. *Dado* que conecto lo que faltaba, *cuando* vuelvo a «Huecos», *entonces* ese caso ya no aparece.
+
+#### G-19 · Grafo del vecindario de un recurso — `Pendiente` (depende de G-18) · M · Innovación, UI
+
+Es el bloque F (F-A a F-C), con la pregunta que pedía su posposición ya definida en G-18.
+
+1. Se cumplen los criterios generales de F-A, F-B y F-C.
+2. *Dado* un recurso, *cuando* abro su grafo, *entonces* se distinguen sin depender solo del color: contiene, menciona, incrusta, evidencia y las relaciones con tipo de G-17.
+
+#### G-20 · Metacampos con tipo y vistas guardadas — `Pendiente` · M · Desarrollador senior, Arquitectura de información
+
+1. *Dado* un metacampo, *cuando* le asigno un tipo (texto, número, fecha o lista), *entonces* los valores que no calzan se marcan sin borrarse (por ejemplo `puntos: "?"`).
+2. *Dado* el buscador, *cuando* escribo `estado:pendiente iteracion:3`, *entonces* filtra por esos metacampos, y `horas>4` compara como número.
+3. *Dado* una búsqueda, *cuando* la guardo con un nombre, *entonces* aparece en el árbol y se recalcula cada vez que la abro.
+
+#### G-21 · Que `texto` y `nota` no confundan — `Bloqueada (D-09)` · B · UX, Arquitectura de información
+
+1. *Dado* la interfaz, *entonces* el tipo de recurso y «las notas» (el cuerpo) no se llaman igual en ningún lugar.
+2. *Dado* lo que decida la D-09, *entonces* los archivos existentes siguen abriéndose sin reescribirlos, o se reescriben con respaldo previo (G-04).
+
+### G4 · Capturar y ordenar
+
+#### G-22 · Guardar la página abierta con un marcador del navegador — `Bloqueada (D-08)` · A · Producto, UX
+
+La entrada desde Teams está desactivada: sin una forma rápida de capturar, la Bandeja no se llena.
+
+1. *Dado* una página abierta, *cuando* pulso el marcador, *entonces* se crea un link en la Bandeja con su título y dirección, y aparece un aviso de confirmación.
+2. *Dado* que la dirección ya existe, *entonces* el aviso lo dice y ofrece abrir el recurso existente (como C-02).
+3. *Dado* una página ajena que intenta crear recursos sin que el usuario pulse el marcador, *entonces* el servidor la rechaza.
+
+#### G-23 · Carpeta de entrada vigilada — `Pendiente` · M · Producto
+
+1. *Dado* un archivo soltado en la carpeta de entrada, *cuando* el servidor está abierto, *entonces* en menos de 5 segundos aparece en la Bandeja como imagen, PDF o nota (`.md` o `.txt`).
+2. *Dado* ese archivo, *entonces* sale de la carpeta de entrada; el original no se pierde.
+3. *Dado* un tipo no admitido o de más de 20 MB, *entonces* se queda en la carpeta y la interfaz avisa por qué.
+
+#### G-24 · Ver los cambios hechos por fuera sin «Recargar datos» — `Pendiente` · M · Desarrollador senior
+
+1. *Dado* que edito un `.md` de la carpeta de datos con otro editor, *cuando* guardo, *entonces* en menos de 3 segundos la lista y el detalle muestran el cambio.
+2. *Dado* que estoy editando las notas de ese mismo recurso en la aplicación, *entonces* se me avisa del cambio externo en vez de pisarlo.
+3. «Recargar datos» sigue existiendo para el caso en que la vigilancia falle.
+
+#### G-25 · Sugerir el tema de lo nuevo — `Pendiente` · M · Innovación
+
+Usa las mismas reglas de las sugerencias de evidencia ([ADR 0013](adr/0013-sugerencias-de-evidencia-por-reglas.md)), sin modelo de lenguaje ([ADR 0007](adr/0007-clasificacion-por-reglas.md)).
+
+1. *Dado* un recurso de la Bandeja, *cuando* lo abro, *entonces* veo hasta 3 temas sugeridos con el porqué («Por: pruebas, contrato»).
+2. *Dado* una sugerencia, *cuando* la acepto, *entonces* el recurso queda en ese tema; nada se guarda hasta aceptar.
+
+#### G-26 · Ordenar la Bandeja de a un recurso — `Pendiente` (mejor con G-25) · M · UX
+
+1. *Dado* la Bandeja con recursos, *cuando* pulso «Ordenar de a uno», *entonces* veo el primero con su vista previa y los temas sugeridos.
+2. *Dado* un recurso en ese modo, *cuando* le asigno tema, lo elimino o pulso «Saltar», *entonces* pasa al siguiente sin volver a la lista.
+3. *Dado* el final de la Bandeja, *entonces* se dice cuántos se ordenaron y cuántos se saltaron.
+
+#### G-27 · Paleta de comandos y atajos de teclado — `Pendiente` · M · UX
+
+1. *Dado* cualquier pantalla, *cuando* pulso Ctrl+K, *entonces* se abre un buscador de recursos y de acciones («Nuevo link», «Ir a Futuros», «Ordenar la Bandeja»).
+2. *Dado* la tecla `?`, *entonces* se listan los atajos disponibles.
+3. *Dado* un cuadro de texto con el foco, *entonces* los atajos de una letra no se disparan.
+
+#### G-28 · Plantillas de cuerpo para historia, ADR, tarea y retrospectiva — `Bloqueada (D-04)` · M · UX
+
+La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa (el texto inicial de un recurso), pero conviene que el usuario lo confirme.
+
+1. *Dado* «Nuevo recurso», *cuando* elijo una plantilla, *entonces* el cuerpo empieza con sus secciones (por ejemplo, Contexto, Decisión y Consecuencias para un ADR).
+2. *Dado* una plantilla, *entonces* es un recurso más del vault, editable en la aplicación.
+
+### G5 · Tiempo y mantenimiento del conocimiento
+
+#### G-29 · Fecha de última modificación — `Pendiente` · M · Arquitectura de información
+
+1. *Dado* cualquier cambio guardado desde la aplicación, *entonces* el recurso registra la fecha de modificación.
+2. *Dado* la lista, *cuando* ordeno por «Modificado», *entonces* lo último tocado aparece primero.
+3. *Dado* el filtro «sin tocar en más de N días», *entonces* muestra solo esos recursos.
+
+#### G-30 · Enlaces rotos y copia del texto de la página — `Pendiente` · M · Arquitectura de información
+
+1. *Dado* «Revisar enlaces» (en la interfaz o con un script), *cuando* termina, *entonces* cada link que no responde queda marcado con la fecha de la revisión, sin borrarse.
+2. *Dado* un link, *cuando* pulso «Guardar copia del texto», *entonces* el texto legible de la página queda en el recurso, separado de las notas del usuario.
+3. Las reglas de seguridad de C-03 y G-07 aplican a las dos acciones.
+
+#### G-31 · Repaso periódico y vista «Hoy» — `Pendiente` (depende de G-29) · M · Producto
+
+1. *Dado* una decisión con fecha de revisión, *cuando* llega la fecha, *entonces* aparece en «Hoy».
+2. *Dado* «Hoy», *entonces* muestra lo que hay en la Bandeja, las revisiones que vencen y una selección de recursos sin tocar en 90 días.
+3. *Dado* un recurso en esa selección, *cuando* pulso «Sigue vigente» o «Archivar», *entonces* deja de aparecer y la acción queda registrada.
+
+### G6 · Pulir la experiencia
+
+#### G-32 · Restaurar un tema con lo que tenía anidado — `Pendiente` · M · Desarrollador senior
+
+1. *Dado* un tema restaurado desde la papelera, *entonces* los recursos que colgaban de él al eliminarlo y que siguen existiendo vuelven a colgar de él.
+2. *Dado* un recurso que mientras tanto se movió a otro tema, *entonces* se agrega el tema restaurado como padre sin quitar el nuevo.
+
+#### G-33 · No perder las notas cuando el servidor las rechaza — `Pendiente` · M · UX
+
+1. *Dado* un cambio en las notas que el servidor rechaza, *entonces* el cuadro de texto sigue abierto con lo que escribí y el aviso dice por qué.
+
+#### G-34 · Qué hacer con lo que salía de una opción eliminada — `Pendiente` · B · UX
+
+1. *Dado* una opción o consecuencia con etapas que salen de ella, *cuando* la elimino, *entonces* se pregunta si esas etapas también van a la papelera o quedan «sin conectar».
+
+#### G-35 · Accesibilidad — `Pendiente` · M · UI
+
+1. *Dado* cualquier pantalla, *entonces* el contraste de texto cumple WCAG AA y el foco se ve siempre.
+2. *Dado* el mapa de Futuros, *cuando* lo recorro solo con el teclado, *entonces* llego a cada tarjeta y a sus botones.
+3. *Dado* un lector de pantalla, *entonces* cada botón de ícono tiene nombre.
+
+#### G-36 · Mockups al día o archivados — `Pendiente` · B · UI
+
+1. *Dado* el lienzo de diseño, *entonces* las pantallas 4 a 10 muestran lo construido, o llevan el título «Archivado: no refleja la aplicación».
+
+#### G-37 · Sistema de diseño, modo oscuro y vista de tarjetas — `Pendiente` · B · UI
+
+1. *Dado* `web/estilos.css`, *entonces* los colores, espacios y tipografías salen de variables definidas en un solo lugar.
+2. *Dado* el sistema en modo oscuro, *entonces* la aplicación lo sigue sin perder contraste.
+3. *Dado* la Bandeja o un tema, *cuando* elijo «Tarjetas», *entonces* cada recurso se ve con su imagen o vista previa.
+
+### G7 · Uso real y exploración
+
+#### G-38 · Probar con material real — `Pendiente` · M · QA, Producto
+
+1. *Dado* un PDF escaneado o de muchas páginas subido por el usuario, *entonces* se ve incrustado en la página pedida y en otra pestaña.
+2. *Dado* una decisión real del usuario con muchas ramas, *entonces* el mapa y las filas se leen sin perderse, o se anota qué falla.
+
+#### G-39 · Métricas del proyecto desde los metacampos — `Pendiente` (mejor con G-20) · B · Líder técnico
+
+1. *Dado* un tema de iteración con tareas que llevan `horas` y `estado`, *cuando* lo abro, *entonces* veo el total de horas y cuántas tareas hay en cada estado.
+
+#### G-40 · Exportar una decisión o un ADR — `Pendiente` · B · Innovación
+
+Ya está como idea en la Bandeja del vault de ejemplo.
+
+1. *Dado* una decisión, *cuando* pulso «Exportar», *entonces* se descarga un Markdown con sus notas, sus futuros, lo elegido y lo descartado, y con las incrustaciones resueltas como texto.
+
+#### G-41 · Búsqueda por significado, como experimento — `Pendiente` · B · Innovación
+
+1. Antes de construirla hay un ADR que decide el modelo local y cómo convive con el [ADR 0007](adr/0007-clasificacion-por-reglas.md).
+2. *Dado* el experimento, *entonces* se puede apagar, y apagado la aplicación funciona igual que antes.
+3. Nada sale del computador del usuario.
+
+#### G-42 · Capturar desde el celular — `Bloqueada (D-10)` · B · Producto
+
+Choca con el [ADR 0008](adr/0008-seguridad-del-servidor-local.md): hoy el servidor solo escucha en `127.0.0.1`.
+
+1. *Dado* lo que decida la D-10, *cuando* comparto un link desde el celular, *entonces* llega a la Bandeja sin que el servidor quede abierto a la red para cualquiera.
+
+---
+
+## Decisiones que bloquean
+
+| # | Decisión | Bloquea | Opciones |
+|---|---|---|---|
+| D-01 | Cómo se resuelve `![[...]]` ahora que el nombre del archivo no es el título | — | **Tomada el 2026-12-02:** por id, con el título como alias (`![[id\|Título]]`). Ver [ADR 0011](adr/0011-incrustaciones-y-markdown-propio.md) |
+| D-02 | Qué tipo de decisiones se modelan en Futuros y con qué criterios se comparan | — | **Tomada el 2026-12-02:** técnicas, personales, de negocio y sin criterios fijos; cada tipo trae sus criterios por defecto y se pueden cambiar en cada decisión. Ver [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md) |
+| D-03 | Si se admite alguna librería en la interfaz | F (grafo) | **Tomada el 2026-12-02 para Markdown y para Futuros:** todo a mano, sin librería ([ADR 0011](adr/0011-incrustaciones-y-markdown-propio.md), [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md)). Se reabre solo si el árbol con nodos compartidos (E-E) o el grafo no se pueden mantener así. Ver [ADR 0002](adr/0002-sin-framework-ni-dependencias.md) |
+| D-04 | Si los metacampos tendrán plantillas heredadas por tema | G-28 | **Tomada el 2026-12-02:** se dejan libres, clave y valor por recurso, como están. Sin plantillas ni herencia. G-28 pide confirmar si eso incluye las plantillas del cuerpo (el texto inicial), que son otra cosa |
+| D-05 | Si `datos/` entra al repositorio git o se excluye | — | **Tomada el 2026-12-02:** fuera. El repositorio lleva el código, `docs/`, `pruebas/` y el vault de ejemplo; `datos/`, `respaldos/` y `.playwright-cli/` están en `.gitignore`. Los datos reales se siguen protegiendo con los respaldos (G-04) |
+| D-06 | Si el vault que describe la aplicación es generado o vivo | — | **Tomada el 2026-12-02:** vivo. Se edita con la aplicación y queda en git; `crear-ejemplo.mjs` pasa a hacer solo demostraciones (G-12) |
+| D-07 | Hacia dónde va la fuente única entre `docs/` y el vault | G-14 | El vault es la fuente y `docs/` se genera · `docs/` es la fuente y el vault la importa · la carpeta de datos del vault es `docs/` |
+| D-08 | Cómo autoriza el servidor al marcador del navegador | G-22 | Un token que solo el marcador conoce · una ventana de la aplicación que pide confirmar · copiar al portapapeles y pegar en la aplicación (sin tocar el ADR 0008) |
+| D-09 | Si `texto` y `nota` se unifican | G-21 | Unificar con respaldo previo · renombrar solo en la interfaz · dejar como está ([ADR 0010](adr/0010-papelera-creacion-y-subidas-desde-la-interfaz.md)) |
+| D-10 | Si la aplicación acepta recursos desde el celular | G-42 | No (como hoy) · por la red local con autenticación · por un servicio intermedio, lo que deja de ser solo local |
+
+## Deuda conocida, sin historia todavía
+
+Lo que ya tiene historia en el bloque G lleva su número.
+
+- «Deshacer» existe para eliminar y para unir temas, no para anidar, mover ni editar (G-06).
+- Al restaurar un tema desde la papelera, lo que tenía anidado no vuelve a colgar de él: hay que anidarlo de nuevo (G-32).
+- Eliminar y unir revierten lo hecho si fallan a mitad de camino; anidar y mover en lote validan todo antes, pero si el proceso se corta mientras escriben pueden quedar a medias (G-05).
+- `clasificar.mjs` no tiene pruebas, y `unir.mjs` solo se prueba ejecutándolo completo (G-08).
+- Los mockups del lienzo (pantallas 4 a 10) no se ajustaron a lo que se construyó, que es más simple (G-36).
+- Una decisión sin tema aparece en la Bandeja y, cuando tiene opciones, también en el árbol de temas.
+- Si se elimina una sola opción o consecuencia, lo que salía de ella queda «sin conectar» en la decisión; hay que conectarlo o eliminarlo a mano (G-34).
+- Dos de las comprobaciones de Futuros en `verificar.js` esperan 400 ms a que el detalle se vuelva a pintar, porque no hay un dato que lo anuncie (G-09).
+- Un cambio en las notas que el servidor rechaza se pierde de la pantalla: el detalle se vuelve a pintar con lo guardado (G-33).
+- La sincronización con Teams está desactivada ([ADR 0003](adr/0003-origen-chat-propio-de-teams.md)); la entrada nueva está en G-22 y G-23.
+- 133 de los 618 links no tienen título ni vista previa de la página. La Bandeja y los «por cercanía» se resolvieron el 2026-12-02 (ver el plan).
+- La búsqueda en todos los recursos, el filtro por plataforma, el filtro por tipo de la papelera, «Eliminar este tema» y el contador del árbol con subtemas se hicieron el 2026-12-02 a pedido del usuario, sin historia propia; están cubiertos por `pruebas/interfaz/verificar.js`.
+- Varias comprobaciones de `verificar.js` esperan un aviso que puede ser el del paso anterior y pueden fallar de forma intermitente; la corrección es esperar el dato, como ya hacen C-01.2 y C-05.1 (G-09).
+- `prueba-acceso.mjs` se retiró el 2026-12-02 a `respaldos/retirados/` (G-11).
