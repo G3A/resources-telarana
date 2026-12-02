@@ -398,6 +398,8 @@ Lo vistoso (grafo, IA, modo oscuro) va después y se justifica con el uso (G6 y 
 - `.gitattributes` fija LF para el texto, como lo escriben el servidor y los scripts, y marca como binarios los PDF e imágenes. Sin esto, la conversión a CRLF de la configuración global de git corrompía los PDF del vault al clonar.
 - El id del tenant y el de la aplicación de Entra ID salieron de `extraer.mjs`: ahora los lee de `TELARANA_TENANT` y `TELARANA_CLIENT_ID`. Así no quedan en el historial, que es público si el repositorio se publica.
 - `prueba-acceso.mjs` se movió a `respaldos/retirados/`, fuera del repositorio, porque llevaba los mismos ids (G-11).
+- Se agregó un `package.json` sin dependencias que declara `"type": "module"`. El primer clon, hecho en una carpeta temporal, falló sus 5 archivos de prueba: un `package.json` de una carpeta superior (`AppData/Local/Temp`) declaraba `"commonjs"`, y Node leía `web/futuros.js` como CommonJS. Antes, el proyecto dependía de que ninguna carpeta superior tuviera un `package.json`.
+- La identidad de git (`user.name` y `user.email`) está en la configuración local del repositorio, no en la global.
 
 **Comprobado:** `git status` responde en la raíz; `git check-ignore` confirma que `datos/`, `respaldos/` y `.playwright-cli/` quedan fuera; ningún archivo del índice contiene los ids; un clon en una carpeta temporal pasa `node --test` sin instalar nada y abre el PDF del vault con los mismos bytes que el original.
 

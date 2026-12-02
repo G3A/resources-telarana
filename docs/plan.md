@@ -102,6 +102,7 @@ flowchart LR
 | `enriquecer.mjs` | Trae la vista previa de los links (`--reintentar`, `--prueba <url>`) |
 | `unir.mjs` | Une duplicados y mensajes citados (`--aplicar`) |
 | `clasificar.mjs` | Clasifica la Bandeja por temas (`--aplicar`, `--muestra`) |
+| `package.json` | Sin dependencias: declara que los `.js` son módulos ES y los comandos `npm start` y `npm test` |
 | `.gitignore`, `.gitattributes` | Lo que no entra al repositorio (`datos/`, `respaldos/`, `.playwright-cli/`) y finales de línea LF, con PDF e imágenes como binarios |
 | `datos/` | `recursos/`, `imagenes/`, `archivos/` (PDF subidos), `_crudo/`, `_papelera/`, `_sincronizacion.json` |
 | `ejemplos/` | Vault de ejemplo `proyecto-desde-cero/`: esta misma aplicación llevada como proyecto de software (visión, requisitos, ADR, Futuros, iteraciones). Se crea con `node ejemplos/crear-ejemplo.mjs --rehacer`, que usa la API del servidor y nunca toca `datos/` |
