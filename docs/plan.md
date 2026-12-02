@@ -96,6 +96,7 @@ flowchart LR
 
 | Archivo | Para qué |
 |---|---|
+| `README.md` | Entrada al proyecto: qué es, cómo arrancar, cómo abrir el vault de ejemplo y dónde está cada documento (G-10). Enlaza este plan en vez de repetirlo |
 | `servidor.mjs` | Servidor local: sirve la interfaz y la API sobre `datos/` |
 | `web/` | Interfaz: `index.html`, `app.js`, `estilos.css`, `markdown.js` (intérprete de Markdown e incrustaciones) y `futuros.js` (reglas de decisiones, relaciones, caminos y sugerencias); los dos últimos no usan DOM y también los usa el servidor |
 | `extraer.mjs` | Importa el chat de Teams (`--crudo` guarda los mensajes originales). Lee el tenant y la aplicación de Entra ID de `TELARANA_TENANT` y `TELARANA_CLIENT_ID` |

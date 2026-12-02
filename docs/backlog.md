@@ -524,10 +524,18 @@ Las otras esperas fijas pasaron a esperar su dato: el metacampo guardado en el s
 - La primera corrida falló «Sin errores en la consola»: el observador también se instalaba en documentos sin `#aviso`, como el marco de un PDF. Ahora no hace nada en esos documentos.
 - `node --test`: 153 de 153 (no cambian).
 
-#### G-10 · README de entrada al proyecto — `Pendiente` · M · Líder técnico
+#### G-10 · README de entrada al proyecto — `Hecha` · M · Líder técnico
 
 1. *Dado* el repositorio recién clonado, *cuando* abro el `README.md` de la raíz, *entonces* dice qué es la aplicación, cómo arrancarla, cómo abrir el vault de ejemplo y dónde están el plan, el backlog y los ADR.
 2. *Dado* el README, *entonces* no repite lo que ya está en `docs/plan.md`: lo enlaza.
+
+**Hecho el 2026-12-02.** `README.md` en la raíz con cuatro partes: arrancar, ver el vault de ejemplo, probar y dónde está cada cosa. La tabla de archivos, el formato de un recurso, la arquitectura y los riesgos se quedan en el plan; el README los enlaza.
+
+**Comprobado** en un clon nuevo, en una carpeta temporal:
+
+- `node servidor.mjs` arranca sin `datos/` («0 recursos cargados»), crea la carpeta vacía y el clon sigue limpio en `git status`, porque `datos/` está fuera de git.
+- El comando del vault de ejemplo abre 130 recursos, y la nota «Empieza aquí · cómo leer este vault» existe.
+- Los 7 enlaces internos del README apuntan a archivos que existen.
 
 #### G-11 · Retirar `prueba-acceso.mjs` — `Hecha` · B · Desarrollador senior
 
