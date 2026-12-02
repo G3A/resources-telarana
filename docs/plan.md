@@ -26,7 +26,7 @@ Tener en un solo lugar los links, textos e imágenes que el usuario se envió a 
 | 9d · Mitigar los riesgos de esas correcciones | Fichas «En:» para acotar la lista de un tema grande a lo directo o a un subtema; el extracto nombra lo incrustado («Título» o «Título › Sección»); PDF de varias páginas comprobado incrustado y en otra pestaña; la verificación de interfaz trae sus propios datos de prueba | Hechas el 2026-12-02 en la noche; 99 pruebas y 144 de 144 comprobaciones en Edge |
 | 10 · Telaraña | Vista de grafo | Hecha el 2026-12-02 como G-19, después de que G-18 definiera su pregunta (la trazabilidad); a mano en SVG, sin librería ([ADR 0016](adr/0016-telarana-grafo-a-mano.md)) |
 | Diferido | Motor de funciones, conexiones, código como datos, «Convertir en producto» | Solo diseñado ([ADR 0009](adr/0009-alcance-de-la-primera-version.md)) |
-| **V2** · Que el conocimiento evolucione | Proteger lo construido, una sola fuente entre `docs/` y el vault, links y relaciones con tipo, captura, tiempo y repaso | Definida el 2026-12-02 en la noche: 42 historias en el bloque G del [backlog](backlog.md). Hechas G-01 (el proyecto en git), G-02 (prueba que genera el vault), G-04 (respaldo automático en los scripts), G-11, G-12 (el vault vivo ya no se regenera) G-16 (links simples `[[…]]`) G-17 (relaciones con tipo entre recursos, ADR 0014) G-18 (trazabilidad y «Huecos», ADR 0015) G-15 (ADR reemplazado y reabrir con historial) y G-19 (la telaraña, ADR 0016); G-13 a medias. D-05 y D-06 tomadas; quedan abiertas D-07 a D-10 y confirmar el alcance de la D-04 |
+| **V2** · Que el conocimiento evolucione | Proteger lo construido, una sola fuente entre `docs/` y el vault, links y relaciones con tipo, captura, tiempo y repaso | Definida el 2026-12-02 en la noche: 42 historias en el bloque G del [backlog](backlog.md). Hechas G-01 (el proyecto en git), G-02 (prueba que genera el vault), G-04 (respaldo automático en los scripts), G-11, G-12 (el vault vivo ya no se regenera) G-16 (links simples `[[…]]`) G-17 (relaciones con tipo entre recursos, ADR 0014) G-18 (trazabilidad y «Huecos», ADR 0015) G-15 (ADR reemplazado y reabrir con historial), G-19 (la telaraña, ADR 0016), G-08 (pruebas de `clasificar.mjs` y `unir.mjs`), G-09 (esperas por dato en `verificar.js`), G-10 (README) y G-07 (filtro por la IP resuelta, ADR 0010 ampliado); G-13 a medias. Cómo seguir: «Para continuar en una nueva sesión». D-05 y D-06 tomadas; quedan abiertas D-07 a D-10 y confirmar el alcance de la D-04 |
 
 ## Los datos hoy
 
@@ -243,7 +243,7 @@ Lo que no depende de decisiones y queda en manos del usuario:
 - **Revisión de los datos: terminada el 2026-12-02.** Queda llenar el metacampo `estado` si le sirve, y mantener vacía la Bandeja con lo nuevo que entre.
 - **Volver a evaluar la jerarquía** tras unas semanas de uso. Hoy son dos niveles, con subtemas solo donde había un grupo claro.
 - **Decidir qué hacer con los 2 links que tienen otro link anidado** (ver «Los datos hoy»): dejarlos así o mover el anidado al tema de su padre.
-- **Reiniciar los servidores abiertos** para tomar los cambios del 2026-12-02 en la noche en `servidor.mjs` (el conteo de temas, el extracto, la ruta del archivo y «Mover a…» desde un tema con subtemas).
+- **Reiniciar los servidores abiertos** (el de `datos/` y el del vault en el 4174) para tomar los últimos cambios de `servidor.mjs` y `enriquecer.mjs`: el filtro por la IP resuelta de G-07. El cambio de `web/app.js` de G-09 (`aria-busy` en el detalle) basta con Ctrl+F5.
 - **Subir un PDF propio** (escaneado o de muchas páginas) y verlo incrustado y en otra pestaña: es lo único de los PDF que no se ha comprobado.
 - **Recorrer el vault de ejemplo** desde «Empieza aquí» para ver la aplicación usada en un proyecto completo.
 
@@ -269,7 +269,33 @@ Salió de una mesa de expertos que el 2026-12-02 evaluó la primera versión con
 | G6 · Pulir | Restaurar con anidados, notas rechazadas, accesibilidad, diseño | G-32 a G-37 | — |
 | G7 · Uso real y exploración | Material real, métricas, exportar, búsqueda por significado, celular | G-38 a G-42 | — |
 
-El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el vault sea vivo (D-06), y se hizo G-01. El proyecto ya está en un repositorio git local, todavía sin remoto. También se hizo G-02, la prueba que genera el vault; en su primera corrida encontró una incrustación rota en el vault. Después se hizo G-12: `crear-ejemplo.mjs` ya no puede escribir sobre el vault vivo. De G-13 se hizo la parte que no depende de decisiones: los ADR del vault usan los números de `docs/adr/`. El resto de G-13 y G-14 esperan la D-07. Con G-08, las reglas de `clasificar.mjs` y las funciones de `unir.mjs` tienen pruebas propias, y en el vault vivo «Huecos» bajó a 1 caso real (la «Prueba de acceso a Graph», que fue manual).
+El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el vault sea vivo (D-06), y se hizo G-01. El proyecto ya está en un repositorio git local, todavía sin remoto. También se hizo G-02, la prueba que genera el vault; en su primera corrida encontró una incrustación rota en el vault. Después se hizo G-12: `crear-ejemplo.mjs` ya no puede escribir sobre el vault vivo. De G-13 se hizo la parte que no depende de decisiones: los ADR del vault usan los números de `docs/adr/`. El resto de G-13 y G-14 esperan la D-07. Con G-08, las reglas de `clasificar.mjs` y las funciones de `unir.mjs` tienen pruebas propias, y en el vault vivo «Huecos» bajó a 1 caso real (la «Prueba de acceso a Graph», que fue manual). Después se hicieron G-09 (`verificar.js` espera el dato y no el aviso anterior: cinco corridas seguidas sin fallas), G-10 (el `README.md` de entrada) y G-07 (el filtro de direcciones internas por la IP resuelta).
+
+### Para continuar en una nueva sesión
+
+Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-07 (`bb47104`).
+
+**Cifras:** 163 pruebas con `node --test`, todas pasan. 171 de 171 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en cinco corridas seguidas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
+
+**Hechas en la versión 2:** G-01, G-02, G-04, G-07, G-08, G-09, G-10, G-11, G-12, G-15, G-16, G-17, G-18 y G-19. G-13 está a medias: falta su criterio 2, que espera la D-07.
+
+**Siguiente, sin decisiones pendientes:** G-20 (metacampos con tipo y vistas guardadas). Toca el formato de un recurso y la interfaz: probablemente pide un ADR, y conviene empezar por proponer el diseño. Después, en el orden del backlog, también sin decisiones: G-05 (operaciones recuperables), G-06 («Deshacer» persistente), G-29 (fecha de modificación, que destraba G-31), G-24, G-25 y G-26, G-33, G-32 y G-35. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
+
+**Decisiones abiertas que se le pueden preguntar al usuario** (tabla «Decisiones que bloquean» del backlog):
+
+- D-07: hacia dónde va la fuente única entre `docs/` y el vault. Destraba G-13 y G-14.
+- D-08: cómo autoriza el servidor al marcador del navegador. Destraba G-22.
+- D-09 (`texto` y `nota`, G-21) y D-10 (captura desde el celular, G-42).
+- Confirmar el alcance de la D-04 (plantillas de cuerpo, G-28).
+
+**Reglas de trabajo que deben respetarse:**
+
+- **D-05:** `datos/` queda fuera de git, igual que `respaldos/` y `.playwright-cli/`.
+- **D-06:** el vault `ejemplos/proyecto-desde-cero` es vivo. Se edita con la API del servidor (puerto 4174) y nunca se regenera; `crear-ejemplo.mjs` solo hace demostraciones en otra carpeta. Si cambia el título de un recurso, se renombra su archivo con `git mv` y después se llama a `/api/recargar`.
+- **Texto con tildes por la API:** con `fetch` de Node, no con `curl` de Git Bash, que lo envía sin UTF-8. Al terminar, se comprueba que ningún archivo tenga «�» (en `docs/backlog.md` hay uno a propósito, dentro de la cita del tropiezo con curl).
+- **Una prueba que ejecuta un script** le pasa el entorno con `{ env: { ...process.env, TELARANA_DATOS, TELARANA_RESPALDOS } }`, las dos en una carpeta temporal. En G-08, un `env` sin envolver hizo correr `clasificar.mjs --aplicar` sobre `datos/`. El respaldo automático lo permitió deshacer.
+- **Commits:** un commit por historia, con autor G3A y el correo vacío, configurado solo en el repositorio local (ya está así).
+- **«Hecho»** según el backlog: pruebas automáticas en `pruebas/`, sobre carpetas temporales. Lo que cambia en pantalla se verifica en Edge con `node pruebas/interfaz/preparar.mjs`, el servidor sobre la copia en el puerto 4188, `por-fuera.mjs` y playwright-cli, con una copia nueva en cada corrida completa. Un paso nuevo de `verificar.js` espera con `aviso`, `detalleListo` o `hasta`, nunca con `waitForTimeout` (ver `pruebas/interfaz/LEEME.md`). Un ADR nuevo o ampliado si cambia una decisión de arquitectura. Al cerrar, se actualizan el plan, el backlog y `pruebas/interfaz/LEEME.md` con las cifras.
 
 ## Riesgos y dudas abiertas
 
