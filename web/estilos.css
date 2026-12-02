@@ -223,3 +223,9 @@ button.elegir { border-color: var(--acento); color: var(--acento-tinta); font-we
 .mencion { display: inline; font: inherit; font-weight: 600; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; cursor: pointer; }
 button.enlace.mencion { vertical-align: baseline; }
 .mencion.rota { color: #5C4400; background: #FFF4D6; border-radius: 4px; padding: 0 3px; text-decoration: none; cursor: help; font-family: ui-monospace, Consolas, monospace; font-size: 13px; font-weight: 400; }
+
+/* G-15: una decisión reemplazada se distingue de las vigentes; su historial de elecciones. */
+.decision-carta.reemplazada { opacity: .7; border-style: dashed; }
+.decision-carta .reemplazo { color: #5C4400; font-weight: 600; }
+.reemplazo-aviso { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0; padding: 6px 10px; border: 1px solid #E3C56B; border-left: 3px solid #B8860B; border-radius: 8px; background: #FFF4D6; color: #5C4400; font-size: 13px; }
+.historial { padding: 6px 0; border-top: 1px dashed var(--borde2); }

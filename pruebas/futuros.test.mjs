@@ -427,3 +427,38 @@ test('E-G una sugerencia no se guarda: la etapa solo cambia al aceptarla como ev
   assert.equal((await relacionar(s, { de: o.id, tipo: 'evidencia', a: 'r1', sentido: 'a_favor' })).estado, 200);
   assert.ok(!sugerenciasDe(o.id, (await s.pedir('/api/recursos')).datos).some((x) => x.id === 'r1'));
 }));
+
+// ---------- G-15 · Reabrir con historial y decisiones reemplazadas ----------
+
+test('G-15 reabrir guarda la elección en el historial, con fecha y por qué cambió, y la decisión queda abierta', () => con(ejemplo(), async (s) => {
+  const { d, md, git, pg } = await decisionDeEjemplo(s);
+  await futuro(s, 'elegir', { decision: d.id, camino: [md.id, git.id], motivo: 'Lo más simple' });
+  const r1 = await futuro(s, 'quitar-eleccion', { decision: d.id, motivo: '  Ahora somos tres  personas ' });
+  assert.equal(r1.estado, 200, r1.texto);
+  assert.equal(r1.datos.elegido, null);
+  assert.equal(r1.datos.historial.length, 1);
+  const [primera] = r1.datos.historial;
+  assert.deepEqual([primera.camino, primera.motivo, primera.motivoReapertura], [[md.id, git.id], 'Lo más simple', 'Ahora somos tres personas']);
+  assert.ok(Date.parse(primera.fecha) <= Date.parse(primera.reabierta), 'se reabre después de elegir');
+  // se vuelve a elegir y a reabrir sin motivo: el historial suma y conserva el orden
+  await futuro(s, 'elegir', { decision: d.id, camino: [pg.id] });
+  const r2 = await futuro(s, 'quitar-eleccion', { decision: d.id });
+  assert.deepEqual(r2.datos.historial.map((x) => [x.camino.join(), x.motivoReapertura]), [[`${md.id},${git.id}`, 'Ahora somos tres personas'], [pg.id, '']]);
+  const archivo = (await archivoDe(s, d.id)).campos;
+  assert.equal(archivo.historial.length, 2);
+  assert.equal(archivo.historial[0].motivo_reapertura, 'Ahora somos tres personas');
+  assert.ok(!('elegido' in archivo));
+  assert.equal((await futuro(s, 'quitar-eleccion', { decision: d.id, motivo: 5 })).estado, 404, 'sin elección no hay nada que reabrir');
+  await futuro(s, 'elegir', { decision: d.id, camino: [pg.id] });
+  assert.equal((await futuro(s, 'quitar-eleccion', { decision: d.id, motivo: 5 })).estado, 400, 'el motivo debe ser texto');
+}));
+
+test('G-15 una decisión reemplaza a otra con la relación «reemplaza», sin tocar su elección', () => con(ejemplo(), async (s) => {
+  const { d, md, git } = await decisionDeEjemplo(s);
+  await futuro(s, 'elegir', { decision: d.id, camino: [md.id, git.id] });
+  const nueva = await crear(s, { tipo: 'decision', titulo: 'ADR 0099 · ¿Dónde guardo ahora?', clase: 'tecnica', padres: ['tema-a'] });
+  assert.equal((await relacionar(s, { de: nueva.id, tipo: 'reemplaza', a: d.id })).estado, 200);
+  const vieja = (await s.pedir('/api/recursos')).datos.find((r) => r.id === d.id);
+  assert.deepEqual(vieja.elegido.camino, [md.id, git.id], 'la elección de la reemplazada se conserva como registro');
+  assert.equal((await relacionar(s, { de: d.id, tipo: 'reemplaza', a: nueva.id })).estado, 400, 'no se reemplazan mutuamente');
+}));

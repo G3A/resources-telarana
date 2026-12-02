@@ -41,3 +41,9 @@ El bloque E pide modelar decisiones: sus opciones, las consecuencias encadenadas
 - `POST /api/recursos` con `tipo: decision` y `desde` crea la subdecisión y escribe `abre` en la etapa; si lo segundo falla, la decisión se borra.
 - **Queda fuera de este ADR:** las sugerencias, que se decidieron después en el [ADR 0013](0013-sugerencias-de-evidencia-por-reglas.md): se calculan por reglas y no se guardan, así que no hay estado «sugerido».
 - `relaciones` admite más tipos sin otro cambio de modelo: el grafo del bloque F puede usar un tipo «relacionado» si llega a hacer falta.
+
+## Ampliación del 2026-12-02 · Reabrir con historial y decisiones reemplazadas (G-15)
+
+- **Reabrir una decisión ya no borra la elección.** `POST /api/futuros/quitar-eleccion` (con `motivo` opcional) pasa el `elegido` a una lista `historial` de la decisión, con `reabierta` (fecha) y `motivo_reapertura` (por qué cambió). La decisión queda abierta para volver a elegir. El resumen entrega `historial` ya validado (`historialDe` en `web/futuros.js`).
+- **En la interfaz, «Quitar la elección» pasó a ser «Reabrir la decisión»** en las filas, el mapa, el aviso de elección que ya no coincide y el detalle. El botón pregunta por qué. El detalle muestra «Historial · N», con cuántas veces se decidió, y la portada de Futuros dice «Decidida N veces».
+- **Una decisión reemplazada no cambia de formato:** se marca con la relación `reemplaza` del [ADR 0014](0014-relaciones-con-tipo-entre-recursos.md), desde la nueva hacia la vieja. La elección de la vieja se conserva como registro. Su tarjeta en Futuros se ve atenuada y con borde punteado, con «Reemplazada por «…»». Su mapa y su detalle avisan y llevan a la que la reemplaza.

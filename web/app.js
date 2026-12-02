@@ -825,7 +825,6 @@ function pedirEtapa({ decision = null, desde = null }) {
 const ESTADOS = { abierto: 'Abierto', elegido: 'Elegido', descartado: 'Descartado' };
 const accionDeFuturo = (ruta, mensaje) => intentar(async (datos) => { actualizar(await api(`/api/futuros/${ruta}`, 'POST', datos)); avisar(mensaje); pintar(); });
 const reabrirEtapa = accionDeFuturo('reabrir', 'Reabierta: sus futuros vuelven a estar abiertos.');
-const quitarEleccion = accionDeFuturo('quitar-eleccion', 'Se quitó la elección.');
 const tituloDeCamino = (ids) => ids.map((id) => porId.get(id)?.titulo || '(sin título)').join(' → ');
 
 function pedirMotivo({ titulo, explicacion, obligatorio, boton, alGuardar }) {
@@ -854,6 +853,18 @@ function pedirDescarte(etapa) {
   });
 }
 
+// Reabrir (G-15): la elección pasa al historial de la decisión, con la fecha y el porqué del cambio.
+function pedirReapertura(decision) {
+  pedirMotivo({
+    titulo: 'Reabrir la decisión', obligatorio: false, boton: 'Reabrir',
+    explicacion: [`Elegido: ${decision.elegido?.texto || tituloDeCamino(decision.elegido?.camino ?? [])}`,
+      'La elección pasa al historial de la decisión, con la fecha de hoy y el porqué, y la decisión queda abierta para volver a elegir.'],
+    alGuardar: async (motivo) => { actualizar(await api('/api/futuros/quitar-eleccion', 'POST', { decision: decision.id, motivo })); avisar('Decisión reabierta: la elección anterior quedó en su historial.'); },
+  });
+}
+// Quién reemplaza a una decisión (G-15): las relaciones «reemplaza» que llegan a ella (G-17).
+const reemplazadaPor = (id) => (vinculadoPor.get(id) ?? []).filter((x) => x.tipo === 'reemplaza').map((x) => x.de).filter((x) => porId.has(x));
+
 function pedirEleccion(decision, camino) {
   const descartados = futurosDe(decision.id, porId).futuros.filter((f) => f.estado === 'descartado').length;
   pedirMotivo({
@@ -873,6 +884,8 @@ function marcoDeFuturos(decision, { futuros, sueltas, cortado, eleccionPerdida }
   poner($('lista'),
     h('div', { class: 'cabecera' },
       h('div', {}, h('button', { class: 'enlace', type: 'button', onclick: () => irANodo('futuros') }, '‹ Futuros'), h('h1', {}, decision.titulo),
+        reemplazadaPor(decision.id).length ? h('div', { class: 'reemplazo-aviso' }, h('span', {}, 'Reemplazada por '),
+          ...reemplazadaPor(decision.id).map((x) => h('button', { class: 'enlace', type: 'button', onclick: () => irANodo(x) }, porId.get(x).titulo))) : null,
         // Si es una subdecisión, de qué etapa sale y un camino de vuelta a la decisión madre.
         ...[...(abiertaPor.get(decision.id) ?? [])].map((id) => porId.get(id)).filter((e) => e && decisionDe(e)).map((e) => h('div', { class: 'sale-de' },
           h('span', { class: 'tenue' }, `Sale de «${e.titulo}» en `),
@@ -888,7 +901,7 @@ function marcoDeFuturos(decision, { futuros, sueltas, cortado, eleccionPerdida }
       h('span', { class: 'tenue' }, criterios.length ? `Criterios: ${criterios.join(' · ')}` : 'Sin criterios: se agregan en «Ver la decisión».')),
     eleccionPerdida ? h('div', { class: 'nota-form', style: 'margin:0 6px 10px' },
       h('span', {}, `La elección guardada («${decision.elegido.texto}») ya no coincide con ningún futuro: el camino cambió después de elegirlo.`),
-      h('button', { type: 'button', onclick: () => quitarEleccion({ decision: decision.id }) }, 'Quitar la elección')) : null,
+      h('button', { type: 'button', onclick: () => pedirReapertura(decision) }, 'Reabrir la decisión')) : null,
     ...contenido,
     cortado ? h('p', { class: 'tenue' }, `Se muestran los primeros ${futuros.length} futuros: hay más combinaciones de las que caben aquí.`) : null,
     sueltas.length ? h('section', { class: 'futuro' },
@@ -959,7 +972,7 @@ function pintarMapa(decision) {
   // La punta de un camino: qué futuro es, su estado y qué se puede hacer con él.
   const fin = (f) => {
     const camino = f.etapas.map((e) => e.id);
-    const acciones = f.estado === 'elegido' ? [h('button', { type: 'button', onclick: () => quitarEleccion({ decision: decision.id }) }, 'Quitar la elección')]
+    const acciones = f.estado === 'elegido' ? [h('button', { type: 'button', onclick: () => pedirReapertura(decision) }, 'Reabrir la decisión')]
       : f.estado === 'descartado' ? [h('button', { type: 'button', onclick: () => reabrirEtapa({ etapa: f.descartadaEn }) }, 'Reabrir')]
       : [h('button', { type: 'button', class: 'elegir', 'aria-label': `Elegir el futuro ${f.n}`, onclick: () => pedirEleccion(decision, camino) }, 'Elegir'),
         h('button', { type: 'button', 'aria-label': `Descartar el futuro ${f.n}`, onclick: () => pedirDescarte(porId.get(camino.at(-1))) }, 'Descartar')];
@@ -1027,8 +1040,12 @@ function pintarInicioFuturos() {
     const elegido = futuros.find((f) => f.estado === 'elegido');
     const descartados = futuros.filter((f) => f.estado === 'descartado').length;
     const tema = d.padres.map((p) => porId.get(p)?.titulo).filter(Boolean).join(', ');
-    return h('button', { class: `decision-carta${elegido ? ' elegida' : ''}`, type: 'button', onclick: () => irANodo(d.id) },
+    const por = reemplazadaPor(d.id);
+    const veces = (d.historial?.length ?? 0) + (d.elegido ? 1 : 0);
+    return h('button', { class: `decision-carta${elegido ? ' elegida' : ''}${por.length ? ' reemplazada' : ''}`, type: 'button', onclick: () => irANodo(d.id) },
       h('span', { class: 'texto' }, d.titulo),
+      por.length ? h('span', { class: 'dato reemplazo' }, `Reemplazada por ${por.map((x) => `«${porId.get(x).titulo}»`).join(', ')}`) : null,
+      d.historial?.length ? h('span', { class: 'dato' }, `Decidida ${veces} ${veces === 1 ? 'vez' : 'veces'} · reabierta ${d.historial.length} ${d.historial.length === 1 ? 'vez' : 'veces'}`) : null,
       elegido ? h('span', { class: 'futuro-estado' }, `Elegido: ${tituloDeCamino(elegido.etapas.map((e) => e.id))}`) : null,
       h('span', { class: 'dato' }, opciones ? `${plural(opciones, 'opción', 'opciones')} · ${plural(futuros.length, 'futuro', 'futuros')}${descartados ? ` · ${plural(descartados, 'descartado', 'descartados')}` : ''}` : 'Sin opciones todavía'),
       ...[...(abiertaPor.get(d.id) ?? [])].map((id) => h('span', { class: 'dato' }, `↳ Sale de «${porId.get(id)?.titulo ?? ''}»`)),
@@ -1096,7 +1113,7 @@ function pintarFuturos(decision) {
   };
   const acciones = (f) => {
     const punta = porId.get(f.etapas.at(-1).id);
-    if (f.estado === 'elegido') return [h('button', { type: 'button', onclick: () => quitarEleccion({ decision: decision.id }) }, 'Quitar la elección')];
+    if (f.estado === 'elegido') return [h('button', { type: 'button', onclick: () => pedirReapertura(decision) }, 'Reabrir la decisión')];
     if (f.estado === 'descartado') return [h('button', { type: 'button', onclick: () => reabrirEtapa({ etapa: f.descartadaEn }) }, `Reabrir «${porId.get(f.descartadaEn).titulo}»`)];
     return [
       h('button', { type: 'button', onclick: () => pedirEtapa({ desde: punta }) }, 'Agregar consecuencia'),
@@ -1338,14 +1355,28 @@ async function pintarDetalle() {
         h('button', { type: 'button', 'aria-label': `Quitar el criterio ${c}`, onclick: () => guardar({ criterios: criterios.filter((x) => x !== c) }, 'Criterio quitado.') }, 'Quitar')))) : null,
       h('div', { class: 'linea' }, nuevoCriterio, h('button', { type: 'button', onclick: agregarCriterio }, 'Agregar criterio')),
       h('div', {}, h('button', { type: 'button', onclick: () => irANodo(r.id) }, 'Ver sus futuros'))),
-    seccion('Elección', ...(r.elegido ? [
+    seccion('Elección',
+      ...(reemplazadaPor(r.id).length ? [h('div', { class: 'reemplazo-aviso' }, h('span', {}, 'Reemplazada por '),
+        ...reemplazadaPor(r.id).map((x) => abrir(x)))] : []),
+      ...(r.elegido ? [
       h('strong', {}, r.elegido.texto || tituloDeCamino(r.elegido.camino)),
       h('span', { class: 'tenue' }, `Elegido el ${dia(r.elegido.fecha) || 'día que no quedó anotado'}.`),
       r.elegido.motivo ? h('div', {}, h('strong', {}, 'Por qué: '), r.elegido.motivo) : null,
       r.elegido.descartados.length ? h('div', { class: 'relaciones' }, h('span', { class: 'tenue' }, `Al elegir ya se había descartado · ${r.elegido.descartados.length}`),
         ...r.elegido.descartados.map((x) => h('div', {}, x.texto || tituloDeCamino(x.camino), x.motivo ? h('span', { class: 'tenue' }, ` — ${x.motivo}`) : null))) : h('span', { class: 'tenue' }, 'Al elegir no había ningún futuro descartado.'),
-      h('div', {}, h('button', { type: 'button', onclick: () => quitarEleccion({ decision: r.id }) }, 'Quitar la elección')),
-    ] : [h('span', { class: 'tenue' }, 'Todavía no se eligió ningún futuro. Se elige desde su fila, en «Ver sus futuros».')]))];
+      h('div', {}, h('button', { type: 'button', onclick: () => pedirReapertura(r) }, 'Reabrir la decisión')),
+    ] : [h('span', { class: 'tenue' }, 'Todavía no se eligió ningún futuro. Se elige desde su fila, en «Ver sus futuros».')])),
+    // G-15: cada reapertura deja la elección anterior aquí, con cuándo se eligió, cuándo se reabrió y por qué.
+    r.historial?.length ? (() => {
+      const veces = r.historial.length + (r.elegido ? 1 : 0);
+      return seccion(`Historial · ${r.historial.length}`,
+        h('span', { class: 'tenue' }, `Se decidió ${veces} ${veces === 1 ? 'vez' : 'veces'} y se reabrió ${r.historial.length} ${r.historial.length === 1 ? 'vez' : 'veces'}.`),
+        ...[...r.historial].reverse().map((x) => h('div', { class: 'relaciones historial' },
+          h('strong', {}, x.texto || tituloDeCamino(x.camino)),
+          h('span', { class: 'tenue' }, `Elegido el ${dia(x.fecha) || '?'} · reabierta el ${dia(x.reabierta) || '?'}`),
+          x.motivo ? h('div', {}, h('strong', {}, 'Por qué se eligió: '), x.motivo) : null,
+          x.motivoReapertura ? h('div', {}, h('strong', {}, 'Por qué cambió: '), x.motivoReapertura) : h('span', { class: 'tenue' }, 'No se anotó por qué cambió.'))));
+    })() : null];
   } else if (esEtapa(r)) {
     const lleva = r.relaciones.filter((x) => x.tipo === 'lleva_a');
     const evidencia = evidenciaDe(r);

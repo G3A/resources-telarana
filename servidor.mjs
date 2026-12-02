@@ -10,7 +10,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { nombreSeguro, tituloDeUrl } from './extraer.mjs';
 import { obtenerVistaPrevia, esDireccionPublica, exigeSesion } from './enriquecer.mjs';
 import { incrustacionesDe, mencionesDe, marcarBloque, textoPlano } from './web/markdown.js';
-import { CLASES, SENTIDOS, VINCULOS, esEtapa, relacionesValidas, alcanza, futurosDe, descarteDe, eleccionDe, mismoCamino } from './web/futuros.js';
+import { CLASES, SENTIDOS, VINCULOS, esEtapa, relacionesValidas, alcanza, futurosDe, descarteDe, eleccionDe, historialDe, mismoCamino } from './web/futuros.js';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(RAIZ, 'web');
@@ -92,7 +92,7 @@ function resumen(r) {
     relaciones: relacionesValidas(c.relaciones).filter((x) => indice.has(x.a)),
     clase: c.tipo === 'decision' && Object.hasOwn(CLASES, c.clase) ? c.clase : null,
     criterios: c.tipo === 'decision' && Array.isArray(c.criterios) ? c.criterios.filter((x) => typeof x === 'string') : null,
-    descartada: descarteDe(c), elegido: eleccionDe(c),
+    descartada: descarteDe(c), elegido: eleccionDe(c), historial: historialDe(c),
   };
 }
 
@@ -299,10 +299,17 @@ async function elegir({ decision, camino, motivo }) {
   return cambiarCampos(decision, (c) => { c.elegido = eleccion; });
 }
 
-async function quitarEleccion({ decision }) {
+// Reabrir una decisión (G-15): la elección no se borra, pasa al historial con la fecha y, si se da, por qué cambió.
+async function quitarEleccion({ decision, motivo }) {
   const r = decisionPedida(decision);
   if (!r.campos.elegido) throw new Rechazo('Esa decisión no tiene un futuro elegido.', 404);
-  return cambiarCampos(decision, (c) => { delete c.elegido; });
+  if (motivo !== undefined && typeof motivo !== 'string') throw new Rechazo('«motivo» debe ser texto.');
+  const porQue = textoCorto(motivo, 500);
+  return cambiarCampos(decision, (c) => {
+    const previo = Array.isArray(c.historial) ? c.historial : [];
+    c.historial = [...previo, { ...c.elegido, reabierta: new Date().toISOString(), ...(porQue ? { motivo_reapertura: porQue } : {}) }];
+    delete c.elegido;
+  });
 }
 
 function aplicarCambios(r, cambios) {

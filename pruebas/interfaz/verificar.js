@@ -775,6 +775,30 @@ async (page) => {
     await recargar();
   });
 
+  await seccion('G-15 · Decisión reemplazada', async () => {
+    const vieja = await pedir('/api/recursos', { tipo: 'decision', titulo: 'ADR 0901 · Vieja G15 de prueba', clase: 'tecnica' });
+    const nueva = await pedir('/api/recursos', { tipo: 'decision', titulo: 'ADR 0902 · Nueva G15 de prueba', clase: 'tecnica' });
+    await pedir('/api/relaciones', { de: nueva.id, tipo: 'reemplaza', a: vieja.id });
+    await recargar();
+    await nodo('Futuros').click();
+    // Por el título exacto: la tarjeta vieja también nombra a la nueva («Reemplazada por «…»»).
+    const carta = (t) => page.locator('#lista .decision-carta').filter({ has: page.locator('.texto', { hasText: new RegExp(`^ADR 090\\d · ${t}$`) }) });
+    await page.waitForFunction(() => /Vieja G15 de prueba/.test(document.querySelector('#lista')?.textContent ?? ''), null, { timeout: 4000 }).catch(() => {});
+    const cartaVieja = carta('Vieja G15 de prueba');
+    ok('G-15.1 en Futuros la decisión reemplazada se distingue de las vigentes y dice por cuál',
+      /reemplazada/.test(await cartaVieja.getAttribute('class')) && /Reemplazada por «ADR 0902 · Nueva G15 de prueba»/.test(await cartaVieja.textContent()) && !/reemplazada/.test(await carta('Nueva G15 de prueba').getAttribute('class')));
+    await cartaVieja.click();
+    const aviso15 = page.locator('#lista .reemplazo-aviso');
+    await aviso15.waitFor({ timeout: 4000 }).catch(() => {});
+    ok('G-15.1 el mapa de la reemplazada lo avisa y lleva a la nueva', /Reemplazada por/.test(await aviso15.textContent().catch(() => '')));
+    await aviso15.locator('.enlace').click();
+    await page.waitForFunction(() => document.querySelector('#lista h1')?.textContent === 'ADR 0902 · Nueva G15 de prueba', null, { timeout: 4000 }).catch(() => {});
+    ok('G-15.1 …y desde el aviso se llega a la que la reemplaza', (await page.locator('#lista h1').textContent()) === 'ADR 0902 · Nueva G15 de prueba');
+    await pedir('/api/eliminar', { ids: [vieja.id, nueva.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => / G15 de prueba$/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+  });
+
   await seccion('E · Futuros', async () => {
     const porTitulo = async (t) => (await todos()).find((r) => r.titulo === t);
     const dialogo = page.locator('#dialogo');
@@ -901,10 +925,20 @@ async (page) => {
     ok('E-F la decisión muestra la elección con lo que se había descartado', /Mejor camino E/.test(enDecision) && /Opción dos E — No aplica E/.test(enDecision), enDecision.slice(0, 160));
     const protegida = await pedir('/api/futuros/descartar', { etapa: o1.id, motivo: 'x' });
     ok('E-F no se descarta una etapa del futuro elegido', /futuro elegido/.test(protegida.error ?? ''), protegida.error);
-    await futuros().nth(1).getByRole('button', { name: 'Quitar la elección' }).click();
+    await futuros().nth(1).getByRole('button', { name: 'Reabrir la decisión' }).click();
+    ok('G-15.2 «Reabrir la decisión» pregunta por qué cambió', /La elección pasa al historial/.test(await dialogo.textContent()) && /Por qué \(opcional\)/.test(await dialogo.textContent()));
+    await dialogo.locator('textarea').fill('Cambió el equipo E');
+    await dialogo.locator('button[type=submit]').click();
     const sinEleccion = await hasta(async () => !(await uno(d.id)).elegido);
     await hasta(async () => (await estadoDe(1)) === 'Abierto');
-    ok('E-F quitar la elección deja el futuro abierto', Boolean(sinEleccion) && (await estadoDe(1)) === 'Abierto');
+    ok('E-F reabrir la decisión deja el futuro abierto', Boolean(sinEleccion) && (await estadoDe(1)) === 'Abierto');
+    const historial = (await uno(d.id)).historial ?? [];
+    ok('G-15.2 la elección anterior queda en el historial con fecha, camino, motivo y por qué cambió',
+      historial.length === 1 && historial[0].texto === 'Opción uno E → Consecuencia C E' && historial[0].motivo === 'Mejor camino E' && historial[0].motivoReapertura === 'Cambió el equipo E' && Boolean(historial[0].reabierta), JSON.stringify(historial).slice(0, 160));
+    await page.locator('#lista').getByRole('button', { name: 'Ver la decisión' }).click();
+    await enDetalle('Decisión E de prueba');
+    const enHistorial = await seccionDetalle(/^Historial · 1$/).textContent().catch(() => '');
+    ok('G-15.3 la decisión dice cuántas veces se decidió y por qué cambió', /Se decidió 1 vez y se reabrió 1 vez/.test(enHistorial) && /Por qué cambió: Cambió el equipo E/.test(enHistorial), enHistorial.slice(0, 160));
     await page.waitForTimeout(400);
 
     await page.locator('#lista').getByRole('button', { name: 'Ver como lista' }).click();

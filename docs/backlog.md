@@ -6,7 +6,7 @@ Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado
 
 - **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
 - **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
-- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 121 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 159 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
+- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 123 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 165 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
 - **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
 
 ## Definición de «hecho»
@@ -346,7 +346,7 @@ A nivel de historia. Mockups: pantallas 9 y 10. Las decisiones D-02 y D-03 se to
 - Lo que se elige en una subdecisión no elige ni descarta nada en la decisión madre; solo se ve resumido bajo la etapa. Eliminar la decisión madre no elimina sus subdecisiones.
 - Descartar se hace desde la fila («Descartar este futuro» descarta su última etapa) o desde el detalle de cualquier etapa; siempre pide el motivo y se puede reabrir. Elegir se hace desde la fila; el motivo es opcional.
 - Elegir un futuro no descarta los demás: pueden seguir abiertos, como en el mockup.
-- Si el camino elegido cambia después de elegirlo, la vista avisa que la elección ya no coincide con ningún futuro y ofrece quitarla.
+- Si el camino elegido cambia después de elegirlo, la vista avisa que la elección ya no coincide con ningún futuro y ofrece reabrir la decisión (desde G-15, la elección queda en su historial).
 - Los mockups de las pantallas 9 y 10 muestran las sugerencias de otra forma que la construida.
 
 **Sugerencias (E-G, 2026-12-02; el usuario confirmó que son solo por reglas: palabras en común con el título de la etapa, con más peso para el mismo tema de la decisión):**
@@ -553,11 +553,22 @@ El criterio 2 depende de la D-07: cargar los otros 8 ADR en el vault es distinto
 2. *Dado* GitHub o Azure Repos, *cuando* abro la documentación del proyecto, *entonces* se lee como Markdown, con los diagramas Mermaid, sin la aplicación.
 3. *Dado* una incrustación `![[…]]` en lo que se publica fuera de la aplicación, *entonces* se ve como texto o enlace legible, no como la sintaxis cruda.
 
-#### G-15 · Ciclo de vida de un ADR: reemplazar y reabrir — `Pendiente` · A · Chief architect
+#### G-15 · Ciclo de vida de un ADR: reemplazar y reabrir — `Hecha` · A · Chief architect
 
 1. *Dado* un ADR elegido, *cuando* creo otro y marco «Reemplaza a ADR NNNN», *entonces* el anterior muestra «Reemplazada por ADR MMMM» y en Futuros se distingue a la vista de los vigentes.
 2. *Dado* una decisión elegida, *cuando* pulso «Reabrir», *entonces* la elección anterior se conserva en un historial con su fecha, camino y motivo, y la decisión vuelve a estar abierta.
 3. *Dado* una decisión con historial, *cuando* la abro, *entonces* veo cuántas veces se decidió y por qué cambió.
+
+**Hecho el 2026-12-02.** Se amplió el [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md).
+
+- **Reemplazar:** se usa la relación `reemplaza` de G-17, desde la decisión nueva hacia la vieja; no hizo falta un formato nuevo. La tarjeta de la vieja en Futuros se ve atenuada y con borde punteado, con «Reemplazada por «…»». Su mapa y su detalle avisan y llevan a la nueva. La elección de la vieja se conserva como registro.
+- **Reabrir:** «Quitar la elección» pasó a ser «Reabrir la decisión» y pregunta por qué (es opcional). El servidor mueve el `elegido` a `historial`, con `reabierta` y `motivo_reapertura`.
+- **Historial:** el detalle muestra «Historial · N» con cuántas veces se decidió, cuándo se eligió y se reabrió cada vez, por qué se eligió y por qué cambió. La portada dice «Decidida N veces».
+
+**Comprobado:**
+
+- 2 pruebas automáticas nuevas en `pruebas/futuros.test.mjs` (la suite tiene 123): el historial suma en orden y guarda fecha, camino, motivo y por qué cambió; el motivo debe ser texto; y una decisión reemplazada conserva su elección y no puede reemplazar a la que la reemplaza.
+- 6 comprobaciones nuevas en Edge: G-15.1 en Futuros, en el mapa y la navegación a la nueva; G-15.2 y G-15.3 en la sección de Futuros, sustituyendo «quitar la elección». La corrida completa dio 165 de 165.
 
 ### G3 · Conectar
 

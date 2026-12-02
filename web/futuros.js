@@ -52,6 +52,12 @@ export function eleccionDe(campos) {
   const descartados = (Array.isArray(e.descartados) ? e.descartados : []).filter((x) => x && typeof x === 'object' && esCamino(x.camino));
   return { camino: e.camino, texto: texto(e.texto), motivo: texto(e.motivo), fecha: texto(e.fecha), descartados: descartados.map((x) => ({ camino: x.camino, texto: texto(x.texto), motivo: texto(x.motivo) })) };
 }
+// Elecciones anteriores de una decisión (G-15): al reabrirla, la elección pasa aquí con cuándo y por qué cambió.
+export function historialDe(campos) {
+  if (campos?.tipo !== 'decision' || !Array.isArray(campos.historial)) return [];
+  return campos.historial.filter((e) => e && typeof e === 'object' && esCamino(e.camino))
+    .map((e) => ({ camino: e.camino, texto: texto(e.texto), motivo: texto(e.motivo), fecha: texto(e.fecha), reabierta: texto(e.reabierta), motivoReapertura: texto(e.motivo_reapertura) }));
+}
 export const mismoCamino = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 // ¿Se llega de «origen» a «meta» siguiendo «vecinos»? Sirve para rechazar un «lleva a» que cerraría un ciclo.
