@@ -4,6 +4,7 @@
 import { bloquesDe, enLinea, extraerParte, candidatosDe, crearResolutor, escribirIncrustacion, escribirMencion } from './markdown.js';
 import { CLASES, NIVELES, SENTIDOS, VINCULOS, esEtapa, futurosDe, sugerenciasDe } from './futuros.js';
 import { trazabilidad, REGLAS, codigoDeHistoria } from './trazabilidad.js';
+import { TIPOS_ARISTA, LETRA, CON_ETIQUETA, aristasDe, vecindario, disposicion } from './grafo.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,6 +16,17 @@ function h(etiqueta, atributos = {}, ...hijos) {
     else if (k === 'class') e.className = v;
     else if (k in e && k !== 'list') e[k] = v;
     else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const hijo of hijos.flat()) if (hijo !== null && hijo !== undefined && hijo !== false) e.append(hijo);
+  return e;
+}
+
+// Lo mismo para SVG (la telaraña, G-19): los atributos van siempre como atributos y el texto, como texto.
+function s(etiqueta, atributos = {}, ...hijos) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', etiqueta);
+  for (const [k, v] of Object.entries(atributos)) {
+    if (v === false || v === null || v === undefined) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
   }
   for (const hijo of hijos.flat()) if (hijo !== null && hijo !== undefined && hijo !== false) e.append(hijo);
   return e;
@@ -149,7 +161,7 @@ function recursosDelNodo() {
   if (estado.nodo === 'bandeja') return recursos.filter(enBandeja);
   if (estado.nodo === 'todos') return recursos;
   if (estado.nodo === 'futuros') return recursos.filter((r) => r.tipo === 'decision');
-  if (estado.nodo === 'papelera' || estado.nodo === 'huecos') return [];
+  if (estado.nodo === 'papelera' || estado.nodo === 'huecos' || estado.nodo === 'telarana') return [];
   if (porId.get(estado.nodo)?.tipo === 'decision') return hijosDe.get(estado.nodo) ?? []; // «Ver como lista»: sus opciones y consecuencias
   return contenidoDe(estado.nodo);
 }
@@ -174,6 +186,7 @@ function tituloDelNodo() {
   if (estado.nodo === 'todos') return 'Todos los recursos';
   if (estado.nodo === 'futuros') return 'Futuros';
   if (estado.nodo === 'huecos') return 'Huecos';
+  if (estado.nodo === 'telarana') return 'Telaraña';
   return porId.get(estado.nodo)?.titulo ?? '';
 }
 function irANodo(id) {
@@ -1093,6 +1106,86 @@ function pintarHuecos() {
   );
 }
 
+// Telaraña (G-19, ADR 0016): el vecindario de un recurso como grafo SVG, dibujado a mano. Pulsar un nodo lo selecciona,
+// trae sus conexiones y abre su detalle; lo que no está conectado con el seleccionado se atenúa.
+function abrirTelarana(id) {
+  estado.grafo = { centro: id, expandidos: [], seleccionado: id };
+  estado.texto = '';
+  irANodo('telarana');
+}
+
+function pintarTelarana() {
+  const g = estado.grafo;
+  const titulo = (id) => porId.get(id)?.titulo || '(sin título)';
+  const v = vecindario(aristasDe(recursos), g.centro, g.expandidos, { orden: (a, b) => titulo(a).localeCompare(titulo(b), 'es') });
+  const pos = disposicion(v);
+  const xs = [...pos.values()].map((p) => p.x), ys = [...pos.values()].map((p) => p.y);
+  const margen = 200; // espacio para los nombres, que salen hacia los lados
+  const [x0, y0] = [Math.min(...xs) - margen, Math.min(...ys) - 50];
+  const [ancho, alto] = [Math.max(...xs) - x0 + margen, Math.max(...ys) - y0 + 60];
+  const sel = v.nodos.some((n) => n.id === g.seleccionado) ? g.seleccionado : g.centro;
+  const tocan = (x) => x.de === sel || x.a === sel;
+  const cercanos = new Set([sel, ...v.aristas.filter(tocan).flatMap((x) => [x.de, x.a])]);
+  const radio = (id) => (id === g.centro ? 22 : 16);
+  const elegir = (id) => {
+    g.seleccionado = id;
+    if (id !== g.centro && !g.expandidos.includes(id)) g.expandidos.push(id);
+    abrirDetalle(id);
+  };
+  // Dos conexiones entre los mismos recursos se separan un poco para que no se tapen.
+  const porPar = new Map();
+  const aristas = v.aristas.map((x) => {
+    const par = [x.de, x.a].sort().join('|');
+    const k = porPar.get(par) ?? 0;
+    porPar.set(par, k + 1);
+    const [a, b] = [pos.get(x.de), pos.get(x.a)];
+    const largo = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const [ux, uy] = [(b.x - a.x) / largo, (b.y - a.y) / largo];
+    const desvio = k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 7 : 0;
+    const [ox, oy] = [-uy * desvio, ux * desvio];
+    const [x1, y1, x2, y2] = [a.x + ux * radio(x.de) + ox, a.y + uy * radio(x.de) + oy, b.x - ux * (radio(x.a) + 4) + ox, b.y - uy * (radio(x.a) + 4) + oy];
+    const estilo = TIPOS_ARISTA[x.tipo];
+    const activa = tocan(x);
+    return s('g', { class: `arista tipo-${x.tipo}${activa ? ' activa' : ' atenuada'}`, 'data-tipo': x.tipo },
+      s('title', {}, `${titulo(x.de)} — ${x.etiqueta} → ${titulo(x.a)}`),
+      s('line', { x1, y1, x2, y2, 'stroke-width': estilo.ancho, 'stroke-dasharray': estilo.trazo, 'marker-end': 'url(#punta)' }),
+      activa && CON_ETIQUETA.has(x.tipo) ? s('text', { class: 'etiqueta-arista', x: (x1 + x2) / 2 + ox, y: (y1 + y2) / 2 + oy - 4, 'text-anchor': 'middle' }, x.etiqueta) : null);
+  });
+  const nodos = v.nodos.map((n) => {
+    const r = porId.get(n.id);
+    const { x, y } = pos.get(n.id);
+    const clases = ['nodo-grafo', n.id === g.centro ? 'centro' : '', g.expandidos.includes(n.id) ? 'expandido' : '', n.id === sel ? 'seleccionado' : '', cercanos.has(n.id) ? '' : 'atenuado'].filter(Boolean).join(' ');
+    const corto = titulo(n.id).length > 30 ? `${titulo(n.id).slice(0, 29)}…` : titulo(n.id);
+    return s('g', { class: clases, transform: `translate(${x} ${y})`, tabindex: 0, role: 'button', 'data-id': n.id, 'aria-label': `${titulo(n.id)} (${nombreTipo(r?.tipo)})`,
+      onclick: () => elegir(n.id), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); elegir(n.id); } } },
+      s('title', {}, `${titulo(n.id)} · ${nombreTipo(r?.tipo)}`),
+      g.expandidos.includes(n.id) ? s('circle', { class: 'anillo', r: radio(n.id) + 5 }) : null,
+      s('circle', { r: radio(n.id) }),
+      s('text', { class: 'letra', 'text-anchor': 'middle', dy: '0.35em' }, LETRA[r?.tipo] ?? '?'),
+      // El nombre va hacia afuera del dibujo: a la derecha o a la izquierda según el lado; debajo si está casi en vertical.
+      Math.abs(x) < 24 ? s('text', { class: 'nombre-nodo', 'text-anchor': 'middle', y: radio(n.id) + 14 }, corto)
+        : s('text', { class: 'nombre-nodo', 'text-anchor': x > 0 ? 'start' : 'end', x: (x > 0 ? 1 : -1) * (radio(n.id) + 6), dy: '0.35em' }, corto));
+  });
+  const muestra = (estilo) => s('svg', { width: 44, height: 10, 'aria-hidden': 'true' }, s('line', { x1: 2, y1: 5, x2: 42, y2: 5, 'stroke-width': estilo.ancho, 'stroke-dasharray': estilo.trazo }));
+  const recortes = [...v.recortes].map(([id, x]) => h('div', { class: 'tenue' }, `«${titulo(id)}» tiene ${x.total} conexiones nuevas: se muestran ${x.mostrados}. Ábrelo en su propia telaraña para verlas todas.`));
+  poner($('lista'),
+    h('div', { class: 'cabecera' },
+      h('div', {}, h('h1', {}, `Telaraña de «${titulo(g.centro)}»`),
+        h('div', { class: 'tenue' }, `${v.nodos.length} recursos y ${v.aristas.length} conexiones. Pulsa un recurso para traer sus conexiones; lo que no está conectado con él se atenúa.`)),
+      h('div', { class: 'linea' },
+        h('button', { type: 'button', onclick: () => { g.expandidos = []; g.seleccionado = g.centro; pintarLista(); } }, 'Volver a empezar'),
+        sel !== g.centro ? h('button', { type: 'button', onclick: () => abrirTelarana(sel) }, 'Centrar aquí') : null)),
+    ...recortes,
+    h('div', { class: 'telarana-marco' },
+      s('svg', { class: 'telarana', viewBox: `${x0} ${y0} ${ancho} ${alto}`, width: ancho, height: alto, role: 'group', 'aria-label': `Telaraña de ${titulo(g.centro)}` },
+        s('defs', {}, s('marker', { id: 'punta', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, s('path', { d: 'M0,0 L10,5 L0,10 z' }))),
+        ...aristas, ...nodos)),
+    h('div', { class: 'leyenda', role: 'list', 'aria-label': 'Tipos de conexión' },
+      ...Object.entries(TIPOS_ARISTA).map(([k, e]) => h('span', { class: `leyenda-item tipo-${k}`, role: 'listitem' }, muestra(e), e.nombre)),
+      h('span', { class: 'tenue' }, `La flecha va del origen al destino. Letras: ${Object.entries(LETRA).map(([k, l]) => `${l} ${nombreTipo(k)}`).join(' · ')}.`)),
+  );
+}
+
 // Vista de filas: cada camino de una opción hasta una punta es un futuro. Pulsar una etapa abre su detalle.
 function pintarFuturos(decision) {
   const v = futurosDe(decision.id, porId);
@@ -1138,6 +1231,7 @@ function pintarLista() {
   const decision = porId.get(estado.nodo)?.tipo === 'decision' ? porId.get(estado.nodo) : null;
   if (estado.nodo === 'futuros' && !q) return pintarInicioFuturos();
   if (estado.nodo === 'huecos' && !q) return pintarHuecos();
+  if (estado.nodo === 'telarana' && !q) return pintarTelarana();
   if (decision && !estado.comoLista && !q) return estado.vistaFuturos === 'filas' ? pintarFuturos(decision) : pintarMapa(decision);
   // Con texto escrito se busca en todos los recursos, salvo que se pida buscar solo en el tema abierto.
   const acotable = Boolean(q) && !['todos'].includes(estado.nodo);
@@ -1467,7 +1561,8 @@ async function pintarDetalle() {
       titulo,
       urlSegura ? h('a', { class: 'rompe', href: urlSegura, target: '_blank', rel: 'noopener noreferrer' }, urlSegura) : (r.url ? h('span', { class: 'rompe' }, r.url) : null),
       rutaAdjunto && adjunto[1] === 'imagenes' ? h('img', { class: 'vista', src: rutaAdjunto, alt: r.titulo }) : null,
-      rutaAdjunto && adjunto[1] === 'archivos' ? h('a', { href: rutaAdjunto, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir el PDF en otra pestaña') : null),
+      rutaAdjunto && adjunto[1] === 'archivos' ? h('a', { href: rutaAdjunto, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir el PDF en otra pestaña') : null,
+      estado.nodo === 'telarana' && estado.grafo?.centro === r.id ? null : h('div', {}, h('button', { type: 'button', onclick: () => abrirTelarana(r.id) }, 'Ver su telaraña'))),
     seccion('Cuelga de', r.padres.length ? padres : h('span', { class: 'tenue' }, 'Está en la Bandeja.'),
       clasificado ? h('span', { class: 'tenue' }, `Lo clasificó el programa por ${clasificado}. Si cambias sus padres, deja de contar como clasificado por el programa.`) : null,
       buscadorDeRecurso({ etiqueta: 'Anidar en… (escribe un tema o recurso)', excluir: new Set([r.id, ...r.padres]), alElegir: (p) => guardar({ padres: [...r.padres, p] }, 'Anidado.') })),
@@ -1528,7 +1623,8 @@ async function cargarTodo() {
   for (const a of [...marcadosPapelera]) if (!enPapelera.has(a)) marcadosPapelera.delete(a);
   if (estado.detalle && !porId.has(estado.detalle)) estado.detalle = null;
   if (estado.editando && estado.editando !== estado.detalle) estado.editando = null;
-  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos'].includes(estado.nodo) && !porId.has(estado.nodo)) estado.nodo = 'bandeja';
+  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana'].includes(estado.nodo) && !porId.has(estado.nodo)) estado.nodo = 'bandeja';
+  if (estado.nodo === 'telarana' && !porId.has(estado.grafo?.centro)) estado.nodo = 'bandeja';
   for (const id of [...marcados]) if (!porId.has(id)) marcados.delete(id);
   pintar();
 }

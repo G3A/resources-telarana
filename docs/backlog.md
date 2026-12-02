@@ -6,7 +6,7 @@ Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado
 
 - **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
 - **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
-- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 123 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 165 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
+- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 129 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 171 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
 - **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
 
 ## Definición de «hecho»
@@ -357,7 +357,7 @@ A nivel de historia. Mockups: pantallas 9 y 10. Las decisiones D-02 y D-03 se to
 - Solo se sugiere evidencia; no se sugieren consecuencias ni conexiones entre etapas.
 - **Comprobado:** 3 pruebas automáticas (la regla y que la etapa no cambia hasta aceptar) y 4 comprobaciones en Edge sobre una copia de los datos.
 
-## Bloque F · Telaraña — `Pendiente`
+## Bloque F · Telaraña — `Hecha` (como G-19)
 
 | Historia | Criterio general |
 |---|---|
@@ -365,7 +365,7 @@ A nivel de historia. Mockups: pantallas 9 y 10. Las decisiones D-02 y D-03 se to
 | F-B · Expandir por clic y resaltar conexiones | Abrir un nodo trae sus vecinos; seleccionar atenúa el resto |
 | F-C · Distinguir tipos de conexión | Contiene, relacionado e incrusta se diferencian sin depender solo del color |
 
-**Pospuesta por el usuario el 2026-12-02:** todavía no hay una pregunta que el árbol no resuelva. Se vuelve a evaluar tras unas semanas de uso; antes de construirla hay que definir esa pregunta.
+**Pospuesta por el usuario el 2026-12-02:** todavía no había una pregunta que el árbol no resolviera. G-18 la definió (la trazabilidad), y el bloque se construyó ese mismo día como G-19 ([ADR 0016](adr/0016-telarana-grafo-a-mano.md)).
 
 ---
 
@@ -654,12 +654,34 @@ Es la pregunta que el árbol no responde y que destraba el bloque F: «¿qué hi
 
 De paso, `recargar()` de `verificar.js` oculta el aviso anterior antes de pulsar el botón. Una recarga tardía devolvía la vista a la Bandeja a mitad de la sección de Futuros. Es una parte de G-09.
 
-#### G-19 · Grafo del vecindario de un recurso — `Pendiente` (depende de G-18) · M · Innovación, UI
+#### G-19 · Grafo del vecindario de un recurso — `Hecha` · M · Innovación, UI
 
 Es el bloque F (F-A a F-C), con la pregunta que pedía su posposición ya definida en G-18.
 
 1. Se cumplen los criterios generales de F-A, F-B y F-C.
 2. *Dado* un recurso, *cuando* abro su grafo, *entonces* se distinguen sin depender solo del color: contiene, menciona, incrusta, evidencia y las relaciones con tipo de G-17.
+
+**Hecho el 2026-12-02**, con el [ADR 0016](adr/0016-telarana-grafo-a-mano.md), sin librería: se mantiene la D-03.
+
+- **Reglas:** `web/grafo.js`, sin DOM: aristas con tipo, vecindario que se abre nodo a nodo y disposición radial determinista.
+- **Interfaz:**
+  - el detalle de cualquier recurso tiene «Ver su telaraña»;
+  - el SVG pone el recurso al centro y sus vecinos en anillo. Pulsar un nodo (el círculo o el nombre, o Enter con el teclado) trae sus vecinos, abre su detalle y atenúa lo que no está conectado con él;
+  - «Volver a empezar» y «Centrar aquí»;
+  - más de 24 conexiones nuevas se recortan con aviso.
+- **Sin depender del color:** cada tipo tiene su trazo; las conexiones de evidencia, relaciones con tipo y Futuros del nodo seleccionado llevan etiqueta; cada nodo lleva la letra de su tipo; hay leyenda y `<title>` en nodos y aristas.
+- **Revisado en Edge** con el ADR 0001 de un vault de demostración (14 nodos y 22 conexiones al abrir una opción). Se ajustaron tres cosas: los nombres van hacia el lado del nodo para no pisarse, los anillos son más amplios, y el nombre se puede pulsar (antes un clic sobre él caía en el fondo).
+
+**Comprobado:**
+
+- 6 pruebas automáticas en `pruebas/grafo.test.mjs` (la suite tiene 129):
+  - las aristas y su tipo, sin destinos rotos;
+  - un trazo distinto por tipo;
+  - el vecindario directo en ambos sentidos;
+  - abrir un nodo y no repetir nodos;
+  - el recorte con aviso;
+  - la disposición: centro, anillos, separación y que sea determinista.
+- 6 comprobaciones nuevas en Edge (F-A, F-B ×2, F-C ×2 y 420 px): la corrida completa dio 171 de 171.
 
 #### G-20 · Metacampos con tipo y vistas guardadas — `Pendiente` · M · Desarrollador senior, Arquitectura de información
 

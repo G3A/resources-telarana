@@ -229,3 +229,29 @@ button.enlace.mencion { vertical-align: baseline; }
 .decision-carta .reemplazo { color: #5C4400; font-weight: 600; }
 .reemplazo-aviso { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0; padding: 6px 10px; border: 1px solid #E3C56B; border-left: 3px solid #B8860B; border-radius: 8px; background: #FFF4D6; color: #5C4400; font-size: 13px; }
 .historial { padding: 6px 0; border-top: 1px dashed var(--borde2); }
+
+/* Telaraña (G-19): cada tipo de conexión tiene su trazo (en grafo.js) y su color; nada depende solo del color. */
+.telarana-marco { overflow: auto; max-height: 72vh; margin: 0 6px 10px; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie); }
+.telarana { display: block; margin: 0 auto; }
+.telarana .arista line { fill: none; stroke: #5A6472; }
+.telarana .arista.atenuada { opacity: .18; }
+.telarana .etiqueta-arista { font-size: 11px; fill: var(--tinta2); paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.telarana #punta path { fill: #5A6472; }
+.tipo-contiene line { stroke: #3A4350 !important; }
+.tipo-incrusta line { stroke: #0B6E6E !important; }
+.tipo-menciona line { stroke: #1061B0 !important; }
+.tipo-evidencia line { stroke: #8A5A00 !important; }
+.tipo-relacion line { stroke: #7A3E9D !important; }
+.tipo-futuro line { stroke: #8C8496 !important; }
+.nodo-grafo { cursor: pointer; }
+.nodo-grafo circle { fill: var(--superficie); stroke: var(--borde2); stroke-width: 1.5; }
+.nodo-grafo .anillo { fill: none; stroke: var(--acento); stroke-width: 1; stroke-dasharray: 3 3; }
+.nodo-grafo.centro circle:not(.anillo) { stroke: var(--tinta); stroke-width: 3; }
+.nodo-grafo.seleccionado circle:not(.anillo) { fill: var(--acento-suave); stroke: var(--acento); stroke-width: 3; }
+.nodo-grafo:focus { outline: none; }
+.nodo-grafo:focus-visible circle:not(.anillo) { stroke: var(--acento-tinta); stroke-width: 4; }
+.nodo-grafo.atenuado { opacity: .3; }
+.nodo-grafo .letra { font-size: 12px; font-weight: 700; fill: var(--tinta2); pointer-events: none; }
+.nodo-grafo .nombre-nodo { font-size: 11px; fill: var(--tinta); paint-order: stroke; stroke: #fff; stroke-width: 3px; } /* el nombre también se puede pulsar */
+.leyenda { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0 6px 12px; font-size: 12px; }
+.leyenda-item { display: inline-flex; align-items: center; gap: 6px; }

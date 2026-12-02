@@ -775,6 +775,49 @@ async (page) => {
     await recargar();
   });
 
+  await seccion('G-19 · Telaraña', async () => {
+    const tema = await pedir('/api/recursos', { tipo: 'tema', titulo: 'Tema G19 de prueba' });
+    const b = await pedir('/api/recursos', { tipo: 'nota', titulo: 'B G19 de prueba', cuerpo: 'Nota B.', padres: [tema.id] });
+    const c = await pedir('/api/recursos', { tipo: 'nota', titulo: 'C G19 de prueba', cuerpo: 'Nota C.' });
+    const d = await pedir('/api/recursos', { tipo: 'nota', titulo: 'D G19 de prueba', cuerpo: 'Nota D.' });
+    const a = await pedir('/api/recursos', { tipo: 'nota', titulo: 'A G19 de prueba', cuerpo: `Incrusta ![[${b.id}|B]] y menciona [[${c.id}|C]].`, padres: [tema.id] });
+    await pedir('/api/relaciones', { de: b.id, tipo: 'relacionado', a: d.id });
+    await recargar();
+    const enDetalle = (t) => page.waitForFunction((x) => document.querySelector('#detalle .titulo-edit')?.value === x, t);
+    await buscar('A G19 de prueba');
+    await page.locator('#lista .fila .abrir', { hasText: /^A G19 de prueba/ }).first().click();
+    await enDetalle('A G19 de prueba');
+    await buscar('');
+    await page.locator('#detalle').getByRole('button', { name: 'Ver su telaraña' }).click();
+    const svg = page.locator('#lista svg.telarana');
+    await svg.waitFor({ timeout: 4000 });
+    const nodosVisibles = async () => (await svg.locator('.nodo-grafo').evaluateAll((ns) => ns.map((n) => n.getAttribute('aria-label').replace(/ \(.*\)$/, '')))).sort();
+    const antes = await nodosVisibles();
+    ok('F-A la telaraña parte del recurso y muestra sus conexiones directas',
+      antes.join() === ['A G19 de prueba', 'B G19 de prueba', 'C G19 de prueba', 'Tema G19 de prueba'].join() && /Telaraña de «A G19 de prueba»/.test(await page.locator('#lista h1').textContent()), antes.join(' | '));
+    const trazos = await svg.locator('.arista').evaluateAll((as) => as.map((x) => `${x.dataset.tipo}:${x.querySelector('line').getAttribute('stroke-dasharray') ?? 'continuo'}`));
+    const porTipo = new Map(trazos.map((t) => t.split(':')));
+    ok('F-C y G-19.2 contiene, incrusta y menciona se distinguen por el trazo, no solo por el color',
+      ['contiene', 'incrusta', 'menciona'].every((t) => porTipo.has(t)) && new Set(porTipo.values()).size === porTipo.size, trazos.join(' | '));
+    const leyenda = await page.locator('#lista .leyenda .leyenda-item').allTextContents();
+    ok('F-C la leyenda nombra cada tipo de conexión', leyenda.length === 6 && leyenda.includes('Relación con tipo'), leyenda.join(', '));
+    await svg.locator('.nodo-grafo[aria-label^="B G19 de prueba"] circle').last().click();
+    await enDetalle('B G19 de prueba');
+    await page.waitForFunction(() => document.querySelectorAll('#lista svg.telarana .nodo-grafo').length === 5, null, { timeout: 4000 }).catch(() => {});
+    const despues = await nodosVisibles();
+    ok('F-B abrir un nodo trae sus vecinos y abre su detalle', despues.includes('D G19 de prueba') && despues.length === 5 && (await svg.locator('.arista[data-tipo="relacion"]').count()) === 1, despues.join(' | '));
+    const atenuados = await svg.locator('.nodo-grafo.atenuado').evaluateAll((ns) => ns.map((n) => n.getAttribute('aria-label').replace(/ \(.*\)$/, '')));
+    ok('F-B al seleccionar un nodo, lo que no está conectado con él se atenúa', atenuados.join() === 'C G19 de prueba', atenuados.join(' | '));
+    await page.setViewportSize({ width: 420, height: 800 });
+    const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
+    ok('Telaraña en 420 px: la página no se desplaza a lo ancho (el dibujo se desplaza por dentro)', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await pedir('/api/eliminar', { ids: [a.id, b.id, c.id, d.id, tema.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => / G19 de prueba$/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('G-15 · Decisión reemplazada', async () => {
     const vieja = await pedir('/api/recursos', { tipo: 'decision', titulo: 'ADR 0901 · Vieja G15 de prueba', clase: 'tecnica' });
     const nueva = await pedir('/api/recursos', { tipo: 'decision', titulo: 'ADR 0902 · Nueva G15 de prueba', clase: 'tecnica' });
