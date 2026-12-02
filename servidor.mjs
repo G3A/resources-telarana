@@ -10,7 +10,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { nombreSeguro, tituloDeUrl } from './extraer.mjs';
 import { obtenerVistaPrevia, esDireccionPublica, exigeSesion } from './enriquecer.mjs';
 import { incrustacionesDe, mencionesDe, marcarBloque, textoPlano } from './web/markdown.js';
-import { CLASES, SENTIDOS, esEtapa, relacionesValidas, alcanza, futurosDe, descarteDe, eleccionDe, mismoCamino } from './web/futuros.js';
+import { CLASES, SENTIDOS, VINCULOS, esEtapa, relacionesValidas, alcanza, futurosDe, descarteDe, eleccionDe, mismoCamino } from './web/futuros.js';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(RAIZ, 'web');
@@ -177,6 +177,7 @@ function validarCriterios(lista) {
 
 const decisionDe = (r) => (r.campos.padres ?? []).find((p) => indice.get(p)?.campos.tipo === 'decision') ?? null;
 const llevaA = (id) => relacionesValidas(indice.get(id)?.campos.relaciones).filter((x) => x.tipo === 'lleva_a').map((x) => x.a);
+const reemplazos = (id) => relacionesValidas(indice.get(id)?.campos.relaciones).filter((x) => x.tipo === 'reemplaza').map((x) => x.a);
 
 // Devuelve la relación tal como se guarda, o rechaza. No escribe nada.
 function validarRelacion({ de, tipo, a, condicion, sentido }) {
@@ -184,6 +185,12 @@ function validarRelacion({ de, tipo, a, condicion, sentido }) {
   const origen = indice.get(de), destino = indice.get(a);
   if (!origen || !destino) throw new Rechazo('Uno de los dos recursos no existe.', 404);
   if (de === a) throw new Rechazo('Un recurso no se puede relacionar consigo mismo.');
+  if (typeof tipo === 'string' && Object.hasOwn(VINCULOS, tipo)) {
+    // Entre recursos cualquiera (G-17, ADR 0014): un reemplazo no puede volver sobre sí mismo y «relacionado» no se duplica al revés.
+    if (tipo === 'reemplaza' && alcanza(a, de, reemplazos)) throw new Rechazo('No se puede: se formaría un ciclo de reemplazos.');
+    if (tipo === 'relacionado' && relacionesValidas(destino.campos.relaciones).some((x) => x.tipo === 'relacionado' && x.a === de)) throw new Rechazo('Esos dos recursos ya están relacionados.');
+    return { tipo, a };
+  }
   if (!esEtapa(origen.campos)) throw new Rechazo('Solo una opción o una consecuencia puede llevar a otra o tener evidencia.');
   if (tipo === 'lleva_a') {
     if (destino.campos.tipo !== 'consecuencia') throw new Rechazo('«Lleva a» solo puede apuntar a una consecuencia.');
@@ -638,6 +645,19 @@ async function borrarDePapelera(archivos) {
     if (adjunto && !borrados.has(adjunto.enPapelera)) { await unlink(adjunto.enPapelera); borrados.add(adjunto.enPapelera); }
   }
   olvidarLotes(borrados);
+  // Mientras estaba en la papelera, una relación hacia lo eliminado solo se ocultaba (puede volver al restaurar).
+  // Borrado del disco ya no vuelve: se quita de los recursos que lo nombraban, para no dejar ids sin destino (G-17).
+  const ids = new Set(elegidos.map((e) => e.recurso.campos.id).filter((id) => typeof id === 'string' && !indice.has(id)));
+  if (ids.size) {
+    for (const [id, r] of indice) {
+      const crudas = relacionesCrudas(r);
+      if (!crudas.some((x) => x && ids.has(x.a))) continue;
+      const c = copiaDe(r);
+      c.campos.relaciones = crudas.filter((x) => !(x && ids.has(x.a)));
+      await guardar(c);
+      indice.set(id, c);
+    }
+  }
   return { borrados: fuera.size };
 }
 

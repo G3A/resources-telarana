@@ -6,7 +6,7 @@ Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado
 
 - **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
 - **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
-- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 111 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 150 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
+- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 116 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 154 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
 - **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
 
 ## Definición de «hecho»
@@ -585,7 +585,7 @@ El criterio 2 depende de la D-07: cargar los otros 8 ADR en el vault es distinto
 
 **Fuera del alcance:** un link no lleva a la sección dentro del destino; abre el detalle desde arriba. El vault vivo todavía no usa `[[…]]`.
 
-#### G-17 · Relaciones con tipo entre recursos cualquiera — `Pendiente` · A · Chief architect
+#### G-17 · Relaciones con tipo entre recursos cualquiera — `Hecha` · A · Chief architect
 
 Amplía las relaciones del [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md), que hoy salen solo de opciones y consecuencias. Requiere un ADR nuevo.
 
@@ -593,6 +593,23 @@ Amplía las relaciones del [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md)
 2. *Dado* una relación, *entonces* se ve en los dos recursos, con el sentido correcto («Implementa a» y «Implementado por»).
 3. *Dado* el archivo `.md`, *entonces* la relación se guarda en el recurso de origen, en `relaciones`, como las de Futuros.
 4. *Dado* que elimino uno de los dos recursos, *entonces* ninguna relación queda apuntando a un id inexistente.
+
+**Hecho el 2026-12-02**, con el [ADR 0014](adr/0014-relaciones-con-tipo-entre-recursos.md).
+
+- **Tipos:** cinco, fijos, en `VINCULOS` de `web/futuros.js`: `implementa`, `depende_de`, `reemplaza`, `contradice` y `relacionado` (simétrica). Cada uno tiene un texto para el origen y otro para el destino.
+- **Servidor:** los acepta entre recursos cualquiera. Rechaza relacionar un recurso consigo mismo, un ciclo de reemplazos y un «relacionado» repetido al revés. Las reglas de `lleva_a`, `evidencia` y `abre` no cambian.
+- **Interfaz:** cada detalle tiene la sección «Relaciones · N», con las que salen y las que llegan. Cada una se quita desde cualquiera de los dos lados, y se agrega eligiendo el tipo y el otro recurso.
+- **Criterio 4:** se cumple como en Futuros. Con el destino en la papelera, la relación no se entrega ni se muestra, y vuelve al restaurarlo. Al borrarlo definitivamente, se quita del archivo de cada recurso que lo nombraba; esto vale también para las relaciones de Futuros.
+
+**Comprobado:**
+
+- 5 pruebas automáticas en `pruebas/relaciones.test.mjs` (la suite tiene 116):
+  - cada tipo entre recursos cualquiera, guardado solo en el origen;
+  - no se duplica y se puede quitar;
+  - los rechazos;
+  - lo que pasa al eliminar, restaurar y borrar definitivamente;
+  - que las reglas de Futuros no cambiaron.
+- 4 comprobaciones nuevas en Edge en `verificar.js` (G-17.1 a G-17.3, y quitar desde el lado que la recibe): la corrida completa dio 154 de 154.
 
 #### G-18 · Trazabilidad y huecos — `Pendiente` (depende de G-17) · A · Innovación, Chief architect
 

@@ -2,7 +2,7 @@
 // porque los títulos y notas vienen de mensajes y no son de confianza.
 
 import { bloquesDe, enLinea, extraerParte, candidatosDe, crearResolutor, escribirIncrustacion, escribirMencion } from './markdown.js';
-import { CLASES, NIVELES, SENTIDOS, esEtapa, futurosDe, sugerenciasDe } from './futuros.js';
+import { CLASES, NIVELES, SENTIDOS, VINCULOS, esEtapa, futurosDe, sugerenciasDe } from './futuros.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -67,6 +67,7 @@ let mencionadoEn = new Map(); // id → ids de los recursos que lo enlazan con [
 let vieneDe = new Map(); // id de una consecuencia → ids de las etapas que llevan a ella
 let evidenciaEn = new Map(); // id de un recurso → [{ etapa, sentido }] donde sirve de evidencia
 let abiertaPor = new Map(); // id de una decisión → ids de las etapas que la abren (es subdecisión de ellas)
+let vinculadoPor = new Map(); // id → [{ de, tipo }]: relaciones con tipo (G-17) que llegan a este recurso
 const sugerenciasOcultas = new Map(); // id de una etapa → ids que el usuario marcó «No sirve»; dura hasta recargar la página
 const estado = { nodo: 'bandeja', detalle: null, enPapelera: null, editando: null, texto: '', tipo: '', soloCercania: false, plataforma: '', enTodo: true, modoLote: 'agregar', comoLista: false, vistaFuturos: 'mapa', pagina: 1, porPagina: tamanoGuardado() };
 const nombreTipo = (t) => ({ decision: 'decisión', opcion: 'opción' })[t] ?? t;
@@ -100,10 +101,12 @@ function reindexar() {
   vieneDe = new Map();
   evidenciaEn = new Map();
   abiertaPor = new Map();
+  vinculadoPor = new Map();
   for (const r of recursos) for (const x of r.relaciones ?? []) {
     if (x.tipo === 'lleva_a') anotar(vieneDe, x.a, r.id);
     else if (x.tipo === 'abre') anotar(abiertaPor, x.a, r.id);
     else if (x.tipo === 'evidencia') { if (!evidenciaEn.has(x.a)) evidenciaEn.set(x.a, []); evidenciaEn.get(x.a).push({ etapa: r.id, sentido: x.sentido }); }
+    else if (Object.hasOwn(VINCULOS, x.tipo)) { if (!vinculadoPor.has(x.a)) vinculadoPor.set(x.a, []); vinculadoPor.get(x.a).push({ de: r.id, tipo: x.tipo }); }
   }
 }
 function actualizar(...nuevos) {
@@ -1375,6 +1378,19 @@ async function pintarDetalle() {
   }
   const sirveDe = evidenciaEn.get(r.id) ?? [];
 
+  // Relaciones con tipo (G-17): las que salen se leen con «ida» y las que llegan con «vuelta»; se quitan desde cualquiera de los dos lados.
+  const salen = (r.relaciones ?? []).filter((x) => Object.hasOwn(VINCULOS, x.tipo));
+  const llegan = vinculadoPor.get(r.id) ?? [];
+  const filaVinculo = (etiqueta, otro, quitar) => h('div', { class: 'relacion vinculo' }, h('span', { class: 'tenue' }, etiqueta), abrir(otro),
+    h('button', { type: 'button', 'aria-label': `Quitar la relación con ${tituloDe(otro)}`, onclick: quitar }, 'Quitar'));
+  const tipoVinculo = h('select', { 'aria-label': 'Tipo de relación' }, ...Object.entries(VINCULOS).map(([k, v]) => h('option', { value: k }, v.ida)));
+  const seccionVinculos = seccion(`Relaciones · ${salen.length + llegan.length}`,
+    ...salen.map((x) => filaVinculo(VINCULOS[x.tipo].ida, x.a, () => desrelacionar({ de: r.id, tipo: x.tipo, a: x.a }, 'Relación quitada.'))),
+    ...llegan.map((x) => filaVinculo(VINCULOS[x.tipo].vuelta, x.de, () => desrelacionar({ de: x.de, tipo: x.tipo, a: r.id }, 'Relación quitada.'))),
+    h('div', { class: 'linea' }, h('span', { class: 'tenue' }, 'Este recurso…'), tipoVinculo),
+    buscadorDeRecurso({ etiqueta: 'Escribe el título del otro recurso…', crear: false, vacio: 'Ningún recurso coincide.', excluir: new Set([r.id]),
+      alElegir: (a) => relacionar({ de: r.id, tipo: tipoVinculo.value, a }, 'Relación guardada.') }));
+
   poner(caja,
     seccion(null,
       h('div', { class: 'tenue' }, `${nombreTipo(r.tipo)}${r.adjunto ? ' · adjunto de Teams' : ''}${r.fecha ? ` · ${dia(r.fecha)}` : ''}`),
@@ -1395,6 +1411,7 @@ async function pintarDetalle() {
     esContenedor(r) && r.tipo !== 'decision' ? seccion('Unir con otro tema',
       h('span', { class: 'tenue' }, 'Todo lo que cuelga de este pasa al tema que elijas, y este va a la papelera.'),
       buscadorDeRecurso({ etiqueta: 'Unir con… (escribe un tema)', soloTemas: true, crear: false, excluir: new Set([r.id, ...descendientes(r.id)]), alElegir: (destino) => pedirUnir(r.id, destino) })) : null,
+    seccionVinculos,
     seccion('Metacampos', ...filasMeta,
       h('div', { class: 'meta' }, nuevaClave, nuevoValor, h('button', { type: 'button', onclick: agregarMeta }, 'Agregar')),
       h('datalist', { id: 'claves-usadas' }, ...clavesUsadas.map((k) => h('option', { value: k })))),

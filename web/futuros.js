@@ -11,6 +11,16 @@ export const CLASES = {
 export const NIVELES = ['Bajo', 'Medio', 'Alto'];
 export const SENTIDOS = { a_favor: 'A favor', en_contra: 'En contra' };
 
+// Relaciones con tipo entre recursos cualquiera (G-17, ADR 0014). Se guardan en el origen; «ida» se lee desde el origen
+// y «vuelta», desde el destino. «relacionado» es simétrica: se lee igual desde los dos lados.
+export const VINCULOS = {
+  implementa: { ida: 'Implementa a', vuelta: 'Implementado por' },
+  depende_de: { ida: 'Depende de', vuelta: 'Necesario para' },
+  reemplaza: { ida: 'Reemplaza a', vuelta: 'Reemplazado por' },
+  contradice: { ida: 'Contradice a', vuelta: 'Contradicho por' },
+  relacionado: { ida: 'Relacionado con', vuelta: 'Relacionado con' },
+};
+
 // Una etapa es un paso de un futuro: la opción con la que empieza o una consecuencia.
 export const esEtapa = (r) => r?.tipo === 'opcion' || r?.tipo === 'consecuencia';
 
@@ -23,6 +33,7 @@ export function relacionesValidas(lista) {
     if (x.tipo === 'lleva_a') limpias.push({ tipo: 'lleva_a', a: x.a, ...(typeof x.condicion === 'string' && x.condicion.trim() ? { condicion: x.condicion.trim() } : {}) });
     else if (x.tipo === 'evidencia' && Object.hasOwn(SENTIDOS, x.sentido)) limpias.push({ tipo: 'evidencia', a: x.a, sentido: x.sentido });
     else if (x.tipo === 'abre') limpias.push({ tipo: 'abre', a: x.a }); // la etapa abre otra decisión (subdecisión)
+    else if (Object.hasOwn(VINCULOS, x.tipo)) limpias.push({ tipo: x.tipo, a: x.a }); // entre recursos cualquiera (G-17)
   }
   return limpias;
 }

@@ -15,3 +15,4 @@
 | [0011](0011-incrustaciones-y-markdown-propio.md) | Incrustaciones por id con alias y Markdown interpretado a mano; links simples `[[...]]` (ampliado el 2026-12-02) | Aceptada |
 | [0012](0012-relaciones-con-tipo-y-futuros.md) | Relaciones con tipo y modelo de Futuros | Aceptada |
 | [0013](0013-sugerencias-de-evidencia-por-reglas.md) | Sugerencias de evidencia por reglas, calculadas y sin guardar | Aceptada |
+| [0014](0014-relaciones-con-tipo-entre-recursos.md) | Relaciones con tipo entre recursos cualquiera | Aceptada |

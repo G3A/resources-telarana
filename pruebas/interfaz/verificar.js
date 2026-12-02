@@ -700,6 +700,36 @@ async (page) => {
     await recargar();
   });
 
+  await seccion('G-17 · Relaciones con tipo', async () => {
+    const historia = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Historia G17 de prueba', cuerpo: 'Una historia.' });
+    const tarea = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Tarea G17 de prueba', cuerpo: 'Una tarea.' });
+    await recargar();
+    const enDetalle = (t) => page.waitForFunction((x) => document.querySelector('#detalle .titulo-edit')?.value === x, t);
+    const abrirPorTitulo = async (t) => { await nodo('Bandeja').click(); await buscar(t); await filas().first().locator('.abrir').click(); await enDetalle(t); await buscar(''); };
+    const relaciones = () => page.locator('#detalle .seccion').filter({ has: page.locator('h2', { hasText: /^Relaciones · / }) });
+    const filasDe = async () => (await relaciones().locator('.vinculo').allTextContents()).map((t) => t.replace(/Quitar$/, ''));
+    await abrirPorTitulo('Tarea G17 de prueba');
+    await relaciones().locator('select').selectOption('implementa');
+    await relaciones().locator('input').pressSequentially('Historia G17');
+    await relaciones().locator('.opciones button', { hasText: 'Historia G17 de prueba' }).click();
+    await page.waitForFunction(() => /Relaciones · 1/.test(document.querySelector('#detalle')?.textContent ?? ''), null, { timeout: 4000 }).catch(() => {});
+    const desdeTarea = await filasDe();
+    ok('G-17.1 desde el detalle se relaciona con otro recurso eligiendo el tipo', desdeTarea.join() === 'Implementa aHistoria G17 de prueba', desdeTarea.join(' | '));
+    const guardada = await page.evaluate(async (id) => (await (await fetch(`/api/recursos/${id}`)).json()).relaciones, tarea.id);
+    ok('G-17.3 la relación se guarda en el recurso de origen', JSON.stringify(guardada) === JSON.stringify([{ tipo: 'implementa', a: historia.id }]), JSON.stringify(guardada));
+    await relaciones().locator('.vinculo .enlace').first().click();
+    await enDetalle('Historia G17 de prueba');
+    const desdeHistoria = await filasDe();
+    ok('G-17.2 el otro recurso la muestra en el sentido contrario', desdeHistoria.join() === 'Implementado porTarea G17 de prueba', desdeHistoria.join(' | '));
+    await relaciones().locator('.vinculo').getByRole('button', { name: /Quitar la relación/ }).click();
+    await page.waitForFunction(() => /Relaciones · 0/.test(document.querySelector('#detalle')?.textContent ?? ''), null, { timeout: 4000 }).catch(() => {});
+    const quedan = await page.evaluate(async (id) => (await (await fetch(`/api/recursos/${id}`)).json()).relaciones, tarea.id);
+    ok('G-17 se quita desde el lado que la recibe y desaparece de los dos', (await filasDe()).length === 0 && quedan.length === 0, JSON.stringify(quedan));
+    await pedir('/api/eliminar', { ids: [historia.id, tarea.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => / G17 de prueba$/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+  });
+
   await seccion('E · Futuros', async () => {
     const porTitulo = async (t) => (await todos()).find((r) => r.titulo === t);
     const dialogo = page.locator('#dialogo');
