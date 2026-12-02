@@ -1,7 +1,7 @@
 ---
 id: "local-1796241533277-c2337b"
 tipo: "decision"
-titulo: "ADR 0004 · ¿Cómo proteger el servidor local?"
+titulo: "ADR 0008 · ¿Cómo proteger el servidor local?"
 padres: ["local-1796241533003-4c6530"]
 metacampos: {}
 creado: "2026-12-02T19:58:53.277Z"

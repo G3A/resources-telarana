@@ -249,7 +249,7 @@ Salió de una mesa de expertos que el 2026-12-02 evaluó la primera versión con
 
 - **El proyecto no está en git:** ni el código ni los ADR tienen historial.
 - **El vault de ejemplo se regenera:** `--rehacer` borra lo que se edite a mano. Resuelto en G-12.
-- **Hay dos versiones de la documentación:** `docs/` y el vault describen la aplicación por separado, con otra numeración de ADR (el 0004 del vault es el 0008 de `docs/adr/`).
+- **Hay dos versiones de la documentación:** `docs/` y el vault describen la aplicación por separado, con otra numeración de ADR (el 0004 del vault era el 0008 de `docs/adr/`). La numeración se unificó el 2026-12-02 (G-13, criterio 1); cargar en el vault los otros 8 ADR espera la D-07.
 - **Faltan conexiones simples:** solo existen la incrustación `![[…]]`, la evidencia y el «lleva a»; no hay un link simple `[[…]]` ni relaciones con tipo entre recursos cualquiera.
 - **No hay forma de capturar** desde que se desactivó Teams.
 
@@ -263,7 +263,7 @@ Salió de una mesa de expertos que el 2026-12-02 evaluó la primera versión con
 | G6 · Pulir | Restaurar con anidados, notas rechazadas, accesibilidad, diseño | G-32 a G-37 | — |
 | G7 · Uso real y exploración | Material real, métricas, exportar, búsqueda por significado, celular | G-38 a G-42 | — |
 
-El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el vault sea vivo (D-06), y se hizo G-01. El proyecto ya está en un repositorio git local, todavía sin remoto. También se hizo G-02, la prueba que genera el vault; en su primera corrida encontró una incrustación rota en el vault. Después se hizo G-12: `crear-ejemplo.mjs` ya no puede escribir sobre el vault vivo. Siguen G-13 (una sola numeración de ADR) y, cuando se decida la D-07, G-14.
+El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el vault sea vivo (D-06), y se hizo G-01. El proyecto ya está en un repositorio git local, todavía sin remoto. También se hizo G-02, la prueba que genera el vault; en su primera corrida encontró una incrustación rota en el vault. Después se hizo G-12: `crear-ejemplo.mjs` ya no puede escribir sobre el vault vivo. De G-13 se hizo la parte que no depende de decisiones: los ADR del vault usan los números de `docs/adr/`. El resto de G-13 y G-14 esperan la D-07.
 
 ## Riesgos y dudas abiertas
 

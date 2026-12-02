@@ -45,7 +45,7 @@ test('el vault de ejemplo se genera completo y coherente en una carpeta temporal
   const temaAdr = recursos.find((r) => r.tipo === 'tema' && r.titulo === 'ADR · Decisiones de arquitectura');
   assert.ok(temaAdr, 'falta el tema «ADR · Decisiones de arquitectura»');
   const adrs = recursos.filter((r) => /^ADR \d{4} · /.test(r.titulo));
-  assert.deepEqual(adrs.map((r) => r.titulo.slice(0, 8)).sort(), ['ADR 0001', 'ADR 0002', 'ADR 0003', 'ADR 0004', 'ADR 0005']);
+  assert.deepEqual(adrs.map((r) => r.titulo.slice(0, 8)).sort(), ['ADR 0001', 'ADR 0002', 'ADR 0003', 'ADR 0008', 'ADR 0012']);
   for (const adr of adrs) {
     assert.equal(adr.tipo, 'decision', `${adr.titulo} debería ser una decisión`);
     assert.ok(adr.elegido?.camino?.length, `${adr.titulo} no tiene un camino elegido`);

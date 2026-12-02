@@ -1,7 +1,7 @@
 ---
 id: "local-1796241533283-a5eddd"
 tipo: "decision"
-titulo: "ADR 0005 · ¿Cómo guardar los caminos de una decisión?"
+titulo: "ADR 0012 · ¿Cómo guardar los caminos de una decisión?"
 padres: ["local-1796241533003-4c6530"]
 metacampos: {}
 creado: "2026-12-02T19:58:53.283Z"

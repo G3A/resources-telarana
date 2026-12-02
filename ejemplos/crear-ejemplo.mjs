@@ -118,7 +118,7 @@ T.epicaRecursos = await tema('Épica · Organizar recursos', T.requisitos);
 T.epicaImportar = await tema('Épica · Importar desde Teams', T.requisitos);
 T.epicaFuturos = await tema('Épica · Futuros', T.requisitos);
 T.arquitectura = await tema('03 · Arquitectura', null, 'Modelo C4, modelo de datos y las decisiones de arquitectura (ADR).');
-T.adr = await tema('ADR · Decisiones de arquitectura', T.arquitectura, 'Cada ADR es una decisión de Futuros: sus notas registran Contexto, Decisión y Consecuencias, y su mapa muestra las opciones que se compararon. Está abierta o elegida.');
+T.adr = await tema('ADR · Decisiones de arquitectura', T.arquitectura, 'Cada ADR es una decisión de Futuros: sus notas registran Contexto, Decisión y Consecuencias, y su mapa muestra las opciones que se compararon. Está abierta o elegida. Los números son los de `docs/adr/`: los que faltan aún no se cargaron como decisiones (G-13).');
 T.construccion = await tema('04 · Construcción', null, 'El trabajo por iteraciones. Cada iteración tiene objetivo, tareas y cierre.');
 T.it1 = await tema('Iteración 1 · Importar y ver', T.construccion);
 T.it2 = await tema('Iteración 2 · Organizar', T.construccion);
@@ -449,11 +449,11 @@ A[3] = await adr(3, '¿Cómo traer los mensajes de Teams?', [T.adr, T.epicaImpor
   'Los mensajes están en el chat consigo mismo de Teams. No hay exportación oficial de ese chat.',
   `Registrar una aplicación en Entra ID con \`Chat.Read\` delegado e inicio por código de dispositivo. Borrar el registro tras importar.\n\n${ref(L.graphChats, 'Graph · mensajes de un chat', '#^graph1')}`,
   '- (+) Permiso mínimo, sin secretos de aplicación.\n- (−) Volver a sincronizar exige registrar otra aplicación.');
-A[4] = await adr(4, '¿Cómo proteger el servidor local?', [T.adr],
+A[8] = await adr(8, '¿Cómo proteger el servidor local?', [T.adr],
   'El servidor escribe archivos y puede salir a internet. Cualquier página abierta en el navegador puede intentar llamarlo.',
   'Escuchar solo en 127.0.0.1; validar `Host` y `Origin`; exigir la cabecera `X-Telarana` en lo que escribe; no consultar direcciones internas en la vista previa.',
   '- (+) Una página ajena no puede escribir datos.\n- (−) El filtro de direcciones mira el nombre, no la IP resuelta: riesgo aceptado y anotado.');
-A[5] = await adr(5, '¿Cómo guardar los caminos de una decisión?', [T.adr],
+A[12] = await adr(12, '¿Cómo guardar los caminos de una decisión?', [T.adr],
   `Hay que representar decisiones con caminos que se ramifican y comparten etapas, sin base de datos.\n\n${ref(H.decidir, 'HU-06')}`,
   'Cada etapa guarda sus relaciones salientes (`lleva_a`, `evidencia`, `abre`). Los futuros se calculan, no se guardan.',
   '- (+) Un solo lugar de verdad por relación.\n- (−) Hay que recorrer todos los recursos para saber qué llega a una etapa.');
@@ -509,25 +509,25 @@ await descartar(d3m1, 'No escala: es justamente el trabajo que la aplicación de
 await descartar(d3flow, 'No hay disparador para el chat con uno mismo; además deja otro flujo que mantener.');
 await elegirHasta(A[3], d3g2, 'Se pidió solo Chat.Read delegado; TI lo aprobó en un día.');
 
-// ADR 0004 · Seguridad del servidor local (elegida)
-const d4local = await opcion(A[4], 'Solo 127.0.0.1, con Host, Origin y cabecera propia', { Esfuerzo: 'Bajo', Riesgo: 'Bajo', Reversibilidad: 'Alto', Mantenimiento: 'Bajo' });
-const d4clave = await opcion(A[4], 'Usuario y contraseña para entrar', { Esfuerzo: 'Medio', Riesgo: 'Medio', Reversibilidad: 'Alto', Mantenimiento: 'Medio' });
-const d4l1 = await despues(d4local, 'Una página ajena no puede escribir datos', '');
-const d4l2 = await despues(d4l1, 'El filtro de direcciones mira el nombre, no la IP resuelta', 'si se pide la vista previa de un link');
-const d4c1 = await despues(d4clave, 'Hay que guardar una credencial y pedirla en cada arranque', '');
-await evidencia(d4local, L.owaspSsrf, 'a_favor');
-await descartar(d4c1, 'Una sola persona en su propio computador: la contraseña estorba cada día y no frena a una página ajena que use la sesión abierta.');
-await elegirHasta(A[4], d4l2, 'Cierra el riesgo real (otra página llamando al servidor) sin pedirle nada al usuario. El filtro por nombre queda como riesgo aceptado.');
+// ADR 0008 · Seguridad del servidor local (elegida)
+const d8local = await opcion(A[8], 'Solo 127.0.0.1, con Host, Origin y cabecera propia', { Esfuerzo: 'Bajo', Riesgo: 'Bajo', Reversibilidad: 'Alto', Mantenimiento: 'Bajo' });
+const d8clave = await opcion(A[8], 'Usuario y contraseña para entrar', { Esfuerzo: 'Medio', Riesgo: 'Medio', Reversibilidad: 'Alto', Mantenimiento: 'Medio' });
+const d8l1 = await despues(d8local, 'Una página ajena no puede escribir datos', '');
+const d8l2 = await despues(d8l1, 'El filtro de direcciones mira el nombre, no la IP resuelta', 'si se pide la vista previa de un link');
+const d8c1 = await despues(d8clave, 'Hay que guardar una credencial y pedirla en cada arranque', '');
+await evidencia(d8local, L.owaspSsrf, 'a_favor');
+await descartar(d8c1, 'Una sola persona en su propio computador: la contraseña estorba cada día y no frena a una página ajena que use la sesión abierta.');
+await elegirHasta(A[8], d8l2, 'Cierra el riesgo real (otra página llamando al servidor) sin pedirle nada al usuario. El filtro por nombre queda como riesgo aceptado.');
 
-// ADR 0005 · Cómo guardar los caminos de una decisión (elegida)
-const d5salientes = await opcion(A[5], 'Cada etapa guarda sus relaciones salientes', { Esfuerzo: 'Medio', Riesgo: 'Bajo', Reversibilidad: 'Alto', Mantenimiento: 'Bajo' });
-const d5futuros = await opcion(A[5], 'La decisión guarda cada futuro completo', { Esfuerzo: 'Bajo', Riesgo: 'Medio', Reversibilidad: 'Medio', Mantenimiento: 'Alto' });
-const d5s1 = await despues(d5salientes, 'Los futuros se calculan, no se guardan', '');
-const d5s2 = await despues(d5s1, 'Hay que recorrer todos los recursos para saber qué llega a una etapa', '');
-const d5f1 = await despues(d5futuros, 'Una etapa compartida se copia en cada futuro', '');
-await evidencia(d5salientes, modelo, 'a_favor');
-await descartar(d5f1, 'Dos copias de la misma etapa terminan diciendo cosas distintas.');
-await elegirHasta(A[5], d5s2, 'Un solo lugar de verdad por relación; recorrer menos de mil recursos es instantáneo.');
+// ADR 0012 · Cómo guardar los caminos de una decisión (elegida)
+const d12salientes = await opcion(A[12], 'Cada etapa guarda sus relaciones salientes', { Esfuerzo: 'Medio', Riesgo: 'Bajo', Reversibilidad: 'Alto', Mantenimiento: 'Bajo' });
+const d12futuros = await opcion(A[12], 'La decisión guarda cada futuro completo', { Esfuerzo: 'Bajo', Riesgo: 'Medio', Reversibilidad: 'Medio', Mantenimiento: 'Alto' });
+const d12s1 = await despues(d12salientes, 'Los futuros se calculan, no se guardan', '');
+const d12s2 = await despues(d12s1, 'Hay que recorrer todos los recursos para saber qué llega a una etapa', '');
+const d12f1 = await despues(d12futuros, 'Una etapa compartida se copia en cada futuro', '');
+await evidencia(d12salientes, modelo, 'a_favor');
+await descartar(d12f1, 'Dos copias de la misma etapa terminan diciendo cosas distintas.');
+await elegirHasta(A[12], d12s2, 'Un solo lugar de verdad por relación; recorrer menos de mil recursos es instantáneo.');
 
 // Vista de grafo: de negocio, no de arquitectura, y abierta: así se ve una decisión que todavía no se toma
 const D4 = await decision('¿Construir ya la vista de grafo?', 'negocio', `Pendiente. Antes hay que responder: ¿qué pregunta responde el grafo que el árbol no resuelve?\n\n${ref(H.grafo, 'HU-07')}`, [T.construccion]);

@@ -500,12 +500,22 @@ El criterio 1 lo cumplen esos rechazos y git, que guarda cada edición del vault
 
 A mano, `node ejemplos/crear-ejemplo.mjs` sin argumentos creó los 124 recursos en `%TEMP%\telarana-demo-…`.
 
-#### G-13 · Una sola numeración de ADR — `Pendiente` · A · Chief architect
+#### G-13 · Una sola numeración de ADR — `En curso` (criterio 1 hecho; el 2 espera la D-07) · A · Chief architect
 
-Hoy el ADR 0004 del vault es la seguridad del servidor, que en `docs/adr/` es el 0008.
+Antes, el ADR 0004 del vault era la seguridad del servidor, que en `docs/adr/` es el 0008.
 
 1. *Dado* un número de ADR, *cuando* lo busco en `docs/adr/` y en el vault, *entonces* es la misma decisión en los dos.
 2. *Dado* el vault, *entonces* tiene los 13 ADR de `docs/adr/` como decisiones de Futuros, con sus opciones cuando el ADR original las nombra.
+
+**Criterio 1, hecho el 2026-12-02.** Los ADR 0001 a 0003 del vault ya coincidían. El 0004 (seguridad) pasó a 0008 y el 0005 (caminos de una decisión) a 0012, en el vault vivo y en `crear-ejemplo.mjs`.
+
+- En el vault vivo se cambió el título con la API del servidor abierto y se renombró el archivo con `git mv`, porque cambiar el título no cambia el nombre del archivo. Después «Recargar datos» volvió a leer la carpeta.
+- El tema «ADR · Decisiones de arquitectura» ahora dice que los números son los de `docs/adr/` y que los que faltan aún no se cargaron.
+- `pruebas/ejemplo.test.mjs` espera 0001, 0002, 0003, 0008 y 0012.
+
+**Tropiezo anotado:** el primer cambio de título se envió con `curl` desde Git Bash y llegó sin UTF-8: las tildes, el «·» y el «¿» se guardaron como «�». Se corrigió en el momento enviando los títulos con `fetch` de Node, y se comprobó que ningún archivo del vault tiene ese carácter. Para escribir texto con tildes por la API desde la consola de Windows, conviene usar Node y no `curl`.
+
+El criterio 2 depende de la D-07: cargar los otros 8 ADR en el vault es distinto si el vault será la fuente, si importará `docs/` o si su carpeta será `docs/`.
 
 #### G-14 · `docs/` y el vault, una sola fuente — `Bloqueada (D-07)` · A · Chief architect, Arquitectura de información
 
