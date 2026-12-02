@@ -1,4 +1,4 @@
-// Intérprete mínimo de Markdown y de las incrustaciones ![[...]] (ADR 0011).
+// Intérprete mínimo de Markdown, de las incrustaciones ![[...]] (ADR 0011) y de los links simples [[...]] (G-16).
 // No toca el DOM ni devuelve HTML: produce datos que la interfaz convierte en elementos con texto.
 // Lo usan la interfaz, el servidor (relaciones e ids de bloque) y las pruebas.
 
@@ -28,16 +28,24 @@ export function leerIncrustacion(dentro) {
 }
 
 // El texto que se guarda al elegir algo en el autocompletado: ![[id#parte|Título]]
+const aliasDe = (titulo) => String(titulo).replace(/[|[\]#^\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
 export function escribirIncrustacion({ id, titulo = '', seccion = null, bloque = null }) {
-  const alias = String(titulo).replace(/[|[\]#^\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const alias = aliasDe(titulo);
   const parte = bloque ? `#^${bloque}` : seccion ? `#${seccion}` : '';
   return `![[${id}${parte}${alias && !RE_MEDIDA.test(alias) ? `|${alias}` : ''}]]`;
+}
+
+// Un link simple a otro recurso (G-16): [[id|Título]]. Se lee con leerIncrustacion, sin el «!»: lleva al recurso, no lo muestra.
+export function escribirMencion({ id, titulo = '' }) {
+  const alias = aliasDe(titulo);
+  return `[[${id}${alias ? `|${alias}` : ''}]]`;
 }
 
 // ---------- Texto en línea ----------
 
 const RE_EN_LINEA = new RegExp([
   '!\\[\\[(?<inc>[^\\[\\]\\n]+)\\]\\]',
+  '(?<!!)\\[\\[(?<men>[^\\[\\]\\n]+)\\]\\]',
   '`(?<cod>[^`\\n]+)`',
   '!\\[(?<alt>[^\\]\\n]*)\\]\\((?<img>[^)\\s]+)\\)',
   '\\[(?<txt>[^\\]\\n]+)\\]\\((?<url>[^)\\s]+)\\)',
@@ -49,7 +57,7 @@ const RE_EN_LINEA = new RegExp([
 
 const esWeb = (url) => /^https?:\/\/\S/i.test(url);
 
-// Devuelve piezas: texto, codigo, negrita, cursiva, link e incrustacion. Lo que no se reconoce queda como texto.
+// Devuelve piezas: texto, codigo, negrita, cursiva, link, incrustacion y mencion. Lo que no se reconoce queda como texto.
 export function enLinea(texto) {
   const piezas = [];
   const suelta = (v) => { if (!v) return; const ultima = piezas.at(-1); if (ultima?.t === 'texto') ultima.v += v; else piezas.push({ t: 'texto', v }); };
@@ -59,6 +67,7 @@ export function enLinea(texto) {
     desde = m.index + m[0].length;
     const g = m.groups;
     if (g.inc !== undefined) piezas.push({ t: 'incrustacion', ref: leerIncrustacion(g.inc), crudo: m[0] });
+    else if (g.men !== undefined) piezas.push({ t: 'mencion', ref: leerIncrustacion(g.men), crudo: m[0] });
     else if (g.cod !== undefined) piezas.push({ t: 'codigo', v: g.cod });
     else if (g.img !== undefined) { if (esWeb(g.img)) piezas.push({ t: 'link', url: g.img, hijos: [{ t: 'texto', v: g.alt || g.img }] }); else suelta(m[0]); }
     else if (g.url !== undefined) { if (esWeb(g.url)) piezas.push({ t: 'link', url: g.url, hijos: enLinea(g.txt) }); else suelta(m[0]); }
@@ -151,11 +160,14 @@ export function bloquesDe(texto) {
   return bloques;
 }
 
-// Todas las incrustaciones de un texto, sin contar las que están dentro de código.
-export function incrustacionesDe(texto) {
-  if (!String(texto ?? '').includes('![[')) return [];
+// Todas las incrustaciones (o las menciones) de un texto, sin contar las que están dentro de código.
+export const incrustacionesDe = (texto) => referenciasDe(texto, 'incrustacion');
+export const mencionesDe = (texto) => referenciasDe(texto, 'mencion');
+
+function referenciasDe(texto, tipo) {
+  if (!String(texto ?? '').includes('[[')) return [];
   const refs = [];
-  const dePiezas = (piezas) => { for (const p of piezas) { if (p.t === 'incrustacion') refs.push(p.ref); else if (p.hijos) dePiezas(p.hijos); } };
+  const dePiezas = (piezas) => { for (const p of piezas) { if (p.t === tipo) refs.push(p.ref); else if (p.hijos) dePiezas(p.hijos); } };
   const deBloques = (bloques) => {
     for (const b of bloques) {
       if (b.tipo === 'titulo' || b.tipo === 'parrafo') dePiezas(enLinea(b.texto));
@@ -181,6 +193,7 @@ export function textoPlano(texto, nombrar = () => null) {
     for (const p of piezas) {
       if (p.t === 'texto' || p.t === 'codigo') partes.push(p.v);
       else if (p.t === 'incrustacion') deIncrustacion(p.ref);
+      else if (p.t === 'mencion') { const nombre = nombrar(p.ref.destino) || p.ref.alias; if (nombre) partes.push(nombre); } // un link: solo su texto
       else if (p.hijos) dePiezas(p.hijos);
     }
   };

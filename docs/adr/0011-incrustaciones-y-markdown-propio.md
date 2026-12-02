@@ -26,3 +26,10 @@ El bloque D pide incrustar un recurso dentro de otro con `![[...]]`, al estilo O
 - Si el original se elimina, la incrustación queda como aviso «rota» en su lugar; al restaurarlo vuelve a verse. Una incrustación circular o de más de cuatro niveles también se muestra como aviso.
 - El intérprete propio no cubre todo Markdown ni es compatible al cien por ciento con Obsidian (por ejemplo, el id de un bloque al final de una lista nombra la lista completa, no su último elemento). Si hace falta más, se amplía el módulo o se reabre D-03.
 - D-03 queda resuelta solo para Markdown: el árbol de Futuros y el grafo volverán a plantear si conviene una librería.
+
+## Ampliación del 2026-12-02 · Links simples `[[...]]` (G-16)
+
+- **`[[id|Título]]`, sin `!`, es un link al recurso, no una incrustación.** Usa la misma referencia (id, alias y, si se quiere, `#sección`) y se resuelve igual: por id, por nombre de archivo o por título exacto. Se ve en línea con el título *actual* del destino y abre su detalle. Si el destino no existe o es ambiguo, se ve el texto escrito marcado como aviso, y el resto de la nota no cambia.
+- **«Menciona a» y «Mencionado en» tampoco se guardan:** se calculan al cargar, como «Incrusta a» e «Incrustado en». El servidor entrega en cada resumen la lista `menciona` con los destinos escritos.
+- **El autocompletado reacciona a `[[` igual que a `![[`:** lista recursos y, al elegir uno, inserta `[[id|Título]]`, sin secciones ni bloques.
+- En el extracto de la lista y en el buscador, un link queda como el título del destino, sin comillas (una incrustación queda «entre comillas»).

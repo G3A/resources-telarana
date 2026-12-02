@@ -657,6 +657,49 @@ async (page) => {
     await recargar();
   });
 
+  await seccion('G-16 · Links simples [[...]]', async () => {
+    const destino = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Destino G16 de prueba', cuerpo: 'Texto del destino.' });
+    const fuente = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Fuente G16 de prueba', cuerpo: `Ver [[${destino.id}|Alias viejo]] y [[no-existe-g16|Nada]] y sigue el texto.` });
+    await recargar();
+    const enDetalle = (t) => page.waitForFunction((x) => document.querySelector('#detalle .titulo-edit')?.value === x, t);
+    await nodo('Bandeja').click();
+    await buscar('Fuente G16 de prueba');
+    await filas().first().locator('.abrir').click();
+    await enDetalle('Fuente G16 de prueba');
+    await buscar('');
+    const md = page.locator('#detalle .md');
+    const link = md.locator('button.mencion');
+    ok('G-16.1 [[...]] se ve como link en línea con el título actual del destino, sin incrustarlo',
+      (await link.count()) === 1 && (await link.textContent()) === 'Destino G16 de prueba' && (await md.locator('.incrustacion').count()) === 0 && /Ver Destino G16 de prueba y/.test(await md.textContent()), await link.textContent());
+    const rota = md.locator('.mencion.rota');
+    ok('G-16.4 un link a algo que no existe avisa en su lugar y el resto de la nota se ve igual',
+      (await rota.count()) === 1 && (await rota.textContent()) === '[[no-existe-g16|Nada]]' && /no existe/.test(await rota.getAttribute('title')) && /y sigue el texto\./.test(await md.textContent()));
+    const menciona = await page.locator('#detalle .seccion', { hasText: 'Menciona a' }).locator('.relaciones button').allTextContents();
+    ok('G-16.3 el detalle lista «Menciona a»', menciona.join() === 'Destino G16 de prueba', menciona.join(', '));
+    await link.click();
+    await enDetalle('Destino G16 de prueba');
+    const quien = await page.locator('#detalle .seccion', { hasText: 'Mencionado en' }).locator('.relaciones button').allTextContents();
+    ok('G-16.1 y G-16.3 el link abre el destino, que lista «Mencionado en»', quien.join() === 'Fuente G16 de prueba', quien.join(', '));
+    // autocompletar con «[[»
+    await page.locator('#detalle').getByRole('button', { name: 'Editar notas' }).click();
+    const area = page.locator('#detalle textarea');
+    await area.fill('');
+    await area.pressSequentially('Hola [[zzzqqq');
+    const sinNada = await page.locator('#detalle .incrustables').textContent();
+    await area.fill('');
+    await area.pressSequentially('Hola [[fuente g16');
+    await page.locator('#detalle .incrustables button', { hasText: 'Fuente G16 de prueba' }).click();
+    const escrito = await area.inputValue();
+    ok('G-16.2 al escribir «[[» se ofrecen recursos y se inserta un link (no una incrustación)',
+      /solo se puede enlazar algo que existe/.test(sinNada) && escrito === `Hola [[${fuente.id}|Fuente G16 de prueba]]`, escrito);
+    await page.locator('#detalle').getByRole('button', { name: 'Guardar notas' }).click();
+    await page.waitForFunction(() => document.querySelector('#detalle .md button.mencion')?.textContent === 'Fuente G16 de prueba', null, { timeout: 4000 }).catch(() => {});
+    ok('G-16.1 el link guardado se ve con el título del destino', (await page.locator('#detalle .md button.mencion').textContent().catch(() => '')) === 'Fuente G16 de prueba');
+    await pedir('/api/eliminar', { ids: [fuente.id, destino.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => / G16 de prueba$/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+  });
+
   await seccion('E · Futuros', async () => {
     const porTitulo = async (t) => (await todos()).find((r) => r.titulo === t);
     const dialogo = page.locator('#dialogo');

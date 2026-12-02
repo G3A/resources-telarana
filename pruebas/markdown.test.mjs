@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { leerIncrustacion, escribirIncrustacion, enLinea, bloquesDe, incrustacionesDe, extraerParte, candidatosDe, marcarBloque, crearResolutor, textoPlano } from '../web/markdown.js';
+import { leerIncrustacion, escribirIncrustacion, escribirMencion, enLinea, bloquesDe, incrustacionesDe, mencionesDe, extraerParte, candidatosDe, marcarBloque, crearResolutor, textoPlano } from '../web/markdown.js';
 import { arrancar, ejemplo, md } from './ayuda.mjs';
 
 async function con(recursos, fn) {
@@ -174,3 +174,40 @@ test('un PDF se puede enmarcar solo desde la propia aplicación (D-D)', () => co
   const { cabeceras } = await s.pedir('/');
   assert.match(cabeceras.get('content-security-policy'), /frame-ancestors 'self'/);
 }));
+
+// ---------- G-16 · Links simples [[...]] ----------
+
+test('[[id|Título]] es una mención: un link al recurso, distinto de una incrustación (G-16.1)', () => {
+  const piezas = enLinea('Ver [[r1|Guía]] y ![[r2|Otra]] y [texto](https://example.org/a).');
+  assert.deepEqual(piezas.map((p) => p.t), ['texto', 'mencion', 'texto', 'incrustacion', 'texto', 'link', 'texto']);
+  assert.equal(piezas[1].ref.destino, 'r1');
+  assert.equal(piezas[1].ref.alias, 'Guía');
+  assert.equal(piezas[1].crudo, '[[r1|Guía]]');
+  assert.deepEqual(mencionesDe('Ver [[r1|Guía]] y ![[r2|Otra]]').map((r) => r.destino), ['r1']);
+  assert.deepEqual(incrustacionesDe('Ver [[r1|Guía]] y ![[r2|Otra]]').map((r) => r.destino), ['r2'], 'una mención no es una incrustación');
+});
+
+test('las menciones se encuentran en listas, citas y títulos, pero no dentro de código (G-16.3)', () => {
+  const texto = ['# Sobre [[r1]]', '', '- uno [[r2|Dos]]', '', '> cita [[r3]]', '', '`[[r4]]`', '', '```', '[[r5]]', '```'].join('\n');
+  assert.deepEqual(mencionesDe(texto).map((r) => r.destino), ['r1', 'r2', 'r3']);
+});
+
+test('escribirMencion limpia el alias y el extracto muestra el título actual del destino (G-16)', () => {
+  assert.equal(escribirMencion({ id: 'r1', titulo: 'Guía | del [modelo] C4' }), '[[r1|Guía del modelo C4]]');
+  assert.equal(escribirMencion({ id: 'r1' }), '[[r1]]');
+  assert.equal(textoPlano('Ver [[r1|Título viejo]] mañana.', (d) => (d === 'r1' ? 'Título nuevo' : null)), 'Ver Título nuevo mañana.');
+  assert.equal(textoPlano('Ver [[r9|Sin destino]].'), 'Ver Sin destino.');
+});
+
+test('el servidor lista a quién menciona cada recurso (G-16.3)', async () => {
+  await con({
+    ...ejemplo(),
+    'nota.md': md({ id: 'n1', tipo: 'nota', titulo: 'Nota con links', padres: [], metacampos: {} }, 'Leer [[r1|Guía]], [[r1]] otra vez y ![[r3|Texto]].'),
+  }, async (s) => {
+    const { datos } = await s.pedir('/api/recursos');
+    const nota = datos.find((r) => r.id === 'n1');
+    assert.deepEqual(nota.menciona, ['r1'], 'sin repetir y sin contar la incrustación');
+    assert.deepEqual(nota.incrusta, ['r3']);
+    assert.match(nota.extracto, /Leer Guía del modelo C4, Guía del modelo C4 otra vez/);
+  });
+});

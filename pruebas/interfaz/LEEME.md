@@ -1,6 +1,6 @@
 # Verificación de la interfaz
 
-`verificar.js` recorre en un navegador real los criterios de aceptación de los bloques A, B, C y D y E del [backlog](../../docs/backlog.md): navegar, buscar, anidar, mover, editar, crear links, notas, imágenes y PDF, eliminar, deshacer, unir temas, incrustar recursos, secciones, bloques, imágenes y PDF, y Futuros (crear una decisión con opciones, encadenar consecuencias, conectar evidencia, valorar criterios, ver los futuros en filas, descartar, reabrir y elegir, y crear una decisión completa desde la portada «Futuros» y el mapa, solo escribiendo, abrir una subdecisión desde una etapa, y ver, ocultar y aceptar las sugerencias de evidencia). Además comprueba la búsqueda en todos los recursos, el filtro por plataforma, «Eliminar este tema» y la vista Papelera (filtrar, ver una entrada de solo lectura con su imagen, restaurar y borrar definitivamente). También comprueba una ventana de 420 px.
+`verificar.js` recorre en un navegador real los criterios de aceptación de los bloques A, B, C, D y E, y de G-16 (links simples), del [backlog](../../docs/backlog.md): navegar, buscar, anidar, mover, editar, crear links, notas, imágenes y PDF, eliminar, deshacer, unir temas, incrustar recursos, secciones, bloques, imágenes y PDF, y Futuros (crear una decisión con opciones, encadenar consecuencias, conectar evidencia, valorar criterios, ver los futuros en filas, descartar, reabrir y elegir, y crear una decisión completa desde la portada «Futuros» y el mapa, solo escribiendo, abrir una subdecisión desde una etapa, y ver, ocultar y aceptar las sugerencias de evidencia). Además comprueba la búsqueda en todos los recursos, el filtro por plataforma, «Eliminar este tema» y la vista Papelera (filtrar, ver una entrada de solo lectura con su imagen, restaurar y borrar definitivamente). También comprueba una ventana de 420 px.
 
 No corre con `node --test`, porque necesita un navegador. Usa [playwright-cli](https://github.com/microsoft/playwright-cli), que se instala aparte (`npm install -g @playwright/cli`) y no es una dependencia de la aplicación.
 
@@ -18,4 +18,4 @@ El comando copia `datos/` a una carpeta temporal e imprime los pasos que siguen.
 - «Traer datos de la página» contra un sitio real depende de que haya internet; usa `https://example.com/`.
 - Pegar y arrastrar se simulan con eventos; no pasan por el portapapeles del sistema.
 
-Última corrida completa: 2026-12-02 en la noche, Edge, 1366 × 900, 144 de 144 comprobaciones.
+Última corrida completa: 2026-12-02 en la noche, Edge, 1366 × 900, 150 de 150 comprobaciones (incluye las 6 de los links simples, G-16).

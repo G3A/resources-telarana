@@ -6,7 +6,7 @@ Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado
 
 - **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
 - **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
-- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 107 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 144 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
+- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 111 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 150 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
 - **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
 
 ## Definición de «hecho»
@@ -491,7 +491,7 @@ La nota «Respaldos y recuperación» del vault vivo se actualizó con la API pa
 #### G-09 · Esperas por dato en `verificar.js` — `Pendiente` · M · QA
 
 1. *Dado* `pruebas/interfaz/verificar.js`, *entonces* ninguna comprobación espera un tiempo fijo: espera el dato o el aviso propio de su paso, como ya hacen C-01.2 y C-05.1.
-2. *Dado* cinco corridas seguidas, *entonces* las 144 comprobaciones pasan en las cinco.
+2. *Dado* cinco corridas seguidas, *entonces* todas las comprobaciones pasan en las cinco.
 
 #### G-10 · README de entrada al proyecto — `Pendiente` · M · Líder técnico
 
@@ -561,12 +561,29 @@ El criterio 2 depende de la D-07: cargar los otros 8 ADR en el vault es distinto
 
 ### G3 · Conectar
 
-#### G-16 · Links simples `[[…]]` y «Mencionado en» — `Pendiente` · A · Arquitectura de información
+#### G-16 · Links simples `[[…]]` y «Mencionado en» — `Hecha` · A · Arquitectura de información
 
 1. *Dado* una nota con `[[id|Título]]`, *cuando* la veo, *entonces* aparece un enlace con el título actual del destino que abre su detalle, sin incrustar su contenido.
 2. *Dado* que escribo `[[`, *entonces* el autocompletado ofrece recursos como en `![[`.
 3. *Dado* un recurso mencionado, *cuando* lo abro, *entonces* el detalle lista «Mencionado en» con cada recurso que lo enlaza.
 4. *Dado* un destino que no existe, *entonces* el enlace se ve como aviso y el resto de la nota se ve igual.
+
+**Hecho el 2026-12-02.** Se amplió el [ADR 0011](adr/0011-incrustaciones-y-markdown-propio.md); no hubo que decidir nada nuevo.
+
+- **`web/markdown.js`:** reconoce la pieza `mencion`, que es `[[…]]` sin `!` y se lee con la misma referencia que una incrustación. Agrega `mencionesDe` y `escribirMencion`. En el extracto, un link queda como el título del destino.
+- **Servidor:** cada resumen trae `menciona`.
+- **Interfaz:** el link es un botón en línea con el título actual (y `› Sección` si la referencia la trae) que abre el detalle. Si el destino no existe o es ambiguo, se ve el texto escrito con fondo de aviso y el motivo al pasar el mouse. Un link a una imagen o un PDF por nombre de archivo lo abre en otra pestaña. El detalle lista «Menciona a» y «Mencionado en». El autocompletado distingue `[[` de `![[`, y el texto de ayuda dice las dos cosas.
+
+**Comprobado:**
+
+- 4 pruebas automáticas en `pruebas/markdown.test.mjs` (la suite tiene 111):
+  - una mención no es una incrustación, y al revés;
+  - se encuentran en listas, citas y títulos, pero no en código;
+  - el alias se limpia y el extracto usa el título actual;
+  - el servidor entrega `menciona` sin repetir destinos.
+- 6 comprobaciones nuevas en Edge en `verificar.js` (G-16.1 a G-16.4), sobre una copia de los datos: la corrida completa dio 150 de 150.
+
+**Fuera del alcance:** un link no lleva a la sección dentro del destino; abre el detalle desde arriba. El vault vivo todavía no usa `[[…]]`.
 
 #### G-17 · Relaciones con tipo entre recursos cualquiera — `Pendiente` · A · Chief architect
 

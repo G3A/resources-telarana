@@ -12,6 +12,6 @@
 | [0008](0008-seguridad-del-servidor-local.md) | Protecciones del servidor local | Aceptada |
 | [0009](0009-alcance-de-la-primera-version.md) | Alcance de la primera versión | Aceptada |
 | [0010](0010-papelera-creacion-y-subidas-desde-la-interfaz.md) | Eliminar, crear y subir archivos desde la interfaz | Aceptada |
-| [0011](0011-incrustaciones-y-markdown-propio.md) | Incrustaciones por id con alias y Markdown interpretado a mano | Aceptada |
+| [0011](0011-incrustaciones-y-markdown-propio.md) | Incrustaciones por id con alias y Markdown interpretado a mano; links simples `[[...]]` (ampliado el 2026-12-02) | Aceptada |
 | [0012](0012-relaciones-con-tipo-y-futuros.md) | Relaciones con tipo y modelo de Futuros | Aceptada |
 | [0013](0013-sugerencias-de-evidencia-por-reglas.md) | Sugerencias de evidencia por reglas, calculadas y sin guardar | Aceptada |

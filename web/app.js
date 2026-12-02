@@ -1,7 +1,7 @@
 // Interfaz de Telaraña, sin framework. Todo el contenido se inserta como texto (nunca como HTML),
 // porque los títulos y notas vienen de mensajes y no son de confianza.
 
-import { bloquesDe, enLinea, extraerParte, candidatosDe, crearResolutor, escribirIncrustacion } from './markdown.js';
+import { bloquesDe, enLinea, extraerParte, candidatosDe, crearResolutor, escribirIncrustacion, escribirMencion } from './markdown.js';
 import { CLASES, NIVELES, SENTIDOS, esEtapa, futurosDe, sugerenciasDe } from './futuros.js';
 
 const $ = (id) => document.getElementById(id);
@@ -62,6 +62,8 @@ function tamanoGuardado() {
 let resolver = () => null; // a qué apunta el destino de un ![[...]]
 let incrustaA = new Map(); // id → ids de los recursos que incrusta
 let incrustadoEn = new Map(); // id → ids de los recursos que lo incrustan
+let mencionaA = new Map(); // id → ids de los recursos a los que enlaza con [[...]] (G-16)
+let mencionadoEn = new Map(); // id → ids de los recursos que lo enlazan con [[...]]
 let vieneDe = new Map(); // id de una consecuencia → ids de las etapas que llevan a ella
 let evidenciaEn = new Map(); // id de un recurso → [{ etapa, sentido }] donde sirve de evidencia
 let abiertaPor = new Map(); // id de una decisión → ids de las etapas que la abren (es subdecisión de ellas)
@@ -83,12 +85,18 @@ function reindexar() {
   incrustaA = new Map();
   incrustadoEn = new Map();
   const anotar = (mapa, de, a) => { if (!mapa.has(de)) mapa.set(de, new Set()); mapa.get(de).add(a); };
-  for (const r of recursos) for (const destino of r.incrusta ?? []) {
-    const id = resolver(destino)?.id;
-    if (!id || id === r.id) continue;
-    anotar(incrustaA, r.id, id);
-    anotar(incrustadoEn, id, r.id);
-  }
+  mencionaA = new Map();
+  mencionadoEn = new Map();
+  const cruzar = (campo, ida, vuelta) => {
+    for (const r of recursos) for (const destino of r[campo] ?? []) {
+      const id = resolver(destino)?.id;
+      if (!id || id === r.id) continue;
+      anotar(ida, r.id, id);
+      anotar(vuelta, id, r.id);
+    }
+  };
+  cruzar('incrusta', incrustaA, incrustadoEn);
+  cruzar('menciona', mencionaA, mencionadoEn);
   vieneDe = new Map();
   evidenciaEn = new Map();
   abiertaPor = new Map();
@@ -284,6 +292,20 @@ function incrustar(ref, crudo, ctx) {
     cuerpo);
 }
 
+// Un link simple [[...]] (G-16): el título actual del destino, que abre su detalle. Si no existe o es ambiguo, un aviso en línea.
+function mencionar(ref, crudo) {
+  const hallado = resolver(ref.destino);
+  const rota = (motivo) => h('span', { class: 'mencion rota', title: motivo }, crudo);
+  if (!hallado) return rota('Link roto: no existe ese recurso.');
+  if (hallado.ambiguo) return rota(`Link ambiguo: ${hallado.ambiguo} recursos tienen ese título. Elígelo con el autocompletado.`);
+  if (hallado.archivo) {
+    const m = hallado.archivo.match(/^(imagenes|archivos)\/([^/\\]+)$/);
+    return m ? h('a', { class: 'mencion', href: `/${m[1]}/${encodeURIComponent(m[2])}`, target: '_blank', rel: 'noopener noreferrer' }, ref.alias || m[2]) : rota('Link roto.');
+  }
+  const titulo = porId.get(hallado.id)?.titulo || ref.alias || '(sin título)';
+  return h('button', { class: 'enlace mencion', type: 'button', title: 'Abrir este recurso', onclick: () => abrirDetalle(hallado.id) }, `${titulo}${ref.seccion ? ` › ${ref.seccion}` : ''}`);
+}
+
 function pintarEnLinea(piezas, ctx) {
   return piezas.map((p) => {
     if (p.t === 'texto') return p.v;
@@ -291,6 +313,7 @@ function pintarEnLinea(piezas, ctx) {
     if (p.t === 'negrita') return h('strong', {}, ...pintarEnLinea(p.hijos, ctx));
     if (p.t === 'cursiva') return h('em', {}, ...pintarEnLinea(p.hijos, ctx));
     if (p.t === 'link') return h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer' }, ...pintarEnLinea(p.hijos, ctx));
+    if (p.t === 'mencion') return mencionar(p.ref, p.crudo);
     return incrustar(p.ref, p.crudo, ctx);
   });
 }
@@ -317,6 +340,7 @@ const contextoDe = (r) => {
 };
 
 // Al escribir «![[» en un cuadro de texto se listan los recursos; al elegir uno, sus secciones y bloques.
+// Con «[[» (sin «!») se inserta un link simple al recurso elegido (G-16).
 // Solo se inserta algo que existe. Devuelve la lista de opciones, que quien llama pone debajo del cuadro.
 function autocompletarIncrustaciones(area, propio = null) {
   const opciones = h('div', { class: 'opciones incrustables', hidden: true });
@@ -346,14 +370,16 @@ function autocompletarIncrustaciones(area, propio = null) {
   };
   area.addEventListener('input', () => {
     const antes = area.value.slice(0, area.selectionStart);
-    const m = antes.match(/!\[\[([^[\]\n|#]*)$/);
+    const m = antes.match(/(!?)\[\[([^[\]\n|#]*)$/);
     if (!m) { cerrar(); return; }
     inicio = antes.length - m[0].length;
-    const q = plano(m[1].trim());
+    const esLink = !m[1];
+    const q = plano(m[2].trim());
     const candidatos = recursos.filter((r) => r.id !== propio && (!q || plano(r.titulo).includes(q)))
       .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).slice(0, 8);
-    poner(opciones, ...candidatos.map((c) => boton(c.titulo || '(sin título)', c.tipo, () => elegir(c))),
-      candidatos.length ? null : h('div', { class: 'vacio' }, 'Ningún recurso coincide: solo se puede incrustar algo que existe.'));
+    const alElegir = (c) => (esLink ? () => insertar(escribirMencion({ id: c.id, titulo: c.titulo })) : () => elegir(c));
+    poner(opciones, ...candidatos.map((c) => boton(c.titulo || '(sin título)', c.tipo, alElegir(c))),
+      candidatos.length ? null : h('div', { class: 'vacio' }, `Ningún recurso coincide: solo se puede ${esLink ? 'enlazar' : 'incrustar'} algo que existe.`));
     opciones.hidden = false;
   });
   area.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !opciones.hidden) { e.preventDefault(); e.stopPropagation(); cerrar(); } });
@@ -487,7 +513,7 @@ function abrirNuevoRecurso() {
     const nuevo = await api('/api/recursos', 'POST', { tipo: 'nota', titulo: tituloNota.value, cuerpo: contenido.value, padres: padre ? [padre] : [] });
     alCrear(nuevo, 'Nota guardada.');
   }) }, campo('Título', tituloNota), campo('Contenido', contenido), autocompletarIncrustaciones(contenido),
-    h('span', { class: 'tenue' }, 'Admite Markdown. Escribe ![[ para incrustar otro recurso.'), pie('Guardar nota'));
+    h('span', { class: 'tenue' }, 'Admite Markdown. Escribe ![[ para incrustar otro recurso o [[ para enlazarlo.'), pie('Guardar nota'));
 
   // --- Imagen o PDF ---
   const tituloArchivo = h('input', { type: 'text', placeholder: 'Si lo dejas vacío, se usa el nombre del archivo' });
@@ -1244,7 +1270,7 @@ async function pintarDetalle() {
   const cuerpo = h('textarea', { rows: 8, value: r.cuerpo, 'aria-label': 'Notas' });
   const notas = editando
     ? [cuerpo, autocompletarIncrustaciones(cuerpo, r.id),
-      h('span', { class: 'tenue' }, 'Admite Markdown. Escribe ![[ para incrustar otro recurso.'),
+      h('span', { class: 'tenue' }, 'Admite Markdown. Escribe ![[ para incrustar otro recurso o [[ para enlazarlo.'),
       h('div', { class: 'linea' },
         h('button', { class: 'principal', type: 'button', onclick: () => { estado.editando = null; guardar({ cuerpo: cuerpo.value }, 'Notas guardadas.'); } }, 'Guardar notas'),
         r.cuerpo.trim() ? h('button', { type: 'button', onclick: () => { estado.editando = null; intentar(pintarDetalle)(); } }, 'Cancelar') : null)]
@@ -1375,6 +1401,8 @@ async function pintarDetalle() {
     seccion('Notas', ...notas),
     relacion('Incrusta a', incrustaA.get(r.id)),
     relacion('Incrustado en', incrustadoEn.get(r.id)),
+    relacion('Menciona a', mencionaA.get(r.id)),
+    relacion('Mencionado en', mencionadoEn.get(r.id)),
     seccion(null, h('div', { class: 'ruta' }, r.ruta ?? `datos/recursos/${r.archivoMd}`),
       h('div', { class: 'linea' },
         h('button', { class: 'enlace', type: 'button', onclick: () => { estado.detalle = null; pintar(); } }, 'Cerrar'),

@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { nombreSeguro, tituloDeUrl } from './extraer.mjs';
 import { obtenerVistaPrevia, esDireccionPublica, exigeSesion } from './enriquecer.mjs';
-import { incrustacionesDe, marcarBloque, textoPlano } from './web/markdown.js';
+import { incrustacionesDe, mencionesDe, marcarBloque, textoPlano } from './web/markdown.js';
 import { CLASES, SENTIDOS, esEtapa, relacionesValidas, alcanza, futurosDe, descarteDe, eleccionDe, mismoCamino } from './web/futuros.js';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
@@ -87,6 +87,7 @@ function resumen(r) {
     clasificadoPor: typeof c.clasificado_por === 'string' ? c.clasificado_por : null,
     // Destinos de sus ![[...]] tal como están escritos; la interfaz decide a qué recurso apunta cada uno.
     incrusta: [...new Set(incrustacionesDe(r.cuerpo).map((ref) => ref.destino))],
+    menciona: [...new Set(mencionesDe(r.cuerpo).map((ref) => ref.destino))], // links simples [[...]] (G-16)
     // Futuros (ADR 0012). Una relación hacia algo que ya no existe se ignora; si el destino vuelve, vuelve la relación.
     relaciones: relacionesValidas(c.relaciones).filter((x) => indice.has(x.a)),
     clase: c.tipo === 'decision' && Object.hasOwn(CLASES, c.clase) ? c.clase : null,

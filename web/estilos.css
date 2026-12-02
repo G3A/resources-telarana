@@ -218,3 +218,8 @@ button.elegir { border-color: var(--acento); color: var(--acento-tinta); font-we
 .subdecision .texto { font-weight: 600; }
 .subdecision .dato { font-size: 12px; }
 .sale-de { margin-top: 2px; }
+
+/* Links simples [[...]] (G-16): en línea con el texto, sin caja como una incrustación. */
+.mencion { display: inline; font: inherit; font-weight: 600; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; cursor: pointer; }
+button.enlace.mencion { vertical-align: baseline; }
+.mencion.rota { color: #5C4400; background: #FFF4D6; border-radius: 4px; padding: 0 3px; text-decoration: none; cursor: help; font-family: ui-monospace, Consolas, monospace; font-size: 13px; font-weight: 400; }
