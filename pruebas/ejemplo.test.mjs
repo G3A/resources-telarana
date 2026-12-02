@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, readdir, writeFile, access } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,9 +16,9 @@ const RAIZ = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SCRIPT = path.join(RAIZ, 'ejemplos', 'crear-ejemplo.mjs');
 const RECURSOS_ESPERADOS = 124; // cambia solo si cambia crear-ejemplo.mjs
 
-function ejecutar(destino) {
+function ejecutar(...args) {
   return new Promise((resolver) => {
-    execFile(process.execPath, [SCRIPT, destino], { cwd: RAIZ, timeout: 120_000 }, (error, stdout, stderr) => resolver({ error, stdout, stderr }));
+    execFile(process.execPath, [SCRIPT, ...args], { cwd: RAIZ, timeout: 120_000 }, (error, stdout, stderr) => resolver({ error, stdout, stderr }));
   });
 }
 
@@ -72,4 +72,57 @@ test('el vault de ejemplo se genera completo y coherente en una carpeta temporal
     }
   }
   assert.ok(revisadas >= 20, `se esperaban al menos 20 incrustaciones y hay ${revisadas}`);
+});
+
+// ---------- G-12 · El script solo hace demostraciones: nunca escribe sobre el vault vivo ni sobre datos/ ----------
+
+const VIVO = path.join(RAIZ, 'ejemplos', 'proyecto-desde-cero');
+const existe = (p) => access(p).then(() => true, () => false);
+
+test('el script se niega a escribir sobre el vault vivo, datos/ o la raíz, aun con --rehacer (G-12)', async () => {
+  const antes = await readdir(path.join(VIVO, 'recursos')).catch(() => null);
+  const casos = [
+    [VIVO, 'vault vivo'], [VIVO, '--rehacer'], [path.join(VIVO, 'recursos'), '--rehacer'],
+    [path.join(RAIZ, 'datos'), '--rehacer'], [RAIZ, '--rehacer'],
+  ];
+  for (const [carpeta, opcion] of casos) {
+    const { error, stderr } = await ejecutar(carpeta, ...(opcion.startsWith('--') ? [opcion] : []));
+    assert.ok(error, `debió negarse con ${carpeta} ${opcion}`);
+    assert.match(stderr, /No se crea la demostración/, stderr);
+  }
+  assert.match((await ejecutar(VIVO)).stderr, /vault vivo/);
+  assert.match((await ejecutar(path.join(RAIZ, 'datos'))).stderr, /datos reales/);
+  if (antes) assert.deepEqual(await readdir(path.join(VIVO, 'recursos')), antes, 'el vault vivo cambió');
+});
+
+test('una carpeta con archivos solo se borra con --rehacer y si es una demostración (G-12)', async (t) => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'telarana-ejemplo-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const ajena = path.join(base, 'ajena');
+  await mkdir(ajena);
+  await writeFile(path.join(ajena, 'importante.txt'), 'no borrar');
+
+  const sinRehacer = await ejecutar(ajena);
+  assert.ok(sinRehacer.error);
+  assert.match(sinRehacer.stderr, /ya tiene archivos/);
+  const conRehacer = await ejecutar(ajena, '--rehacer');
+  assert.ok(conRehacer.error);
+  assert.match(conRehacer.stderr, /no es una demostración/);
+  assert.ok(await existe(path.join(ajena, 'importante.txt')), 'borró una carpeta que no era una demostración');
+  assert.match((await ejecutar('--rehacer')).stderr, /necesita la carpeta/);
+});
+
+test('--rehacer vuelve a crear una demostración anterior (G-12)', { timeout: 180_000 }, async (t) => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'telarana-ejemplo-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const demo = path.join(base, 'demo');
+  await mkdir(demo);
+  await writeFile(path.join(demo, '.demo-telarana'), 'demostración anterior');
+  await writeFile(path.join(demo, 'sobrante.txt'), 'de la corrida anterior');
+
+  const { error, stdout, stderr } = await ejecutar(demo, '--rehacer');
+  assert.equal(error, null, stderr);
+  assert.match(stdout, new RegExp(`Listo: ${RECURSOS_ESPERADOS} recursos`));
+  assert.ok(await existe(path.join(demo, '.demo-telarana')), 'la demostración nueva no lleva su marca');
+  assert.ok(!(await existe(path.join(demo, 'sobrante.txt'))), 'no se borró lo anterior');
 });

@@ -6,7 +6,7 @@ Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado
 
 - **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
 - **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
-- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 100 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 144 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
+- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 103 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 144 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
 - **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
 
 ## Definición de «hecho»
@@ -476,12 +476,29 @@ Se hizo junto con G-01: el archivo está en `respaldos/retirados/`, fuera del re
 
 ### G2 · Una sola fuente: el vault como documentación viva
 
-#### G-12 · El vault que describe la aplicación deja de regenerarse — `Pendiente` (D-06 tomada: vivo) · A · Arquitectura de información
+#### G-12 · El vault que describe la aplicación deja de regenerarse — `Hecha` · A · Arquitectura de información
 
 **Como** usuario, **quiero** editar el vault de la aplicación con la misma aplicación, **para** que crezca con el proyecto en vez de ser una maqueta.
 
 1. *Dado* el vault vivo, *cuando* lo edito en la aplicación y vuelvo a abrirlo después, *entonces* los cambios siguen ahí: ningún script lo borra.
 2. *Dado* `crear-ejemplo.mjs`, *entonces* solo crea vaults de demostración en una carpeta nueva o temporal (lo usa G-02) y se niega a escribir sobre el vault vivo.
+
+**Hecho el 2026-12-02 (D-06: vivo).** Cómo se comporta ahora `crear-ejemplo.mjs`:
+
+- **Sin argumentos**, crea la demostración en una carpeta temporal nueva y al final dice cómo abrirla (puerto 4175; el 4174 queda para el vault vivo).
+- **Con una carpeta**, escribe solo si no existe o está vacía.
+- **Con `--rehacer`**, borra y vuelve a crear solo una carpeta que el script marcó con `.demo-telarana`; una carpeta ajena no se borra nunca.
+- **El vault vivo, cualquier carpeta dentro de él, `datos/` y la raíz** se rechazan siempre, también con `--rehacer`.
+
+El criterio 1 lo cumplen esos rechazos y git, que guarda cada edición del vault vivo.
+
+**Comprobado:** 3 pruebas nuevas en `pruebas/ejemplo.test.mjs`, de modo que la suite tiene 103:
+
+- los rechazos, y que la lista de archivos del vault vivo no cambia;
+- que una carpeta con archivos y sin la marca no se borra, ni siquiera con `--rehacer`;
+- que `--rehacer` sí vuelve a crear una demostración marcada.
+
+A mano, `node ejemplos/crear-ejemplo.mjs` sin argumentos creó los 124 recursos en `%TEMP%\telarana-demo-…`.
 
 #### G-13 · Una sola numeración de ADR — `Pendiente` · A · Chief architect
 

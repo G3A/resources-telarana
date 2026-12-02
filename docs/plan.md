@@ -26,7 +26,7 @@ Tener en un solo lugar los links, textos e imágenes que el usuario se envió a 
 | 9d · Mitigar los riesgos de esas correcciones | Fichas «En:» para acotar la lista de un tema grande a lo directo o a un subtema; el extracto nombra lo incrustado («Título» o «Título › Sección»); PDF de varias páginas comprobado incrustado y en otra pestaña; la verificación de interfaz trae sus propios datos de prueba | Hechas el 2026-12-02 en la noche; 99 pruebas y 144 de 144 comprobaciones en Edge |
 | 10 · Telaraña | Vista de grafo | Pospuesta por el usuario el 2026-12-02: se retoma cuando haya una pregunta que el árbol no resuelva |
 | Diferido | Motor de funciones, conexiones, código como datos, «Convertir en producto» | Solo diseñado ([ADR 0009](adr/0009-alcance-de-la-primera-version.md)) |
-| **V2** · Que el conocimiento evolucione | Proteger lo construido, una sola fuente entre `docs/` y el vault, links y relaciones con tipo, captura, tiempo y repaso | Definida el 2026-12-02 en la noche: 42 historias en el bloque G del [backlog](backlog.md). Hechas G-01 (el proyecto en git), G-02 (prueba que genera el vault) y G-11. D-05 y D-06 tomadas; quedan abiertas D-07 a D-10 y confirmar el alcance de la D-04 |
+| **V2** · Que el conocimiento evolucione | Proteger lo construido, una sola fuente entre `docs/` y el vault, links y relaciones con tipo, captura, tiempo y repaso | Definida el 2026-12-02 en la noche: 42 historias en el bloque G del [backlog](backlog.md). Hechas G-01 (el proyecto en git), G-02 (prueba que genera el vault), G-11 y G-12 (el vault vivo ya no se regenera). D-05 y D-06 tomadas; quedan abiertas D-07 a D-10 y confirmar el alcance de la D-04 |
 
 ## Los datos hoy
 
@@ -105,7 +105,7 @@ flowchart LR
 | `package.json` | Sin dependencias: declara que los `.js` son módulos ES y los comandos `npm start` y `npm test` |
 | `.gitignore`, `.gitattributes` | Lo que no entra al repositorio (`datos/`, `respaldos/`, `.playwright-cli/`) y finales de línea LF, con PDF e imágenes como binarios |
 | `datos/` | `recursos/`, `imagenes/`, `archivos/` (PDF subidos), `_crudo/`, `_papelera/`, `_sincronizacion.json` |
-| `ejemplos/` | Vault de ejemplo `proyecto-desde-cero/`: esta misma aplicación llevada como proyecto de software (visión, requisitos, ADR, Futuros, iteraciones). Se crea con `node ejemplos/crear-ejemplo.mjs --rehacer`, que usa la API del servidor y nunca toca `datos/` |
+| `ejemplos/` | Vault de ejemplo `proyecto-desde-cero/`: esta misma aplicación llevada como proyecto de software (visión, requisitos, ADR, Futuros, iteraciones). Es vivo (D-06): se edita con la aplicación y se versiona en git. `crear-ejemplo.mjs`, que lo creó con la API del servidor, ahora solo hace demostraciones en otra carpeta: se niega a escribir sobre el vault vivo, `datos/` o la raíz (G-12) |
 | `pruebas/` | Pruebas automáticas del servidor y de los scripts; `interfaz/` verifica la aplicación en un navegador |
 
 ### Formato de un recurso
@@ -135,9 +135,9 @@ El cuerpo es Markdown y puede incrustar otros recursos: `![[id|Título]]` (todo)
 
 ## Cómo se prueba
 
-- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 100 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`. Una de ellas (`pruebas/ejemplo.test.mjs`, G-02) genera el vault de ejemplo completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota.
+- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 103 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`. `pruebas/ejemplo.test.mjs` genera un vault de demostración completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota (G-02). También comprueba que el script no puede escribir sobre el vault vivo (G-12).
 - **Interfaz:** `node pruebas/interfaz/preparar.mjs` copia los datos y da los pasos para correr 144 comprobaciones en Edge con playwright-cli ([detalle](../pruebas/interfaz/LEEME.md)). Última corrida: 2026-12-02 en la noche, 144 de 144. La copia lleva datos de prueba agregados (relleno en la Bandeja, un tema con recursos «por cercanía» y una imagen en la papelera), así no depende de cómo estén los datos reales.
-- **Vault de ejemplo:** `node ejemplos/crear-ejemplo.mjs --rehacer` lo vuelve a crear con la API del servidor. Para abrirlo: `$env:TELARANA_DATOS="ejemplos\proyecto-desde-cero"; $env:TELARANA_PUERTO="4174"; node servidor.mjs`.
+- **Vault de ejemplo:** es vivo y no se regenera. Para abrirlo: `$env:TELARANA_DATOS="ejemplos\proyecto-desde-cero"; $env:TELARANA_PUERTO="4174"; node servidor.mjs`. `node ejemplos/crear-ejemplo.mjs` crea una demostración nueva en una carpeta temporal (la ruta y cómo abrirla, en el puerto 4175, salen al final); `--rehacer` solo vuelve a crear una carpeta que el script marcó con `.demo-telarana`.
 
 ### Flujo de una incrustación
 
@@ -248,7 +248,7 @@ Resumen: la primera versión organiza lo que ya existe; la segunda busca que el 
 Salió de una mesa de expertos que el 2026-12-02 evaluó la primera versión con los seis sombreros de De Bono: arquitectura de software, desarrollo senior, liderazgo técnico, innovación, UX, UI, arquitectura de información, QA, seguridad, producto y DevOps. Lo que la mesa encontró en los archivos:
 
 - **El proyecto no está en git:** ni el código ni los ADR tienen historial.
-- **El vault de ejemplo se regenera:** `--rehacer` borra lo que se edite a mano.
+- **El vault de ejemplo se regenera:** `--rehacer` borra lo que se edite a mano. Resuelto en G-12.
 - **Hay dos versiones de la documentación:** `docs/` y el vault describen la aplicación por separado, con otra numeración de ADR (el 0004 del vault es el 0008 de `docs/adr/`).
 - **Faltan conexiones simples:** solo existen la incrustación `![[…]]`, la evidencia y el «lleva a»; no hay un link simple `[[…]]` ni relaciones con tipo entre recursos cualquiera.
 - **No hay forma de capturar** desde que se desactivó Teams.
@@ -263,7 +263,7 @@ Salió de una mesa de expertos que el 2026-12-02 evaluó la primera versión con
 | G6 · Pulir | Restaurar con anidados, notas rechazadas, accesibilidad, diseño | G-32 a G-37 | — |
 | G7 · Uso real y exploración | Material real, métricas, exportar, búsqueda por significado, celular | G-38 a G-42 | — |
 
-El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el vault sea vivo (D-06), y se hizo G-01. El proyecto ya está en un repositorio git local, todavía sin remoto. También se hizo G-02, la prueba que genera el vault; en su primera corrida encontró una incrustación rota en el vault. Sigue G-12: que `crear-ejemplo.mjs` no pueda escribir sobre el vault vivo.
+El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el vault sea vivo (D-06), y se hizo G-01. El proyecto ya está en un repositorio git local, todavía sin remoto. También se hizo G-02, la prueba que genera el vault; en su primera corrida encontró una incrustación rota en el vault. Después se hizo G-12: `crear-ejemplo.mjs` ya no puede escribir sobre el vault vivo. Siguen G-13 (una sola numeración de ADR) y, cuando se decida la D-07, G-14.
 
 ## Riesgos y dudas abiertas
 

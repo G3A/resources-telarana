@@ -1,27 +1,57 @@
-// Crea un vault de ejemplo: cómo se usaría Telaraña para construir este mismo proyecto desde cero,
+// Crea un vault de DEMOSTRACIÓN: cómo se usaría Telaraña para construir este mismo proyecto desde cero,
 // como un proyecto de software serio (visión, requisitos, arquitectura, decisiones, iteraciones, calidad).
 //
-// Uso:  node ejemplos/crear-ejemplo.mjs [carpeta]      (por defecto ejemplos/proyecto-desde-cero)
-//       node ejemplos/crear-ejemplo.mjs --rehacer      borra la carpeta de ejemplo y la vuelve a crear
+// El vault de la aplicación, ejemplos/proyecto-desde-cero/, nació de este script pero ahora es VIVO (D-06):
+// se edita con la aplicación y se versiona en git. Este script nunca escribe sobre él ni sobre datos/ (G-12).
 //
-// No escribe archivos a mano: levanta el servidor sobre la carpeta del ejemplo y usa su API,
-// igual que la interfaz. Así el formato es exactamente el que la aplicación espera. Nunca toca datos/.
+// Uso:  node ejemplos/crear-ejemplo.mjs                    crea la demostración en una carpeta temporal nueva
+//       node ejemplos/crear-ejemplo.mjs <carpeta>          en esa carpeta, si no existe o está vacía
+//       node ejemplos/crear-ejemplo.mjs <carpeta> --rehacer  la borra y la vuelve a crear, solo si es una demostración
+//                                                          creada por este script (lleva el archivo .demo-telarana)
+//
+// No escribe archivos a mano: levanta el servidor sobre la carpeta y usa su API, igual que la interfaz.
+// Así el formato es exactamente el que la aplicación espera.
 
 import path from 'node:path';
-import { rm, access } from 'node:fs/promises';
+import os from 'node:os';
+import { rm, readdir, mkdtemp, mkdir, writeFile, access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { iniciar } from '../servidor.mjs';
 import { futurosDe } from '../web/futuros.js';
 
 const RAIZ = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const MARCA = '.demo-telarana';
+const PROTEGIDAS = [
+  [path.join(RAIZ, 'ejemplos', 'proyecto-desde-cero'), 'es el vault vivo de la aplicación (D-06): se edita con la aplicación, no se regenera'],
+  [path.join(RAIZ, 'datos'), 'es la carpeta de tus datos reales'],
+  [RAIZ, 'es la raíz del proyecto'],
+];
 const args = process.argv.slice(2);
 const rehacer = args.includes('--rehacer');
-const destino = path.resolve(args.find((a) => !a.startsWith('--')) ?? path.join(RAIZ, 'ejemplos', 'proyecto-desde-cero'));
+const pedida = args.find((a) => !a.startsWith('--'));
+const mismaRuta = (a, b) => path.relative(a, b) === '';
+const dentroDe = (padre, hijo) => { const r = path.relative(padre, hijo); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+const negar = (motivo) => { console.error(`No se crea la demostración: ${motivo}.`); process.exit(1); };
 
-if (destino === path.join(RAIZ, 'datos')) { console.error('No: esa es la carpeta de tus datos reales.'); process.exit(1); }
-const yaExiste = await access(destino).then(() => true, () => false);
-if (yaExiste && !rehacer) { console.error(`Ya existe ${destino}. Usa --rehacer para borrarla y crearla de nuevo.`); process.exit(1); }
-if (yaExiste) await rm(destino, { recursive: true, force: true });
+let destino;
+if (!pedida) {
+  if (rehacer) negar('--rehacer necesita la carpeta de una demostración anterior');
+  destino = await mkdtemp(path.join(os.tmpdir(), 'telarana-demo-'));
+} else {
+  destino = path.resolve(pedida);
+  for (const [protegida, porque] of PROTEGIDAS) {
+    if (protegida === RAIZ ? mismaRuta(protegida, destino) : dentroDe(protegida, destino)) negar(`${destino} ${porque}`);
+  }
+  const contenido = await readdir(destino).catch(() => null); // null: no existe
+  if (contenido?.length) {
+    if (!rehacer) negar(`${destino} ya tiene archivos. Usa --rehacer si es una demostración anterior`);
+    const esDemo = await access(path.join(destino, MARCA)).then(() => true, () => false);
+    if (!esDemo) negar(`${destino} no es una demostración creada por este script (le falta ${MARCA}); no se borra`);
+    await rm(destino, { recursive: true, force: true });
+  }
+}
+await mkdir(destino, { recursive: true });
+await writeFile(path.join(destino, MARCA), 'Vault de demostración creado por ejemplos/crear-ejemplo.mjs. Se puede rehacer con --rehacer.\n', 'utf8');
 
 const srv = await iniciar({ datos: destino, puerto: 0, vistaPrevia: async () => { throw new Error('sin red en el ejemplo'); } });
 
@@ -719,6 +749,6 @@ ${ref(alcance, 'Alcance', '#Must')}
 const total = (await api('/api/recursos', undefined, 'GET')).length;
 await srv.cerrar();
 console.log(`Listo: ${total} recursos en ${destino}`);
-console.log('Para abrirlo:');
-console.log(`  $env:TELARANA_DATOS="${path.relative(RAIZ, destino) || destino}"; $env:TELARANA_PUERTO="4174"; node servidor.mjs`);
-console.log('  y luego http://127.0.0.1:4174');
+console.log('Para abrirlo (desde la raíz del proyecto):');
+console.log(`  $env:TELARANA_DATOS="${dentroDe(RAIZ, destino) ? path.relative(RAIZ, destino) : destino}"; $env:TELARANA_PUERTO="4175"; node servidor.mjs`);
+console.log('  y luego http://127.0.0.1:4175');
