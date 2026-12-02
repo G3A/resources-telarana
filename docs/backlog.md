@@ -6,7 +6,7 @@ Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado
 
 - **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
 - **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
-- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 103 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 144 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
+- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 107 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 144 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
 - **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
 
 ## Definición de «hecho»
@@ -427,13 +427,43 @@ Lo vistoso (grafo, IA, modo oscuro) va después y se justifica con el uso (G6 y 
 2. *Dado* una prueba que falla, *entonces* el commit queda marcado en rojo con el nombre de la prueba.
 3. La integración no instala dependencias: solo Node.
 
-#### G-04 · Respaldo automático antes de un script que escribe — `Pendiente` · M · DevOps
+#### G-04 · Respaldo automático antes de un script que escribe — `Hecha` · M · DevOps
 
-Lo pidió la retrospectiva de la iteración 1 del vault y hoy se hace a mano.
+Lo pidió la retrospectiva de la iteración 1 del vault. Hasta ahora se hacía a mano.
 
 1. *Dado* `unir.mjs --aplicar` o `clasificar.mjs --aplicar`, *cuando* empiezan, *entonces* copian `recursos/` e `imagenes/` a `respaldos/<script>-<fecha>/` antes de escribir.
 2. *Dado* que el respaldo falla (disco lleno, sin permiso), *entonces* el script se detiene sin escribir nada.
 3. *Dado* más de 10 respaldos del mismo script, *entonces* el script avisa cuánto ocupan; no borra ninguno por su cuenta.
+
+**Hecho el 2026-12-02.** Lo hace el módulo nuevo `respaldo.mjs`:
+
+- Copia `recursos/` e `imagenes/` a `respaldos/<script>-AAAAMMDD-HHMMSS/`.
+- Comprueba que la copia tenga la misma cantidad de archivos y de bytes.
+- Deja un `LEEME.txt` que dice de qué carpeta salió y cómo volver a ese estado.
+- Si algo falla, el script termina con «No se pudo hacer el respaldo… No se escribió nada.».
+
+Cuándo respalda cada script:
+
+| Script | Cuándo respalda |
+|---|---|
+| `unir.mjs --aplicar` | Si hay algo que unir o retirar |
+| `clasificar.mjs --aplicar` | Si hay algo que clasificar |
+| `enriquecer.mjs` | Si hay links por consultar; también reescribe recursos, aunque los criterios no lo nombraban |
+
+Una simulación (sin `--aplicar`) no respalda. `extraer.mjs` no respalda, porque solo agrega archivos nuevos y nunca sobrescribe.
+
+Los respaldos van a `respaldos/` de la raíz, que está fuera de git, o a la carpeta de `TELARANA_RESPALDOS`. Las pruebas usan esa variable para no tocar los respaldos del proyecto.
+
+**Comprobado:** 4 pruebas en `pruebas/respaldo.test.mjs` (la suite tiene 107):
+
+- que la copia queda igual a como estaban los archivos antes de escribir, incluida la imagen;
+- que `clasificar.mjs` respalda con `--aplicar` y no en la simulación;
+- que un respaldo imposible (la carpeta de respaldos es un archivo) detiene `unir.mjs` sin escribir ni crear la papelera;
+- que con 12 respaldos de `unir` se avisa del tamaño, no se borra ninguno y los de otro script no cuentan.
+
+`enriquecer.mjs` no tiene prueba propia porque consultaría internet. Usa la misma función, llamada antes del primer guardado.
+
+La nota «Respaldos y recuperación» del vault vivo se actualizó con la API para describir el respaldo automático.
 
 #### G-05 · Operaciones de varios archivos que se recuperan si se cortan — `Pendiente` · M · Chief architect
 

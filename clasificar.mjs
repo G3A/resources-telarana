@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nombreSeguro } from './extraer.mjs';
 import { leerRecurso, escribirRecurso } from './servidor.mjs';
+import { respaldar } from './respaldo.mjs';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const DIR = path.join(process.env.TELARANA_DATOS ? path.resolve(process.env.TELARANA_DATOS) : path.join(RAIZ, 'datos'), 'recursos');
@@ -117,7 +118,11 @@ if (process.argv.includes('--muestra')) {
   for (const x of sinTema.filter((s) => s.r.campos.tipo !== 'imagen').slice(0, 60)) console.log('  ·', normal(x.r.campos.titulo).slice(0, 62), '|', (() => { try { return new URL(x.r.campos.url).hostname; } catch { return ''; } })());
 }
 
-if (aplicar) {
+if (aplicar && asignado.size) {
+  try {
+    const { carpeta } = await respaldar(path.dirname(DIR), 'clasificar');
+    console.log(`Respaldo: ${carpeta}`);
+  } catch (e) { console.error(e.message); process.exit(1); }
   const guardar = async (archivo, recurso) => {
     const destino = path.join(DIR, archivo);
     await writeFile(`${destino}.tmp`, escribirRecurso(recurso), 'utf8');

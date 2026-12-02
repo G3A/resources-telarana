@@ -7,7 +7,7 @@ metacampos: {"estado":"vigente"}
 creado: "2026-12-02T19:58:53.818Z"
 ---
 
-- Antes de correr un script que escribe, copiar `datos/recursos` e `datos/imagenes` a `respaldos/<nombre>-<fecha>/`.
+- `unir.mjs`, `clasificar.mjs` y `enriquecer.mjs` copian solos `recursos/` e `imagenes/` a `respaldos/<script>-<fecha>/` antes de escribir; si la copia falla, no escriben nada. Con más de 10 respaldos de un script avisan cuánto ocupan, sin borrar ninguno.
 - Eliminar nunca borra: mueve a `_papelera`. Solo la vista «Papelera» borra del disco.
 - Recuperar un respaldo: detener el servidor, copiar la carpeta de vuelta, arrancar.
 

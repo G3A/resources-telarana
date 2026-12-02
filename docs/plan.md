@@ -26,7 +26,7 @@ Tener en un solo lugar los links, textos e imágenes que el usuario se envió a 
 | 9d · Mitigar los riesgos de esas correcciones | Fichas «En:» para acotar la lista de un tema grande a lo directo o a un subtema; el extracto nombra lo incrustado («Título» o «Título › Sección»); PDF de varias páginas comprobado incrustado y en otra pestaña; la verificación de interfaz trae sus propios datos de prueba | Hechas el 2026-12-02 en la noche; 99 pruebas y 144 de 144 comprobaciones en Edge |
 | 10 · Telaraña | Vista de grafo | Pospuesta por el usuario el 2026-12-02: se retoma cuando haya una pregunta que el árbol no resuelva |
 | Diferido | Motor de funciones, conexiones, código como datos, «Convertir en producto» | Solo diseñado ([ADR 0009](adr/0009-alcance-de-la-primera-version.md)) |
-| **V2** · Que el conocimiento evolucione | Proteger lo construido, una sola fuente entre `docs/` y el vault, links y relaciones con tipo, captura, tiempo y repaso | Definida el 2026-12-02 en la noche: 42 historias en el bloque G del [backlog](backlog.md). Hechas G-01 (el proyecto en git), G-02 (prueba que genera el vault), G-11 y G-12 (el vault vivo ya no se regenera). D-05 y D-06 tomadas; quedan abiertas D-07 a D-10 y confirmar el alcance de la D-04 |
+| **V2** · Que el conocimiento evolucione | Proteger lo construido, una sola fuente entre `docs/` y el vault, links y relaciones con tipo, captura, tiempo y repaso | Definida el 2026-12-02 en la noche: 42 historias en el bloque G del [backlog](backlog.md). Hechas G-01 (el proyecto en git), G-02 (prueba que genera el vault), G-04 (respaldo automático en los scripts), G-11 y G-12 (el vault vivo ya no se regenera); G-13 a medias. D-05 y D-06 tomadas; quedan abiertas D-07 a D-10 y confirmar el alcance de la D-04 |
 
 ## Los datos hoy
 
@@ -102,6 +102,7 @@ flowchart LR
 | `enriquecer.mjs` | Trae la vista previa de los links (`--reintentar`, `--prueba <url>`) |
 | `unir.mjs` | Une duplicados y mensajes citados (`--aplicar`) |
 | `clasificar.mjs` | Clasifica la Bandeja por temas (`--aplicar`, `--muestra`) |
+| `respaldo.mjs` | Lo usan `unir`, `clasificar` y `enriquecer`: copia `recursos/` e `imagenes/` a `respaldos/<script>-<fecha>/` antes de escribir y se detiene si la copia falla (G-04). `TELARANA_RESPALDOS` cambia la carpeta |
 | `package.json` | Sin dependencias: declara que los `.js` son módulos ES y los comandos `npm start` y `npm test` |
 | `.gitignore`, `.gitattributes` | Lo que no entra al repositorio (`datos/`, `respaldos/`, `.playwright-cli/`) y finales de línea LF, con PDF e imágenes como binarios |
 | `datos/` | `recursos/`, `imagenes/`, `archivos/` (PDF subidos), `_crudo/`, `_papelera/`, `_sincronizacion.json` |
@@ -135,7 +136,7 @@ El cuerpo es Markdown y puede incrustar otros recursos: `![[id|Título]]` (todo)
 
 ## Cómo se prueba
 
-- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 103 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`. `pruebas/ejemplo.test.mjs` genera un vault de demostración completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota (G-02). También comprueba que el script no puede escribir sobre el vault vivo (G-12).
+- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 107 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`. `pruebas/ejemplo.test.mjs` genera un vault de demostración completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota (G-02). También comprueba que el script no puede escribir sobre el vault vivo (G-12).
 - **Interfaz:** `node pruebas/interfaz/preparar.mjs` copia los datos y da los pasos para correr 144 comprobaciones en Edge con playwright-cli ([detalle](../pruebas/interfaz/LEEME.md)). Última corrida: 2026-12-02 en la noche, 144 de 144. La copia lleva datos de prueba agregados (relleno en la Bandeja, un tema con recursos «por cercanía» y una imagen en la papelera), así no depende de cómo estén los datos reales.
 - **Vault de ejemplo:** es vivo y no se regenera. Para abrirlo: `$env:TELARANA_DATOS="ejemplos\proyecto-desde-cero"; $env:TELARANA_PUERTO="4174"; node servidor.mjs`. `node ejemplos/crear-ejemplo.mjs` crea una demostración nueva en una carpeta temporal (la ruta y cómo abrirla, en el puerto 4175, salen al final); `--rehacer` solo vuelve a crear una carpeta que el script marcó con `.demo-telarana`.
 
@@ -280,4 +281,4 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 - **Sin framework puede no alcanzar para lo que viene:** el árbol de Futuros con nodos compartidos y el grafo pueden necesitar una librería ([ADR 0002](adr/0002-sin-framework-ni-dependencias.md)).
 - **Las sugerencias comparan palabras, no significados:** no encuentran sinónimos ni traducciones, y una etapa con un título genérico trae sugerencias flojas. Lo ocultado con «No sirve» vuelve al recargar la página.
 - **Decisiones pendientes del usuario:** si usará la aplicación en más de un computador, y las de la versión 2 (D-07 a D-10).
-- **`datos/` está fuera de git (D-05):** sus únicas copias son las de `respaldos/`, que se hacen a mano hasta G-04.
+- **`datos/` está fuera de git (D-05):** sus únicas copias son las de `respaldos/`. Desde G-04, los scripts que escriben las hacen solos; lo que se cambia desde la interfaz no se respalda, solo va a la papelera al eliminar.

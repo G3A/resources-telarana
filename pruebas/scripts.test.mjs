@@ -110,7 +110,8 @@ test('unir.mjs sin --aplicar no escribe nada', async () => {
 test('unir.mjs --aplicar deja un recurso por dirección y manda la copia a la papelera', async () => {
   const datos = await carpetaDePrueba(duplicados());
   try {
-    await ejecutar(process.execPath, [path.join(RAIZ, 'unir.mjs'), '--aplicar'], { env: { ...process.env, TELARANA_DATOS: datos } });
+    // El respaldo de G-04 va a una carpeta dentro de la temporal, nunca a respaldos/ del proyecto.
+    await ejecutar(process.execPath, [path.join(RAIZ, 'unir.mjs'), '--aplicar'], { env: { ...process.env, TELARANA_DATOS: datos, TELARANA_RESPALDOS: path.join(datos, '_respaldos-prueba') } });
     assert.deepEqual((await readdir(path.join(datos, 'recursos'))).sort(), ['hijo.md', 'tema.md', 'viejo.md']);
     assert.deepEqual(await readdir(path.join(datos, '_papelera')), ['nuevo.md']);
     const unido = leerRecurso(await readFile(path.join(datos, 'recursos', 'viejo.md'), 'utf8'));

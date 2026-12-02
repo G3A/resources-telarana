@@ -11,6 +11,7 @@ import https from 'node:https';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decodificar, tituloDeUrl } from './extraer.mjs';
 import { leerRecurso, escribirRecurso } from './servidor.mjs';
+import { respaldar } from './respaldo.mjs';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const DIR_RECURSOS = path.join(process.env.TELARANA_DATOS ? path.resolve(process.env.TELARANA_DATOS) : path.join(RAIZ, 'datos'), 'recursos');
@@ -195,6 +196,7 @@ async function principal() {
 
   const total = [...pendientes.values()].reduce((a, l) => a + l.length, 0);
   console.log(`Links: ${cuenta.links} · por consultar: ${total} en ${pendientes.size} sitios`);
+  if (total) console.log(`Respaldo: ${(await respaldar(path.dirname(DIR_RECURSOS), 'enriquecer')).carpeta}`); // si falla, principal() se detiene antes de escribir
   const memoria = new Map(); // una misma dirección repetida se consulta una sola vez
   let hechos = 0;
 

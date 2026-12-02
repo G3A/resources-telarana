@@ -663,7 +663,7 @@ Un cambio en \`servidor.mjs\` exige reiniciar; un cambio en \`web/\` basta con C
 `, { estado: 'vigente' });
 await nota('Respaldos y recuperación', [T.entrega], `# Respaldos y recuperación
 
-- Antes de correr un script que escribe, copiar \`datos/recursos\` e \`datos/imagenes\` a \`respaldos/<nombre>-<fecha>/\`.
+- \`unir.mjs\`, \`clasificar.mjs\` y \`enriquecer.mjs\` copian solos \`recursos/\` e \`imagenes/\` a \`respaldos/<script>-<fecha>/\` antes de escribir; si la copia falla, no escriben nada. Con más de 10 respaldos de un script avisan cuánto ocupan, sin borrar ninguno.
 - Eliminar nunca borra: mueve a \`_papelera\`. Solo la vista «Papelera» borra del disco.
 - Recuperar un respaldo: detener el servidor, copiar la carpeta de vuelta, arrancar.
 
