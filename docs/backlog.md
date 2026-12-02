@@ -641,6 +641,11 @@ Es la pregunta que el árbol no responde y que destraba el bloque F: «¿qué hi
 - **Huecos:** historias sin tareas (salvo pospuestas, descartadas o canceladas), ADR sin evidencia en sus etapas, y tareas «hecha» sin una prueba que las verifique a ellas o a su historia.
 - **Interfaz:** el árbol tiene la entrada «Huecos» con el total. La vista lista los tres grupos con su regla, y cada caso abre su detalle. La historia muestra «Trazabilidad» (tareas, pruebas que la cubren y ADR de los que depende) y la tarea muestra su historia. Nada se guarda: conectar lo que faltaba saca el caso de la vista.
 - **En el vault vivo** marca 10 tareas hechas sin prueba: el proyecto tiene pruebas, pero no están registradas como recursos. No hay historias sin tareas (la HU-07 está pospuesta) ni ADR sin evidencia.
+- **Actualización del 2026-12-02:** se registraron en el vault, en «05 · Calidad», las cuatro pruebas reales que verifican tareas: `scripts.test.mjs`, `markdown.test.mjs`, `futuros.test.mjs` e `interfaz/verificar.js`. Llevan `rol: prueba` y «Verifica a» hacia 8 tareas, y «Estrategia de pruebas» las enlaza con `[[…]]`. Los huecos bajaron de 10 a 2, y los 2 que quedan son reales:
+  - `clasificar.mjs` no tiene pruebas de sus reglas (G-08);
+  - la «Prueba de acceso a Graph» fue un experimento manual sin prueba repetible.
+
+  No se conectaron a nada que no las verifique.
 
 **Comprobado:**
 
