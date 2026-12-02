@@ -799,7 +799,10 @@ async function atender(req, res) {
     if (typeof direccion !== 'string' || !/^https?:\/\//i.test(direccion)) throw new Rechazo('La dirección debe empezar por http:// o https://');
     if (!esDireccionPublica(direccion) || exigeSesion(direccion)) return json(res, 200, { consultada: false, motivo: 'La dirección es interna o exige iniciar sesión: no se consultó.' });
     try { return json(res, 200, { consultada: true, vista: await obtenerVista(direccion) }); }
-    catch (e) { return json(res, 200, { consultada: true, error: e.name === 'TimeoutError' ? 'la página no respondió a tiempo' : String(e.message).slice(0, 120) }); }
+    catch (e) {
+      // El nombre parecía público pero resolvió a una red interna (G-07): no se llegó a conectar.
+      if (e.code === 'NO_PUBLICA') return json(res, 200, { consultada: false, motivo: 'La dirección apunta a una red interna: no se consultó.' });
+      return json(res, 200, { consultada: true, error: e.name === 'TimeoutError' ? 'la página no respondió a tiempo' : String(e.message).slice(0, 120) }); }
   }
   const deBloque = ruta.match(/^\/api\/recursos\/([^/]+)\/bloque$/);
   if (deBloque && req.method === 'POST') {

@@ -6,7 +6,7 @@ Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado
 
 - **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
 - **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
-- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 153 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 171 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
+- **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 163 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 171 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
 - **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
 
 ## Definición de «hecho»
@@ -477,11 +477,31 @@ La nota «Respaldos y recuperación» del vault vivo se actualizó con la API pa
 2. *Dado* anidar, mover o editar título, padres, metacampos o notas, *cuando* pulso «Deshacer», *entonces* el recurso vuelve a como estaba.
 3. *Dado* un recurso que cambió después de la operación, *cuando* intento deshacerla, *entonces* se rechaza con un mensaje en vez de pisar el cambio nuevo.
 
-#### G-07 · Filtro de direcciones internas por IP resuelta — `Pendiente` · M · Seguridad
+#### G-07 · Filtro de direcciones internas por IP resuelta — `Hecha` · M · Seguridad
 
 1. *Dado* un nombre público que resuelve a `127.0.0.1`, `10.x`, `192.168.x` o `169.254.x`, *cuando* pido «Traer datos de la página», *entonces* se rechaza.
 2. *Dado* un nombre validado, *entonces* la conexión se hace a la misma IP que se validó, no a una segunda resolución.
 3. Pruebas automáticas cubren los dos criterios con un resolvedor simulado, sin salir a internet.
+
+**Hecho el 2026-12-02** ([ADR 0010](adr/0010-papelera-creacion-y-subidas-desde-la-interfaz.md), ampliado). En `enriquecer.mjs`, que usan tanto el servidor como el script:
+
+- `esIpPublica` clasifica una IP: además de las cuatro redes del criterio, rechaza `0.x`, `172.16–31.x`, `100.64/10`, `192.0.0/24`, multidifusión, y en IPv6 `::1`, `fc00::/7`, `fe80::/10`, `ff00::/8`, todo lo que empieza en `0000` y las IPv4 dentro de IPv6.
+- `resolverPublica` resuelve el nombre una vez y rechaza si alguna de sus IP es interna.
+- `pedir` deja `fetch` y conecta con `http`/`https` y un `lookup` fijo (`lookupFijo`), que entrega la IP validada sin volver a resolver. Cada redirección se valida de nuevo.
+- El servidor responde «La dirección apunta a una red interna: no se consultó.»; la interfaz muestra ese motivo como ya mostraba el de un nombre interno.
+
+**Comprobado:**
+
+- 10 pruebas en `pruebas/direcciones.test.mjs` (la suite tiene 163), con un resolvedor y un `http` simulados:
+  - la tabla de IP públicas e internas;
+  - un nombre público que resuelve a cada red interna se rechaza, y basta una respuesta interna entre varias;
+  - `pedir` no llega a conectar;
+  - con un DNS que responde una IP pública y después `127.0.0.1`, se resuelve una sola vez y se conecta a la pública;
+  - una redirección hacia un nombre interno se rechaza sin conectar;
+  - `/api/vista-previa` responde «no se consultó».
+- Una prueba con el `http` real de Node contra un servidor local: con `lookupFijo`, un nombre que no existe en ningún DNS llega a la IP fijada y la cabecera `Host` conserva el nombre.
+- En Edge, una corrida completa de `verificar.js` tras el cambio: 171 de 171, incluida C-03.1, que trae la vista previa de example.com por el servidor.
+- Contra internet, con `node enriquecer.mjs --prueba`: example.com, GitHub (también desde `http://`, con redirección), un canal de YouTube (cabeceras grandes) y un video por oEmbed dan su vista previa como antes.
 
 #### G-08 · Pruebas de `clasificar.mjs` y de `unir.mjs` por funciones — `Hecha` · M · QA, Desarrollador senior
 

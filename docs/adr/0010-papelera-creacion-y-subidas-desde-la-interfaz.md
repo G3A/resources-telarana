@@ -26,4 +26,24 @@ Hasta ahora la aplicación solo organizaba lo importado de Teams: no se podía b
 - La papelera crece con cada eliminación hasta que el usuario la vacía.
 - La opción «quedan en la Bandeja» solo quita el padre eliminado; un hijo con otro padre sigue en ese otro tema.
 - El servidor ahora recibe archivos y hace peticiones salientes: las protecciones del [ADR 0008](0008-seguridad-del-servidor-local.md) siguen aplicando (cabecera propia, anfitrión, origen) y se suman el límite de tamaño y la verificación del tipo real.
-- La comprobación de dirección pública se hace sobre el nombre, no sobre la IP a la que resuelve: un nombre público que apunte a una dirección interna pasaría el filtro. Es el mismo límite que ya tenía `enriquecer.mjs`.
+- ~~La comprobación de dirección pública se hace sobre el nombre, no sobre la IP a la que resuelve: un nombre público que apunte a una dirección interna pasaría el filtro. Es el mismo límite que ya tenía `enriquecer.mjs`.~~ Resuelto el 2026-12-02 (G-07); ver «Ampliación».
+
+## Ampliación del 2026-12-02 · filtro por la IP resuelta (G-07)
+
+**Contexto.** El filtro miraba solo el nombre. Un nombre público podía resolver a `127.0.0.1` o a la red interna, y `fetch` volvía a resolverlo al conectar: aunque se validara la IP antes, el DNS podía responder otra cosa en la conexión (*DNS rebinding*).
+
+**Decisión.** En cada salto (la dirección pedida y cada redirección), `enriquecer.mjs`:
+
+1. valida el nombre como antes;
+2. lo resuelve una vez y rechaza si **alguna** de las IP es interna, reservada o de multidifusión, en IPv4 o IPv6, incluidas las IPv4 dentro de IPv6;
+3. conecta a la primera IP validada con `http`/`https` de Node y una opción `lookup` que entrega esa IP sin volver a resolver. El TLS y la cabecera `Host` siguen usando el nombre.
+
+Se dejó `fetch` porque no permite fijar la IP sin agregar el paquete `undici`, y el proyecto no tiene dependencias ([ADR 0002](0002-sin-framework-ni-dependencias.md)). Si el nombre resuelve a una red interna, «Traer datos de la página» responde «La dirección apunta a una red interna: no se consultó.», igual que con un nombre interno.
+
+**Consecuencias.**
+
+- Ni la interfaz ni `enriquecer.mjs` pueden llegar a una dirección interna por un nombre público, ni siquiera con un DNS que cambie de respuesta.
+- La petición usa HTTP/1.1 sin compresión, como ya hacía la vía de respaldo para cabeceras grandes (YouTube). Se comprobó contra example.com, GitHub (con redirección) y YouTube.
+- El tiempo límite pasa a ser de inactividad del socket (12 s), no del total de la petición.
+- Un proxy del sistema no se usa: tampoco lo usaba `fetch`.
+- Pruebas: `pruebas/direcciones.test.mjs`, con un resolvedor simulado y sin salir a internet.

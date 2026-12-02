@@ -8,6 +8,7 @@ import { readdir, readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
 import https from 'node:https';
+import dns from 'node:dns/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decodificar, tituloDeUrl } from './extraer.mjs';
 import { leerRecurso, escribirRecurso } from './servidor.mjs';
@@ -78,10 +79,58 @@ export function tituloDeducido(url) {
   return (texto[0].toUpperCase() + texto.slice(1)).slice(0, 200);
 }
 
-function pedirClasico(url, cabeceras) {
+// ---------- Filtro por la IP resuelta (G-07) ----------
+// El nombre puede parecer público y resolver a una dirección interna (o cambiar de respuesta entre la
+// validación y la conexión). Por eso se valida cada IP a la que resuelve, y se conecta a la misma IP validada.
+
+const ipv4 = (s) => { const m = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/); return m && m.slice(1).every((x) => Number(x) <= 255) ? m.slice(1).map(Number) : null; };
+
+export function esIpPublica(ip) {
+  const s = String(ip).toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '');
+  const v4 = ipv4(s);
+  if (v4) {
+    const [a, b] = v4;
+    return !(a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
+      || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0 && v4[2] === 0) || a >= 224);
+  }
+  if (!s.includes(':')) return false;
+  const mapeada = s.match(/^::ffff:(?:0:)?(\d+\.\d+\.\d+\.\d+)$/); // IPv4 dentro de IPv6
+  if (mapeada) return esIpPublica(mapeada[1]);
+  const primero = parseInt(s.split(':')[0] || '0', 16);
+  if (primero === 0) return false; // ::, ::1, ::a.b.c.d y las demás reservadas que empiezan en 0000
+  if ((primero & 0xfe00) === 0xfc00 || (primero & 0xffc0) === 0xfe80 || (primero & 0xff00) === 0xff00) return false; // única local, enlace local, multidifusión
+  if (/^::ffff:[0-9a-f]+:[0-9a-f]+$/.test(s) || /^64:ff9b::/.test(s)) return false; // mapeadas en hexadecimal o traducidas: no se arriesga
+  return true;
+}
+
+// Resuelve el nombre y devuelve la primera IP, solo si todas las que da son públicas.
+// buscar: (nombre) => Promise<[{ address, family }]>, como dns.promises.lookup con { all: true }.
+export const buscarDns = (nombre) => dns.lookup(nombre, { all: true, verbatim: true });
+export async function resolverPublica(nombre, buscar = buscarDns) {
+  const limpio = nombre.replace(/^\[|\]$/g, '');
+  if (ipv4(limpio) || limpio.includes(':')) {
+    if (!esIpPublica(limpio)) throw noPublica();
+    return { address: limpio, family: limpio.includes(':') ? 6 : 4 };
+  }
+  let respuestas;
+  try { respuestas = await buscar(limpio); } catch (e) { throw new Error(`sin conexión (${e.code ?? e.message})`); }
+  if (!respuestas?.length) throw new Error('sin conexión (el nombre no resuelve)');
+  if (respuestas.some((r) => !esIpPublica(r.address))) throw noPublica();
+  return { address: respuestas[0].address, family: respuestas[0].family };
+}
+const noPublica = () => Object.assign(new Error('dirección no pública'), { code: 'NO_PUBLICA' });
+
+// lookup para http/https que siempre entrega la IP ya validada, sin volver a resolver.
+export const lookupFijo = ({ address, family }) => (_nombre, opciones, cb) => {
+  if (typeof opciones === 'function') { cb = opciones; opciones = {}; }
+  if (opciones?.all) cb(null, [{ address, family }]);
+  else cb(null, address, family);
+};
+
+function pedirClasico(url, cabeceras, ip, modulos = { http, https }) {
   return new Promise((resolver, rechazar) => {
-    const modulo = url.startsWith('https:') ? https : http;
-    const req = modulo.get(url, { maxHeaderSize: 131_072, timeout: 12_000, headers: cabeceras }, (res) => {
+    const modulo = url.startsWith('https:') ? modulos.https : modulos.http;
+    const req = modulo.get(url, { maxHeaderSize: 131_072, timeout: 12_000, headers: cabeceras, lookup: lookupFijo(ip) }, (res) => {
       res.cancel = async () => { res.destroy(); };
       resolver({
         status: res.statusCode,
@@ -96,19 +145,20 @@ function pedirClasico(url, cabeceras) {
   });
 }
 
-async function pedir(url, acepta) {
+// Pide la dirección siguiendo hasta 5 redirecciones. En cada salto valida el nombre, lo resuelve una vez,
+// valida cada IP y conecta a la validada (G-07). opciones.buscar y opciones.modulos permiten probarlo sin red.
+export async function pedir(url, acepta, { buscar = buscarDns, modulos } = {}) {
   let actual = url;
   for (let salto = 0; salto < 6; salto++) {
-    if (!esDireccionPublica(actual)) throw new Error('dirección no pública');
+    if (!esDireccionPublica(actual)) throw noPublica();
+    const ip = await resolverPublica(new URL(actual).hostname, buscar);
     const cabeceras = { 'User-Agent': AGENTE, Accept: acepta, 'Accept-Language': 'es,en;q=0.8' };
     let r;
     try {
-      r = await fetch(actual, { redirect: 'manual', signal: AbortSignal.timeout(12_000), headers: cabeceras });
+      r = await pedirClasico(actual, cabeceras, ip, modulos);
     } catch (e) {
-      // Algunos sitios (YouTube) responden con cabeceras más grandes de lo que fetch acepta.
-      if (e.cause?.code === 'UND_ERR_HEADERS_OVERFLOW') r = await pedirClasico(actual, cabeceras);
-      else if (e.name === 'TimeoutError') throw e;
-      else throw new Error(`sin conexión (${e.cause?.code ?? e.message})`);
+      if (e.name === 'TimeoutError') throw e;
+      throw new Error(`sin conexión (${e.code ?? e.message})`);
     }
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
       await r.body?.cancel();
@@ -139,20 +189,20 @@ async function leerLimitado(r) {
   try { return new TextDecoder(declarado).decode(bytes); } catch { return bytes.toString('utf8'); }
 }
 
-export async function obtenerVistaPrevia(url) {
+export async function obtenerVistaPrevia(url, opciones = {}) {
   const u = new URL(url);
   const anfitrion = u.hostname.replace(/^www\./, '').toLowerCase();
   const esVideo = anfitrion === 'youtu.be' || (['youtube.com', 'm.youtube.com'].includes(anfitrion) && /^\/(watch|shorts|live|embed|playlist)\b/.test(u.pathname));
   if (esVideo) {
     // YouTube ofrece los datos de un video por un servicio público, más confiable que leer su página.
-    const r = await pedir(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`, 'application/json');
+    const r = await pedir(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`, 'application/json', opciones);
     if (r.ok) {
       const d = await r.json();
       return { titulo: String(d.title ?? '').slice(0, 300), descripcion: d.author_name ? `Canal: ${d.author_name}` : '', sitio: 'YouTube' };
     }
     await r.body?.cancel(); // un canal o un video restringido no está en ese servicio: se intenta con la página
   }
-  const r = await pedir(url, 'text/html,application/xhtml+xml');
+  const r = await pedir(url, 'text/html,application/xhtml+xml', opciones);
   if (!r.ok) { await r.body?.cancel(); throw new Error(`estado ${r.status}`); }
   const tipo = (r.headers.get('content-type') ?? '').toLowerCase();
   if (!tipo.includes('html')) { await r.body?.cancel(); throw new Error(`no es una página (${tipo.split(';')[0] || 'tipo desconocido'})`); }
