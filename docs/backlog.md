@@ -747,11 +747,26 @@ Es el bloque F (F-A a F-C), con la pregunta que pedía su posposición ya defini
   - la disposición: centro, anillos, separación y que sea determinista.
 - 6 comprobaciones nuevas en Edge (F-A, F-B ×2, F-C ×2 y 420 px): la corrida completa dio 171 de 171.
 
-#### G-20 · Metacampos con tipo y vistas guardadas — `Pendiente` · M · Desarrollador senior, Arquitectura de información
+#### G-20 · Metacampos con tipo y vistas guardadas — `Hecha` · M · Desarrollador senior, Arquitectura de información
 
 1. *Dado* un metacampo, *cuando* le asigno un tipo (texto, número, fecha o lista), *entonces* los valores que no calzan se marcan sin borrarse (por ejemplo `puntos: "?"`).
 2. *Dado* el buscador, *cuando* escribo `estado:pendiente iteracion:3`, *entonces* filtra por esos metacampos, y `horas>4` compara como número.
 3. *Dado* una búsqueda, *cuando* la guardo con un nombre, *entonces* aparece en el árbol y se recalcula cada vez que la abro.
+
+**Hecho el 2026-12-02**, con el [ADR 0017](adr/0017-metacampos-con-tipo-y-vistas-guardadas.md). El usuario eligió guardar las vistas en un archivo JSON (no como recursos) y que `clave:valor` signifique «contiene».
+
+- **Reglas:** `web/metacampos.js`, sin DOM. Reconoce números y fechas, decide si un valor calza, separa los filtros del texto libre y compara.
+- **Servidor:** `_metacampos.json` y `_vistas.json` en la carpeta de datos, escritos de forma atómica. Si uno está dañado, se avisa y no se escribe encima.
+- **Interfaz:**
+  - en el detalle, un valor que no calza se marca en el campo y con una línea que dice por qué; una lista sugiere sus valores;
+  - «Tipos de metacampos…» (en el detalle) asigna o quita el tipo de cada nombre en uso y lista lo que no calza, con un link a cada recurso;
+  - el buscador acepta `clave:valor`, `>`, `<`, `>=`, `<=` y comillas;
+  - «Guardar como vista» aparece al buscar en todo, en un tema o dentro de otra vista. La vista queda en «Vistas» del árbol, con su cantidad, y en su lista se puede editar o eliminar.
+
+**Comprobado:**
+
+- 13 pruebas automáticas en `pruebas/metacampos.test.mjs` (la suite tiene 176): las reglas (números, fechas, calzar, limpiar definiciones, interpretar y cumplir consultas) y el servidor (tipos, vistas, lectura al arrancar y al recargar, archivo dañado y cabecera propia).
+- 8 comprobaciones nuevas en Edge (G-20.1 ×3, G-20.2 ×2 y G-20.3 ×3): tres corridas completas sobre copias nuevas, 179 de 179 en las tres.
 
 #### G-21 · Que `texto` y `nota` no confundan — `Bloqueada (D-09)` · B · UX, Arquitectura de información
 

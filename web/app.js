@@ -5,6 +5,7 @@ import { bloquesDe, enLinea, extraerParte, candidatosDe, crearResolutor, escribi
 import { CLASES, NIVELES, SENTIDOS, VINCULOS, esEtapa, futurosDe, sugerenciasDe } from './futuros.js';
 import { trazabilidad, REGLAS, codigoDeHistoria } from './trazabilidad.js';
 import { TIPOS_ARISTA, LETRA, CON_ETIQUETA, aristasDe, vecindario, disposicion } from './grafo.js';
+import { TIPOS as TIPOS_META, calza, definicionDe, noCalzan, interpretarConsulta, cumpleConsulta } from './metacampos.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -81,6 +82,9 @@ let vieneDe = new Map(); // id de una consecuencia → ids de las etapas que lle
 let evidenciaEn = new Map(); // id de un recurso → [{ etapa, sentido }] donde sirve de evidencia
 let abiertaPor = new Map(); // id de una decisión → ids de las etapas que la abren (es subdecisión de ellas)
 let vinculadoPor = new Map(); // id → [{ de, tipo }]: relaciones con tipo (G-17) que llegan a este recurso
+let esquema = { tipos: {}, vistas: [], errores: {} }; // tipos de metacampos y vistas guardadas (G-20, ADR 0017)
+let conocidas = new Set(); // nombres de metacampo (en forma plana) que el buscador toma como filtro
+const consultas = new Map(); // texto plano de una búsqueda → su interpretación; se vacía al cambiar los nombres conocidos
 const sugerenciasOcultas = new Map(); // id de una etapa → ids que el usuario marcó «No sirve»; dura hasta recargar la página
 const estado = { nodo: 'bandeja', detalle: null, enPapelera: null, editando: null, texto: '', tipo: '', soloCercania: false, plataforma: '', enTodo: true, modoLote: 'agregar', comoLista: false, vistaFuturos: 'mapa', pagina: 1, porPagina: tamanoGuardado() };
 const nombreTipo = (t) => ({ decision: 'decisión', opcion: 'opción' })[t] ?? t;
@@ -96,6 +100,8 @@ function reindexar() {
     hijosDe.get(p).push(r);
   }
   resolver = crearResolutor(recursos);
+  conocidas = new Set([...recursos.flatMap((r) => Object.keys(r.metacampos)), ...Object.keys(esquema.tipos)].map(plano));
+  consultas.clear();
   incrustaA = new Map();
   incrustadoEn = new Map();
   const anotar = (mapa, de, a) => { if (!mapa.has(de)) mapa.set(de, new Set()); mapa.get(de).add(a); };
@@ -149,10 +155,21 @@ const plataformaDe = (r) => {
   return (PLATAFORMAS.find(([, patron]) => patron.test(d)) ?? ['Otras webs'])[0];
 };
 // Cada palabra escrita debe aparecer en algún dato del recurso, en cualquier orden y aunque sea solo un trozo: «you tdd» encuentra los videos de TDD.
+// «estado:pendiente» u «horas>4» filtran por ese metacampo si existe (G-20); lo demás se busca como texto.
+const consultaDe = (q) => {
+  if (!consultas.has(q)) consultas.set(q, interpretarConsulta(q, conocidas));
+  return consultas.get(q);
+};
 const coincide = (r, q) => {
   if (!q) return true;
   const donde = plano([r.titulo, r.url ?? '', r.extracto ?? '', r.tipo, plataformaDe(r), ...Object.entries(r.metacampos).flat()].join(' '));
-  return q.split(/\s+/).every((palabra) => donde.includes(palabra));
+  return cumpleConsulta(r, consultaDe(q), esquema.tipos, donde);
+};
+// Vistas guardadas: una búsqueda con nombre que se recalcula al abrirla, en todo o dentro de un tema.
+const vistaDe = (nodo) => (String(nodo).startsWith('vista:') ? esquema.vistas.find((v) => `vista:${v.id}` === nodo) ?? null : null);
+const resultadosDe = (v) => {
+  const q = plano(v.consulta.trim());
+  return (v.tema && porId.has(v.tema) ? contenidoDe(v.tema) : recursos).filter((r) => coincide(r, q));
 };
 // Dos direcciones son la misma aunque cambien las mayúsculas del dominio o la barra final.
 const claveDeDireccion = (url) => { try { return new URL(url.trim()).href.replace(/\/+$/, ''); } catch { return null; } };
@@ -162,6 +179,7 @@ function recursosDelNodo() {
   if (estado.nodo === 'todos') return recursos;
   if (estado.nodo === 'futuros') return recursos.filter((r) => r.tipo === 'decision');
   if (estado.nodo === 'papelera' || estado.nodo === 'huecos' || estado.nodo === 'telarana') return [];
+  if (vistaDe(estado.nodo)) return resultadosDe(vistaDe(estado.nodo));
   if (porId.get(estado.nodo)?.tipo === 'decision') return hijosDe.get(estado.nodo) ?? []; // «Ver como lista»: sus opciones y consecuencias
   return contenidoDe(estado.nodo);
 }
@@ -187,6 +205,7 @@ function tituloDelNodo() {
   if (estado.nodo === 'futuros') return 'Futuros';
   if (estado.nodo === 'huecos') return 'Huecos';
   if (estado.nodo === 'telarana') return 'Telaraña';
+  if (vistaDe(estado.nodo)) return vistaDe(estado.nodo).nombre;
   return porId.get(estado.nodo)?.titulo ?? '';
 }
 function irANodo(id) {
@@ -640,6 +659,9 @@ function pintarArbol() {
     boton('futuros', 'Futuros', recursos.filter((r) => r.tipo === 'decision').length),
     boton('huecos', 'Huecos', trazabilidad(recursos).total),
     boton('papelera', 'Papelera', papelera.length),
+    ...(esquema.vistas.length || esquema.errores.vistas ? [h('div', { class: 'separador' }, 'Vistas'),
+      ...[...esquema.vistas].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((v) => boton(`vista:${v.id}`, v.nombre, resultadosDe(v).length)),
+      esquema.errores.vistas ? h('div', { class: 'vacio' }, esquema.errores.vistas) : null] : []),
     h('div', { class: 'separador' }, 'Temas'),
     ...(raices.length ? raices.flatMap((r) => rama(r, 0, new Set())) : [h('div', { class: 'vacio' }, 'Aún no hay temas. Crea uno y anida recursos en él.')]),
   );
@@ -1223,6 +1245,125 @@ function pintarFuturos(decision) {
     ...(filas.length ? filas : [h('div', { class: 'vacio' }, 'Esta decisión todavía no tiene opciones. Agrega la primera con «Agregar opción».')]));
 }
 
+// ---------- Vistas guardadas (G-20) ----------
+
+function pedirGuardarVista({ consulta, tema }) {
+  const nombre = h('input', { type: 'text', maxLength: 80, 'aria-label': 'Nombre de la vista', placeholder: 'Por ejemplo: Pendientes de la iteración 3' });
+  const guardarla = intentar(async () => {
+    if (!nombre.value.trim()) { avisar('Escribe un nombre para la vista.', true); return; }
+    const v = await api('/api/vistas', 'POST', { nombre: nombre.value, consulta, tema });
+    esquema.vistas.push(v);
+    cerrarDialogo();
+    estado.texto = '';
+    $('buscar').value = '';
+    avisar(`Vista «${v.nombre}» guardada.`);
+    irANodo(`vista:${v.id}`);
+  });
+  nombre.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); guardarla(); } });
+  abrirDialogo('Guardar como vista',
+    h('p', {}, 'Busca ', h('code', {}, consulta), tema ? ` dentro de «${porId.get(tema)?.titulo}» y sus subtemas.` : ' en todos los recursos.'),
+    h('p', { class: 'tenue' }, 'Queda en el árbol, en «Vistas», y se recalcula cada vez que la abres.'),
+    h('label', { class: 'campo' }, h('span', {}, 'Nombre'), nombre),
+    h('div', { class: 'acciones' },
+      h('button', { type: 'button', onclick: cerrarDialogo }, 'Cancelar'),
+      h('button', { type: 'button', class: 'principal', onclick: guardarla }, 'Guardar vista')));
+  nombre.focus();
+}
+
+function pedirEditarVista(v) {
+  const nombre = h('input', { type: 'text', maxLength: 80, value: v.nombre, 'aria-label': 'Nombre de la vista' });
+  const consulta = h('input', { type: 'text', maxLength: 500, value: v.consulta, 'aria-label': 'Búsqueda de la vista' });
+  const guardarla = intentar(async () => {
+    const nueva = await api(`/api/vistas/${encodeURIComponent(v.id)}`, 'PATCH', { nombre: nombre.value, consulta: consulta.value });
+    esquema.vistas = esquema.vistas.map((x) => (x.id === v.id ? nueva : x));
+    cerrarDialogo();
+    avisar('Vista guardada.');
+    pintar();
+  });
+  for (const e of [nombre, consulta]) e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); guardarla(); } });
+  abrirDialogo('Editar la vista',
+    h('label', { class: 'campo' }, h('span', {}, 'Nombre'), nombre),
+    h('label', { class: 'campo' }, h('span', {}, 'Búsqueda'), consulta),
+    h('p', { class: 'tenue' }, 'Palabras sueltas y metacampos: estado:pendiente, iteracion:3, horas>4, fecha<2026-12-31, estado:"en curso".'),
+    h('div', { class: 'acciones' },
+      h('button', { type: 'button', onclick: cerrarDialogo }, 'Cancelar'),
+      h('button', { type: 'button', class: 'principal', onclick: guardarla }, 'Guardar')));
+  nombre.focus();
+}
+
+function pedirEliminarVista(v) {
+  abrirDialogo('Eliminar la vista',
+    h('p', {}, `Se quita «${v.nombre}» del árbol. Es solo la búsqueda guardada: los recursos no se tocan.`),
+    h('div', { class: 'acciones' },
+      h('button', { type: 'button', onclick: cerrarDialogo }, 'Cancelar'),
+      h('button', { type: 'button', class: 'peligro', onclick: intentar(async () => {
+        await api('/api/vistas/eliminar', 'POST', { id: v.id });
+        esquema.vistas = esquema.vistas.filter((x) => x.id !== v.id);
+        cerrarDialogo();
+        avisar(`Vista «${v.nombre}» eliminada.`);
+        irANodo('todos');
+      }) }, 'Eliminar la vista')));
+}
+
+// ---------- Tipos de metacampos (G-20) ----------
+
+// Un tipo por nombre de metacampo. Los valores que no calzan se listan para revisarlos: nunca se cambian ni se borran.
+let listaPorDefinir = null; // nombre al que se le eligió «lista» y aún no tiene valores
+function pintarTipos() {
+  const nombres = new Map(); // nombre plano → { clave, usos, valores }
+  for (const r of recursos) for (const [k, v] of Object.entries(r.metacampos)) {
+    if (!nombres.has(plano(k))) nombres.set(plano(k), { clave: k, usos: 0, valores: new Set() });
+    const n = nombres.get(plano(k));
+    n.usos++;
+    if (String(v).trim()) n.valores.add(String(v).trim());
+  }
+  for (const k of Object.keys(esquema.tipos)) if (!nombres.has(plano(k))) nombres.set(plano(k), { clave: k, usos: 0, valores: new Set() });
+  const fuera = noCalzan(recursos, esquema.tipos);
+  const fijar = intentar(async (clave, tipo, valores) => {
+    const r = await api('/api/metacampos/tipo', 'POST', { clave, tipo, valores });
+    esquema.tipos = r.tipos;
+    listaPorDefinir = null;
+    reindexar();
+    avisar(tipo ? `«${clave}» es de tipo ${TIPOS_META[tipo]}.` : `«${clave}» quedó sin tipo.`);
+    pintar();
+    pintarTipos();
+  });
+  const separar = (texto) => texto.split(',').map((x) => x.trim()).filter(Boolean);
+  const filas = [...nombres.values()].sort((a, b) => a.clave.localeCompare(b.clave, 'es')).map((n) => {
+    const conTipo = Object.keys(esquema.tipos).find((k) => plano(k) === plano(n.clave));
+    const clave = conTipo ?? n.clave;
+    const def = conTipo ? esquema.tipos[conTipo] : null;
+    const malos = (conTipo && fuera[conTipo]) || [];
+    const definiendo = listaPorDefinir === plano(clave);
+    const valores = def?.tipo === 'lista' || definiendo ? h('input', {
+      type: 'text', value: def?.tipo === 'lista' ? def.valores.join(', ') : '', placeholder: 'Valores separados por coma: pendiente, en curso, hecha',
+      'aria-label': `Valores de ${clave}`, onchange: (e) => { if (separar(e.target.value).length) fijar(clave, 'lista', separar(e.target.value)); },
+    }) : null;
+    return h('div', { class: 'tipo-meta' },
+      h('div', { class: 'linea' },
+        h('strong', {}, clave),
+        h('span', { class: 'tenue' }, n.usos === 1 ? 'en 1 recurso' : `en ${n.usos} recursos`),
+        h('select', { 'aria-label': `Tipo de ${clave}`, onchange: (e) => {
+          const t = e.target.value;
+          if (t === 'lista' && !n.valores.size) { listaPorDefinir = plano(clave); pintarTipos(); return; }
+          fijar(clave, t, t === 'lista' ? [...n.valores].sort((a, b) => a.localeCompare(b, 'es')).slice(0, 50) : undefined);
+        } },
+        h('option', { value: '', selected: !def && !definiendo }, 'Sin tipo'),
+        ...Object.entries(TIPOS_META).map(([t, nombre]) => h('option', { value: t, selected: definiendo ? t === 'lista' : def?.tipo === t }, nombre)))),
+      valores,
+      malos.length ? h('div', { class: 'no-calza' },
+        h('span', {}, malos.length === 1 ? '1 valor no calza:' : `${malos.length} valores no calzan:`),
+        ...malos.slice(0, 5).map((m) => h('div', {},
+          h('button', { type: 'button', class: 'enlace', onclick: () => { cerrarDialogo(); abrirDetalle(m.id); } }, m.titulo || '(sin título)'),
+          ` — «${m.valor}» ${m.motivo}`)),
+        malos.length > 5 ? h('div', {}, `y ${malos.length - 5} más.`) : null) : null);
+  });
+  abrirDialogo('Tipos de metacampos',
+    h('p', { class: 'tenue' }, 'El tipo es de cada nombre de metacampo, en todos los recursos. Un valor que no calza se marca y se guarda igual: nada se borra. Al elegir «lista» se toman los valores que ya se usan; se pueden cambiar.'),
+    ...(filas.length ? filas : [h('p', {}, 'Aún no hay metacampos: agrégalos desde el detalle de un recurso.')]),
+    h('div', { class: 'acciones' }, h('button', { type: 'button', onclick: cerrarDialogo }, 'Cerrar')));
+}
+
 // ---------- Lista ----------
 
 function pintarLista() {
@@ -1338,15 +1479,30 @@ function pintarLista() {
     h('span', { class: 'dato' }, dia(r.fecha)),
   ));
 
+  // Una búsqueda se puede guardar como vista si su alcance se puede repetir: todo, un tema o una vista (G-20).
+  const vista = enTodo ? null : vistaDe(estado.nodo);
+  const texto = estado.texto.trim();
+  const paraGuardar = !q ? null
+    : vista ? { consulta: `${vista.consulta} ${texto}`, tema: vista.tema }
+    : enTodo || estado.nodo === 'todos' ? { consulta: texto, tema: null }
+    : esTema ? { consulta: texto, tema: estado.nodo } : null;
+  const temaDeVista = vista?.tema ? porId.get(vista.tema)?.titulo ?? null : null;
+
   poner($('lista'),
     h('div', { class: 'cabecera' },
-      h('h1', {}, enTodo ? `Resultados de «${estado.texto.trim()}»` : tituloDelNodo()),
+      h('h1', {}, enTodo ? `Resultados de «${texto}»` : tituloDelNodo()),
       h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
         h('span', { class: 'tenue' }, `${visibles.length} de ${base.length}`),
+        paraGuardar ? h('button', { type: 'button', onclick: () => pedirGuardarVista(paraGuardar) }, 'Guardar como vista') : null,
+        vista ? h('button', { type: 'button', onclick: () => pedirEditarVista(vista) }, 'Editar la vista') : null,
+        vista ? h('button', { type: 'button', class: 'peligro', onclick: () => pedirEliminarVista(vista) }, 'Eliminar la vista') : null,
         mostrados.length ? h('button', { type: 'button', onclick: () => { for (const r of mostrados) marcados.add(r.id); pintarLista(); } }, 'Seleccionar esta página') : null,
         enTema && decision ? h('button', { type: 'button', onclick: () => { estado.comoLista = false; pintarLista(); } }, 'Ver futuros') : null,
         enTema ? h('button', { type: 'button', onclick: () => abrirDetalle(estado.nodo) }, decision ? 'Ver la decisión' : 'Ver este tema') : null,
         enTema ? h('button', { type: 'button', class: 'peligro', onclick: () => pedirEliminar([estado.nodo]) }, decision ? 'Eliminar esta decisión' : 'Eliminar este tema') : null)),
+    vista ? h('div', { class: 'tenue', 'data-consulta': '' }, 'Vista guardada · busca ', h('code', {}, vista.consulta),
+      vista.tema ? (temaDeVista ? ` dentro de «${temaDeVista}»` : ' en todos los recursos: su tema ya no existe') : ' en todos los recursos',
+      '. Se recalcula al abrirla.') : null,
     alcance, filtros, filtroRama, filtroPlataforma, lote,
     ...(filas.length ? filas : [h('div', { class: 'vacio' }, base.length ? 'Ningún recurso coincide con el filtro.' : 'Aquí no hay recursos todavía.')]),
     paginador,
@@ -1401,14 +1557,24 @@ async function componerDetalle(caja) {
     h('button', { type: 'button', 'aria-label': `Quitar de ${porId.get(p)?.titulo ?? p}`, onclick: () => guardar({ padres: r.padres.filter((x) => x !== p) }, 'Se quitó el padre.') }, 'Quitar'))));
 
   const metas = Object.entries(r.metacampos);
-  const filasMeta = metas.map(([clave, valor]) => h('div', { class: 'meta' },
-    h('input', { type: 'text', value: clave, 'aria-label': 'Nombre del metacampo', onchange: (e) => {
-      const nuevo = {};
-      for (const [k, v] of metas) nuevo[k === clave ? e.target.value.trim() : k] = v;
-      guardar({ metacampos: nuevo });
-    } }),
-    h('input', { type: 'text', value: String(valor), 'aria-label': `Valor de ${clave}`, onchange: (e) => guardar({ metacampos: { ...r.metacampos, [clave]: e.target.value } }) }),
-    h('button', { type: 'button', 'aria-label': `Eliminar ${clave}`, onclick: () => { const n = { ...r.metacampos }; delete n[clave]; guardar({ metacampos: n }, 'Metacampo eliminado.'); } }, 'Eliminar')));
+  // Con tipo (G-20): una lista sugiere sus valores y un valor que no calza se marca, sin cambiarlo.
+  const filasMeta = metas.flatMap(([clave, valor], i) => {
+    const def = definicionDe(esquema.tipos, clave);
+    const ajuste = calza(valor, def);
+    const lista = def?.tipo === 'lista' ? `valores-meta-${i}` : null;
+    return [h('div', { class: 'meta' },
+      h('input', { type: 'text', value: clave, 'aria-label': 'Nombre del metacampo', onchange: (e) => {
+        const nuevo = {};
+        for (const [k, v] of metas) nuevo[k === clave ? e.target.value.trim() : k] = v;
+        guardar({ metacampos: nuevo });
+      } }),
+      h('input', { type: 'text', value: String(valor), 'aria-label': `Valor de ${clave}`, 'aria-invalid': String(!ajuste.ok), list: lista,
+        placeholder: def?.tipo === 'fecha' ? 'aaaa-mm-dd' : null, title: def ? `Tipo: ${TIPOS_META[def.tipo]}` : null,
+        onchange: (e) => guardar({ metacampos: { ...r.metacampos, [clave]: e.target.value } }) }),
+      h('button', { type: 'button', 'aria-label': `Eliminar ${clave}`, onclick: () => { const n = { ...r.metacampos }; delete n[clave]; guardar({ metacampos: n }, 'Metacampo eliminado.'); } }, 'Eliminar')),
+    lista ? h('datalist', { id: lista }, ...def.valores.map((v) => h('option', { value: v }))) : null,
+    ajuste.ok ? null : h('div', { class: 'no-calza' }, `«${clave}» es de tipo ${TIPOS_META[def.tipo]} y este valor ${ajuste.motivo}. Se guarda igual.`)];
+  });
   const nuevaClave = h('input', { type: 'text', placeholder: 'Nombre', 'aria-label': 'Nombre del metacampo nuevo', list: 'claves-usadas' });
   const nuevoValor = h('input', { type: 'text', placeholder: 'Valor', 'aria-label': 'Valor del metacampo nuevo' });
   const clavesUsadas = [...new Set(recursos.flatMap((x) => Object.keys(x.metacampos)))].sort();
@@ -1589,7 +1755,8 @@ async function componerDetalle(caja) {
     seccionVinculos,
     seccion('Metacampos', ...filasMeta,
       h('div', { class: 'meta' }, nuevaClave, nuevoValor, h('button', { type: 'button', onclick: agregarMeta }, 'Agregar')),
-      h('datalist', { id: 'claves-usadas' }, ...clavesUsadas.map((k) => h('option', { value: k })))),
+      h('datalist', { id: 'claves-usadas' }, ...clavesUsadas.map((k) => h('option', { value: k }))),
+      h('div', {}, h('button', { type: 'button', class: 'enlace', onclick: () => pintarTipos() }, 'Tipos de metacampos…'))),
     seccion('Notas', ...notas),
     relacion('Incrusta a', incrustaA.get(r.id)),
     relacion('Incrustado en', incrustadoEn.get(r.id)),
@@ -1626,13 +1793,16 @@ $('nuevo-tema').addEventListener('click', intentar(async () => {
 }));
 
 async function cargarTodo() {
-  [recursos, papelera] = await Promise.all([api('/api/recursos'), api('/api/papelera')]);
+  // Un servidor que aún no tiene G-20 (sin reiniciar) no conoce /api/esquema: se sigue sin tipos ni vistas.
+  [recursos, papelera, esquema] = await Promise.all([api('/api/recursos'), api('/api/papelera'),
+    api('/api/esquema').catch(() => ({ tipos: {}, vistas: [], errores: { vistas: 'Reinicia el servidor para ver las vistas guardadas y los tipos de metacampos.' } }))]);
   reindexar();
   const enPapelera = new Set(papelera.map((e) => e.archivo));
   for (const a of [...marcadosPapelera]) if (!enPapelera.has(a)) marcadosPapelera.delete(a);
   if (estado.detalle && !porId.has(estado.detalle)) estado.detalle = null;
   if (estado.editando && estado.editando !== estado.detalle) estado.editando = null;
-  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana'].includes(estado.nodo) && !porId.has(estado.nodo)) estado.nodo = 'bandeja';
+  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana'].includes(estado.nodo) && !porId.has(estado.nodo) && !vistaDe(estado.nodo)) estado.nodo = 'bandeja';
+  if (esquema.errores.tipos) avisar(esquema.errores.tipos, true);
   if (estado.nodo === 'telarana' && !porId.has(estado.grafo?.centro)) estado.nodo = 'bandeja';
   for (const id of [...marcados]) if (!porId.has(id)) marcados.delete(id);
   pintar();

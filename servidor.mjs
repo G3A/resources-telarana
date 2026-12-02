@@ -11,6 +11,7 @@ import { nombreSeguro, tituloDeUrl } from './extraer.mjs';
 import { obtenerVistaPrevia, esDireccionPublica, exigeSesion } from './enriquecer.mjs';
 import { incrustacionesDe, mencionesDe, marcarBloque, textoPlano } from './web/markdown.js';
 import { CLASES, SENTIDOS, VINCULOS, esEtapa, relacionesValidas, alcanza, futurosDe, descarteDe, eleccionDe, historialDe, mismoCamino } from './web/futuros.js';
+import { limpiarDefinicion, plano } from './web/metacampos.js';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(RAIZ, 'web');
@@ -18,7 +19,7 @@ const CREABLES = new Set(['link', 'nota', 'tema', 'decision', 'opcion', 'consecu
 const MAX_SUBIDA = 20 * 1024 * 1024;
 
 // Se fijan en iniciar(): así las pruebas arrancan el servidor sobre una carpeta temporal y un puerto libre.
-let DATOS, DIR_RECURSOS, DIR_IMAGENES, DIR_ARCHIVOS, DIR_PAPELERA, PUERTO;
+let DATOS, DIR_RECURSOS, DIR_IMAGENES, DIR_ARCHIVOS, DIR_PAPELERA, ARCH_TIPOS, ARCH_VISTAS, PUERTO;
 let obtenerVista = obtenerVistaPrevia;
 
 function configurar(datos) {
@@ -27,6 +28,8 @@ function configurar(datos) {
   DIR_IMAGENES = path.join(DATOS, 'imagenes');
   DIR_ARCHIVOS = path.join(DATOS, 'archivos');
   DIR_PAPELERA = path.join(DATOS, '_papelera');
+  ARCH_TIPOS = path.join(DATOS, '_metacampos.json');
+  ARCH_VISTAS = path.join(DATOS, '_vistas.json');
 }
 
 async function existe(ruta) {
@@ -108,7 +111,104 @@ async function cargar() {
   }
   indice.clear();
   for (const [id, r] of nuevo) indice.set(id, r);
+  await cargarEsquema();
   return omitidos;
+}
+
+// ---------- Tipos de metacampos y vistas guardadas (G-20, ADR 0017) ----------
+
+// Son configuración de la carpeta de datos, no recursos: dos JSON legibles que el vault versiona en git.
+// Si uno no se puede leer, se usa vacío y se avisa, pero no se escribe encima: se corrige a mano.
+const esquema = { tipos: {}, vistas: [], errores: {} };
+
+function tiposValidos(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('no es un objeto');
+  const limpio = {};
+  for (const [k, def] of Object.entries(v)) {
+    const r = limpiarDefinicion(def);
+    if (r.error || !k.trim()) throw new Error(r.error ?? 'nombre vacío');
+    limpio[k] = r.def;
+  }
+  return limpio;
+}
+function vistasValidas(v) {
+  if (!Array.isArray(v)) throw new Error('no es una lista');
+  return v.map((x) => {
+    if (!x || typeof x.id !== 'string' || typeof x.nombre !== 'string' || typeof x.consulta !== 'string') throw new Error('vista mal formada');
+    return { id: x.id, nombre: x.nombre, consulta: x.consulta, tema: typeof x.tema === 'string' ? x.tema : null };
+  });
+}
+
+async function leerDeDatos(ruta, validar, vacio) {
+  let texto;
+  try { texto = await readFile(ruta, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { valor: vacio }; throw e; }
+  try { return { valor: validar(JSON.parse(texto)) }; }
+  catch (e) { return { valor: vacio, error: `${path.basename(ruta)} no se pudo leer (${e.message}): corrígelo a mano o bórralo.` }; }
+}
+
+async function cargarEsquema() {
+  const tipos = await leerDeDatos(ARCH_TIPOS, tiposValidos, {});
+  const vistas = await leerDeDatos(ARCH_VISTAS, vistasValidas, []);
+  esquema.tipos = tipos.valor;
+  esquema.vistas = vistas.valor;
+  esquema.errores = Object.fromEntries([['tipos', tipos.error], ['vistas', vistas.error]].filter(([, e]) => e));
+}
+
+async function escribirDeDatos(cual, ruta, valor) {
+  if (esquema.errores[cual]) throw new Rechazo(esquema.errores[cual], 409);
+  const temporal = `${ruta}.${randomBytes(4).toString('hex')}.tmp`;
+  await writeFile(temporal, `${JSON.stringify(valor, null, 2)}\n`, 'utf8');
+  await rename(temporal, ruta);
+}
+
+// Asigna, cambia o quita (tipo vacío) el tipo de un metacampo. Un nombre que solo cambia en mayúsculas o tildes
+// es el mismo: se reemplaza su definición con la forma nueva del nombre.
+async function fijarTipo({ clave, tipo, valores }) {
+  const nombre = textoCorto(clave, 60);
+  if (!nombre) throw new Rechazo('Falta el nombre del metacampo.');
+  const tipos = Object.fromEntries(Object.entries(esquema.tipos).filter(([k]) => plano(k) !== plano(nombre)));
+  if (tipo !== '' && tipo !== null && tipo !== undefined) {
+    const r = limpiarDefinicion({ tipo, valores });
+    if (r.error) throw new Rechazo(r.error);
+    tipos[nombre] = r.def;
+  }
+  await escribirDeDatos('tipos', ARCH_TIPOS, tipos);
+  esquema.tipos = tipos;
+  return esquema.tipos;
+}
+
+function datosDeVista({ nombre, consulta, tema }, id) {
+  const n = textoCorto(nombre, 80), q = textoCorto(consulta, 500);
+  if (!n) throw new Rechazo('La vista necesita un nombre.');
+  if (!q) throw new Rechazo('La vista necesita una búsqueda.');
+  if (esquema.vistas.some((v) => v.id !== id && plano(v.nombre) === plano(n))) throw new Rechazo(`Ya hay una vista llamada «${n}».`);
+  if (tema !== undefined && tema !== null && (typeof tema !== 'string' || indice.get(tema)?.campos.tipo !== 'tema')) throw new Rechazo('El tema de la vista no existe.');
+  return { nombre: n, consulta: q, ...(tema !== undefined ? { tema: tema ?? null } : {}) };
+}
+
+async function crearVista(datos) {
+  const vista = { id: `vista-${Date.now()}-${randomBytes(2).toString('hex')}`, tema: null, ...datosDeVista(datos, null) };
+  const vistas = [...esquema.vistas, vista];
+  await escribirDeDatos('vistas', ARCH_VISTAS, vistas);
+  esquema.vistas = vistas;
+  return vista;
+}
+
+async function cambiarVista(id, cambios) {
+  const actual = esquema.vistas.find((v) => v.id === id);
+  if (!actual) throw new Rechazo('Esa vista no existe.', 404);
+  const vista = { ...actual, ...datosDeVista({ nombre: actual.nombre, consulta: actual.consulta, ...cambios }, id) };
+  const vistas = esquema.vistas.map((v) => (v.id === id ? vista : v));
+  await escribirDeDatos('vistas', ARCH_VISTAS, vistas);
+  esquema.vistas = vistas;
+  return vista;
+}
+
+async function eliminarVista(id) {
+  if (!esquema.vistas.some((v) => v.id === id)) throw new Rechazo('Esa vista no existe.', 404);
+  const vistas = esquema.vistas.filter((v) => v.id !== id);
+  await escribirDeDatos('vistas', ARCH_VISTAS, vistas);
+  esquema.vistas = vistas;
 }
 
 // Dónde está el archivo, para mostrarlo en el detalle: relativa al proyecto si la carpeta de datos está dentro de él
@@ -731,6 +831,16 @@ async function atender(req, res) {
     const origen = typeof datos.desde === 'string' && ['consecuencia', 'decision'].includes(r.campos.tipo) ? { origen: resumen(indice.get(datos.desde)) } : {};
     return json(res, 201, { ...resumen(r), cuerpo: r.cuerpo, ...origen });
   }
+  if (ruta === '/api/esquema' && req.method === 'GET') return json(res, 200, esquema);
+  if (ruta === '/api/metacampos/tipo' && req.method === 'POST') return json(res, 200, { tipos: await fijarTipo(await leerJson(req)) });
+  if (ruta === '/api/vistas' && req.method === 'POST') return json(res, 201, await crearVista(await leerJson(req)));
+  if (ruta === '/api/vistas/eliminar' && req.method === 'POST') {
+    const { id } = await leerJson(req);
+    await eliminarVista(id);
+    return json(res, 200, { eliminada: id });
+  }
+  const deVista = ruta.match(/^\/api\/vistas\/([^/]+)$/);
+  if (deVista && req.method === 'PATCH') return json(res, 200, await cambiarVista(deVista[1], await leerJson(req)));
   if (ruta === '/api/relaciones' && req.method === 'POST') return json(res, 200, resumen(await relacionar(await leerJson(req))));
   const deFuturos = { '/api/futuros/descartar': descartar, '/api/futuros/reabrir': reabrir, '/api/futuros/elegir': elegir, '/api/futuros/quitar-eleccion': quitarEleccion };
   if (Object.hasOwn(deFuturos, ruta) && req.method === 'POST') return json(res, 200, resumen(await deFuturos[ruta](await leerJson(req))));

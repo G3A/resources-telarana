@@ -1175,6 +1175,70 @@ async (page) => {
     await recargar();
   });
 
+  await seccion('G-20 · Metacampos con tipo y vistas guardadas', async () => {
+    const parchar = (id, cuerpo) => page.evaluate(async ([i, c]) => (await fetch(`/api/recursos/${i}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [id, cuerpo]);
+    const esquema = () => page.evaluate(async () => (await fetch('/api/esquema')).json());
+    const tema = await pedir('/api/recursos', { tipo: 'tema', titulo: 'Tema G20 de prueba' });
+    const n1 = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Uno G20 de prueba', cuerpo: 'Nota uno.', padres: [tema.id] });
+    const n2 = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Dos G20 de prueba', cuerpo: 'Nota dos.', padres: [tema.id] });
+    const n3 = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Tres G20 de prueba', cuerpo: 'Nota tres.' });
+    await parchar(n1.id, { metacampos: { estado: 'pendiente', iteracion: '3', horas: '6', puntos: '?' } });
+    await parchar(n2.id, { metacampos: { estado: 'pendiente', iteracion: '13', horas: '2' } });
+    await parchar(n3.id, { metacampos: { estado: 'pendiente', iteracion: '3', horas: '10' } });
+    await recargar();
+    await nodo('Todos').click();
+    const titulosG20 = async () => (await titulosVisibles()).filter((t) => / G20 de prueba$/.test(t)).sort();
+
+    await buscar('estado:pendiente iteracion:3 g20');
+    await hasta(async () => (await titulosG20()).length === 2);
+    ok('G-20.2 «estado:pendiente iteracion:3» filtra por esos metacampos (la iteración 13 no entra)', (await titulosG20()).join() === 'Tres G20 de prueba,Uno G20 de prueba', (await titulosG20()).join(' | '));
+    await buscar('horas>4 g20');
+    await hasta(async () => (await titulosG20()).length === 2 && (await titulosG20()).includes('Tres G20 de prueba'));
+    ok('G-20.2 «horas>4» compara como número (10 entra, 2 no)', (await titulosG20()).join() === 'Tres G20 de prueba,Uno G20 de prueba', (await titulosG20()).join(' | '));
+
+    await page.locator('.cabecera').getByRole('button', { name: 'Guardar como vista' }).click();
+    await page.getByLabel('Nombre de la vista').fill('Vista G20 de prueba');
+    await page.getByRole('button', { name: 'Guardar vista' }).click();
+    const guardada = await aviso('Vista «Vista G20 de prueba» guardada');
+    await nodo('Vista G20 de prueba').waitFor();
+    ok('G-20.3 la búsqueda guardada aparece en el árbol con su cantidad y se abre',
+      guardada && (await cuentaNodo('Vista G20 de prueba')) === 2 && (await page.locator('#lista h1').textContent()) === 'Vista G20 de prueba' && (await titulosG20()).length === 2 && (await page.inputValue('#buscar')) === '');
+    await parchar(n2.id, { metacampos: { estado: 'pendiente', iteracion: '13', horas: '8' } });
+    await recargar();
+    await nodo('Vista G20 de prueba').click();
+    await hasta(async () => (await titulosG20()).length === 3);
+    ok('G-20.3 la vista se recalcula al abrirla', (await cuentaNodo('Vista G20 de prueba')) === 3 && (await titulosG20()).length === 3, `${await cuentaNodo('Vista G20 de prueba')} en el árbol`);
+
+    await page.locator('#lista .fila .abrir', { hasText: /^Uno G20 de prueba/ }).click();
+    await detalleListo();
+    await page.locator('#detalle').getByRole('button', { name: 'Tipos de metacampos…' }).click();
+    await page.getByLabel('Tipo de puntos').selectOption('numero');
+    const tipado = await aviso('«puntos» es de tipo número');
+    const enDialogo = await page.locator('#dialogo .no-calza').textContent();
+    ok('G-20.1 asignar un tipo marca los valores que no calzan, en el diálogo', tipado && /Uno G20 de prueba/.test(enDialogo) && /«\?» no es un número/.test(enDialogo), enDialogo);
+    await page.getByLabel('Tipo de estado').selectOption('lista');
+    await aviso('«estado» es de tipo lista');
+    const valoresEstado = (await esquema()).tipos.estado?.valores ?? [];
+    ok('G-20.1 una lista toma los valores que ya se usan', valoresEstado.includes('pendiente'), valoresEstado.join(', '));
+    await page.locator('#dialogo').getByRole('button', { name: 'Cerrar' }).click();
+    await detalleListo();
+    const marcado = await page.getByLabel('Valor de puntos').getAttribute('aria-invalid');
+    ok('G-20.1 en el detalle el valor que no calza se marca y no se borra',
+      marcado === 'true' && (await page.inputValue('#detalle [aria-label="Valor de puntos"]')) === '?' && (await page.locator('#detalle .no-calza').count()) === 1 && (await uno(n1.id)).metacampos.puntos === '?');
+
+    await nodo('Vista G20 de prueba').click();
+    await page.locator('.cabecera').getByRole('button', { name: 'Eliminar la vista' }).click();
+    await page.locator('#dialogo').getByRole('button', { name: 'Eliminar la vista' }).click();
+    await aviso('Vista «Vista G20 de prueba» eliminada');
+    ok('G-20.3 eliminar la vista la quita del árbol sin tocar los recursos', (await nodo('Vista G20 de prueba').count()) === 0 && (await esquema()).vistas.every((v) => v.nombre !== 'Vista G20 de prueba') && Boolean(await uno(n1.id)));
+
+    for (const clave of ['puntos', 'estado']) await pedir('/api/metacampos/tipo', { clave, tipo: '' });
+    await pedir('/api/eliminar', { ids: [n1.id, n2.id, n3.id, tema.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => / G20 de prueba$/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();
