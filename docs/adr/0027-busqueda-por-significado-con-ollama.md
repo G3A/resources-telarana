@@ -48,6 +48,11 @@ El usuario eligió el modelo el 2026-12-03 ([ADR 0026](0026-decisiones-abiertas-
   - `embeddinggemma` es el único que acierta las abstractas y las técnicas a la vez; solo falla «lecciones aprendidas».
   - `qwen3-embedding:4b` acierta lo mismo, pero es 18 veces más lento al indexar.
   - Son 10 consultas sobre un vault escrito por el mismo equipo: la muestra es chica. Cambiar el modelo por defecto es decisión del usuario.
+- **Modelo por defecto: `embeddinggemma` (decidido por el usuario el 2026-12-03).** Reemplaza a `qwen3-embedding:0.6b`, elegido en el [ADR 0026](0026-decisiones-abiertas-de-la-version-2.md) antes de medir.
+  - Pesa 621 MB, menos que Qwen3.
+  - Usa los prefijos de su ficha.
+  - Con otro modelo, `TELARANA_MODELO` lo elige y la caché se recalcula entera.
+  - Con el vault de ejemplo y sin `TELARANA_MODELO`, el servidor usa `embeddinggemma`. Indexó 114 recursos en 29 s y repitió 9 de 10 consultas, 8 en el primer puesto. En Edge, `significado.js` dio 10 de 11 con el modelo real (la que falla espera que «automóvil» traiga primero la nota del carro, y trae la HU-10, que nombra el carro y el automóvil) y 11 de 11 en dos corridas con el Ollama de prueba.
 - **Dónde se guarda:** en `<datos>/_semantica.json`, como caché: el modelo y, por recurso, la huella del texto (SHA-1) y el vector en Float32 codificado en base64. Si el texto o el modelo cambian, se recalcula; lo que ya no existe se borra de la caché. Está fuera de git y se puede borrar sin perder nada. No es un recurso: no pasa por `guardar()` ni por el diario de operaciones.
 - **Cuándo se calcula:** al arrancar (encendida) y cuando cambian recursos, en segundo plano y por tandas de 16. Buscar usa lo que ya está calculado y dice cuántos faltan.
 - **Cómo convive con el ADR 0007:** no lo reemplaza. La clasificación de `clasificar.mjs`, los temas sugeridos (G-25) y las sugerencias de evidencia (E-G) siguen por reglas. La búsqueda por significado es solo otra forma de buscar, que el usuario elige; no clasifica, no mueve y no escribe en ningún recurso.

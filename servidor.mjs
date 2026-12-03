@@ -1516,7 +1516,7 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, en
     console.error('No se pudo vigilar la carpeta de entrada:', e.message);
   }
   programarEntrada(null, 0);
-  // TELARANA_MODELO cambia el modelo de Ollama (por defecto qwen3-embedding:0.6b, ADR 0027); con otro, la caché se recalcula.
+  // TELARANA_MODELO cambia el modelo de Ollama (por defecto embeddinggemma, ADR 0027); con otro, la caché se recalcula.
   const encender = conSemantica ?? (process.env.TELARANA_SEMANTICA === '1' ? { url: process.env.TELARANA_OLLAMA || undefined, modelo: process.env.TELARANA_MODELO || undefined } : null);
   // Lo que se guarda desde la aplicación pone «modificado» (G-29), lo que se elimina cambia la cantidad, y lo hecho por
   // fuera cambia «version» (G-24): con las tres se sabe si hay algo que recalcular, sin leer ningún texto.

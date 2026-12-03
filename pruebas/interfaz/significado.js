@@ -23,7 +23,7 @@ async (page) => {
     const conVector = todos.filter((r) => r.tipo !== 'opcion' && r.tipo !== 'consecuencia').length;
     return i.activa && i.total === conVector && i.indexados === i.total && !i.calculando && i;
   });
-  ok('G-41 encendida: el servidor calcula un vector por recurso (salvo las etapas de Futuros) con el modelo elegido', Boolean(listo) && listo.modelo === 'qwen3-embedding:0.6b', listo ? `${listo.indexados} de ${listo.total}` : 'no terminó');
+  ok('G-41 encendida: el servidor calcula un vector por recurso (salvo las etapas de Futuros) con el modelo elegido', Boolean(listo) && listo.modelo === 'embeddinggemma', listo ? `${listo.indexados} de ${listo.total}` : 'no terminó');
 
   await page.reload();
   await page.locator('#arbol .nodo').first().waitFor();
@@ -31,7 +31,7 @@ async (page) => {
   await fichaSignificado.waitFor();
   ok('G-41 por palabras, «automóvil» no encuentra la nota del carro', !(await titulos()).some((t) => t.includes('carro G41')));
   ok('G-41 al buscar aparece «Por significado», apagada, con lo que hace', (await fichaSignificado.getAttribute('aria-pressed')) === 'false'
-    && /otras palabras \(qwen3-embedding:0\.6b, en este computador\)/.test(await page.locator('#lista [data-significado] [role=status]').textContent()));
+    && /otras palabras \(embeddinggemma, en este computador\)/.test(await page.locator('#lista [data-significado] [role=status]').textContent()));
   await fichaSignificado.click();
   const primero = await hasta(async () => (await titulos())[0]);
   ok('G-41 «Por significado» trae primero la nota del carro', primero === carro.titulo, primero);

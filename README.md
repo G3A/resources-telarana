@@ -27,7 +27,7 @@ El servidor solo escucha en `127.0.0.1`. Un cambio en `servidor.mjs` exige reini
 Apagada por defecto ([ADR 0027](docs/adr/0027-busqueda-por-significado-con-ollama.md)). Para probarla, instala [Ollama](https://ollama.com), descarga el modelo y arranca con la variable:
 
 ```
-ollama pull qwen3-embedding:0.6b
+ollama pull embeddinggemma
 $env:TELARANA_SEMANTICA="1"; node servidor.mjs
 ```
 
@@ -35,11 +35,11 @@ Al buscar aparece la ficha «Por significado». Todo queda en el computador: el 
 
 ```
 docker run -d --name telarana-ollama --gpus all -v telarana-ollama:/root/.ollama -p 127.0.0.1:11436:11434 ollama/ollama
-docker exec telarana-ollama ollama pull qwen3-embedding:0.6b
+docker exec telarana-ollama ollama pull embeddinggemma
 $env:TELARANA_SEMANTICA="1"; $env:TELARANA_OLLAMA="http://127.0.0.1:11436"; node servidor.mjs
 ```
 
-Sin GPU, quita `--gpus all`. Otro modelo de Ollama: `$env:TELARANA_MODELO="embeddinggemma"` (antes, `ollama pull embeddinggemma`); al cambiarlo se recalcula todo. Con el vault de ejemplo fue el que mejor encontró y el más rápido; la comparación de cinco modelos está en el [ADR 0027](docs/adr/0027-busqueda-por-significado-con-ollama.md). La primera vez calcula todos los recursos; después, solo lo que cambia.
+Sin GPU, quita `--gpus all`. El modelo por defecto es `embeddinggemma` (621 MB): con el vault de ejemplo fue el que mejor encontró y el más rápido de cinco ([ADR 0027](docs/adr/0027-busqueda-por-significado-con-ollama.md)). Otro modelo de Ollama: `$env:TELARANA_MODELO="qwen3-embedding:0.6b"` (antes, `ollama pull` de ese modelo); al cambiarlo se recalcula todo. La primera vez calcula todos los recursos; después, solo lo que cambia.
 
 ## Ver el vault de ejemplo
 

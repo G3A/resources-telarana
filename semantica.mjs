@@ -1,12 +1,13 @@
 // G-41 · Búsqueda por significado, como experimento (ADR 0027). Un vector por recurso, calculado por Ollama en el mismo
-// computador con qwen3-embedding:0.6b. Apagada por defecto: sin TELARANA_SEMANTICA=1 nada de esto corre.
+// computador con embeddinggemma (por defecto desde el 2026-12-03; TELARANA_MODELO elige otro). Apagada por defecto: sin
+// TELARANA_SEMANTICA=1 nada de esto corre.
 // La caché vive en <datos>/_semantica.json; se puede borrar sin perder nada.
 
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-export const MODELO = 'qwen3-embedding:0.6b';
+export const MODELO = 'embeddinggemma';
 export const OLLAMA = 'http://127.0.0.1:11434';
 export const MAX_TEXTO = 2000;
 const TANDA = 16;

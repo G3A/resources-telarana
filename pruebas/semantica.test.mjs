@@ -20,7 +20,8 @@ function ollamaDeMentira({ caido = false } = {}) {
     if (caido) throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
     return { ok: true, status: 200, json: async () => ({ model: cuerpo.model, embeddings: cuerpo.input.map(vectorDe) }) };
   };
-  const documentos = () => pedidos.flatMap((p) => p.input).filter((t) => !t.startsWith('Instruct:'));
+  // Las consultas llevan el prefijo de su modelo (ver PREFIJOS en semantica.mjs); lo demás son recursos.
+  const documentos = () => pedidos.flatMap((p) => p.input).filter((t) => !/^(Instruct:|task: search result \| query: |query: )/.test(t));
   return { pedir, pedidos, documentos };
 }
 
@@ -32,7 +33,7 @@ test('solo acepta un Ollama de este computador', () => {
   for (const no of ['http://192.168.1.5:11434', 'http://ollama.example.com', 'https://127.0.0.1:11434', 'no es url']) assert.ok(direccionLocal(no).error, no);
 });
 
-test('el texto de un recurso y la consulta con la instrucción de Qwen3', () => {
+test('el texto de un recurso y el prefijo de la consulta y del recurso según el modelo', () => {
   assert.equal(textoDe({ titulo: 'Título', vistaPrevia: { sitio: 'YouTube', descripcion: '  Algo  dicho ' }, notas: 'Notas' }), 'Título\nYouTube\nAlgo dicho\nNotas');
   assert.equal(textoDe({ titulo: 'x'.repeat(3000) }).length, 2000);
   // Medido con el modelo real (G-41): el tipo y los temas dan contexto; las etapas van dentro de su decisión.
@@ -40,7 +41,9 @@ test('el texto de un recurso y la consulta con la instrucción de Qwen3', () => 
     'Retrospectiva · iteración 3\nTipo: apunte · Temas: 07 · Seguimiento; Iteración 3\nQué funcionó');
   assert.equal(textoDe({ titulo: '¿Dónde guardar?', tipo: 'decisión', etapas: ['SQLite', 'Archivos Markdown'] }),
     '¿Dónde guardar?\nTipo: decisión\nOpciones y consecuencias: SQLite; Archivos Markdown');
-  assert.match(consultaDe(' coche '), /^Instruct: .+\nQuery: coche$/);
+  assert.equal(MODELO, 'embeddinggemma', 'el modelo por defecto desde el 2026-12-03');
+  assert.equal(consultaDe(' coche '), 'task: search result | query: coche');
+  assert.match(consultaDe(' coche ', 'qwen3-embedding:0.6b'), /^Instruct: .+\nQuery: coche$/);
   assert.equal(consultaDe(' coche ', 'bge-m3'), 'coche', 'la instrucción es solo de Qwen3-Embedding');
   assert.equal(consultaDe('coche', 'snowflake-arctic-embed2'), 'query: coche');
   assert.equal(consultaDe('coche', 'embeddinggemma:latest'), 'task: search result | query: coche');
@@ -83,15 +86,15 @@ test('encendida: calcula todo, encuentra por significado y solo recalcula lo que
     const listo = await hasta(async () => { const i = (await s.pedir('/api/semantica')).datos; return i.total === cuantos && i.indexados === i.total && !i.calculando && i; });
     assert.ok(listo, 'termina de calcular');
     assert.equal(listo.modelo, MODELO);
-    assert.ok(o.pedidos.every((p) => p.url === 'http://127.0.0.1:11434/api/embed' && p.model === 'qwen3-embedding:0.6b'));
+    assert.ok(o.pedidos.every((p) => p.url === 'http://127.0.0.1:11434/api/embed' && p.model === 'embeddinggemma'));
 
     // «automóvil» no está escrito en ningún recurso; «receta», tampoco.
     const porAuto = (await s.pedir(`/api/semantica/buscar?q=${encodeURIComponent('automóvil')}`)).datos;
     assert.equal(porAuto.resultados[0].id, coche.id, 'el carro aparece primero al buscar «automóvil»');
     const porReceta = (await s.pedir('/api/semantica/buscar?q=receta')).datos;
     assert.equal(porReceta.resultados[0].id, guiso.id);
-    assert.ok(o.pedidos.at(-1).input[0].startsWith('Instruct:'), 'la consulta lleva la instrucción');
-    assert.ok(o.documentos().every((t) => !t.startsWith('Instruct:')), 'los recursos van sin instrucción');
+    assert.equal(o.pedidos.at(-1).input[0], 'task: search result | query: receta', 'la consulta lleva el prefijo de EmbeddingGemma');
+    assert.ok(o.documentos().length && o.documentos().every((t) => t.startsWith('title: ')), 'los recursos llevan su título como pide EmbeddingGemma');
     assert.ok(await existe(path.join(s.datos, '_semantica.json')), 'la caché queda en la carpeta de datos');
 
     // Al reiniciar, lo que no cambió no se vuelve a calcular.
@@ -122,15 +125,15 @@ test('cada recurso lleva su tipo y sus temas; las opciones y consecuencias van d
     await crear({ tipo: 'consecuencia', titulo: 'Más gastos de mantenimiento', desde: opcion.id });
     // Tres con vector: el tema, el apunte y la decisión. La opción y la consecuencia no tienen uno propio.
     // La decisión se calcula una vez sin etapas y otra con ellas: se espera a la segunda, no solo a que el contador cuadre.
-    const conEtapas = (t) => t.startsWith('¿Qué comprar?\nTipo: decisión · Temas: Taller') && t.endsWith('Opciones y consecuencias: Un carro usado; Más gastos de mantenimiento');
+    const conEtapas = (t) => t.startsWith('title: ¿Qué comprar? | text: Tipo: decisión · Temas: Taller') && t.endsWith('Opciones y consecuencias: Un carro usado; Más gastos de mantenimiento');
     const listo = await hasta(async () => {
       const i = (await s.pedir('/api/semantica')).datos;
       return i.total === 3 && i.indexados === 3 && !i.calculando && o.documentos().some(conEtapas) && i;
     }, 8000);
     assert.ok(listo, `calcula solo lo que no es etapa, con la decisión al día: ${o.documentos().join(' | ')}`);
     const docs = o.documentos();
-    assert.ok(docs.includes('Lista de herramientas\nTipo: apunte · Temas: Taller\nLlaves.'), docs.join(' | '));
-    assert.ok(!docs.some((t) => t.startsWith('Un carro usado')), 'la opción no se calcula sola');
+    assert.ok(docs.includes('title: Lista de herramientas | text: Tipo: apunte · Temas: Taller\nLlaves.'), docs.join(' | '));
+    assert.ok(!docs.some((t) => t.startsWith('title: Un carro usado')), 'la opción no se calcula sola');
     // Buscar «automóvil» lleva a la decisión, que es donde está el carro.
     const r = (await s.pedir(`/api/semantica/buscar?q=${encodeURIComponent('automóvil')}`)).datos;
     assert.equal(r.resultados[0].id, decision.id);
@@ -138,7 +141,7 @@ test('cada recurso lleva su tipo y sus temas; las opciones y consecuencias van d
   } finally { await s.terminar(); }
 });
 
-test('con otro modelo, se le pide a ese y la consulta va sin la instrucción de Qwen3', async () => {
+test('con otro modelo, se le pide a ese y la consulta va sin prefijo si su ficha no lo pide', async () => {
   const o = ollamaDeMentira();
   const s = await arrancar(ejemplo(), { semantica: { pedir: o.pedir, cada: 30, modelo: 'bge-m3' } });
   try {

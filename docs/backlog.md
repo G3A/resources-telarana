@@ -1170,7 +1170,11 @@ Se complementan: `bge-m3` acierta las tres abstractas que fallaba Qwen3 (todas e
 | `qwen3-embedding:0.6b` (por defecto) | 639 MB | 7 de 10 | 3 | 142 s | unos 340 ms |
 | `bge-m3` | 1,2 GB | 6 de 10 | 5 | 295 s | de 0,1 a 10 s |
 
-`embeddinggemma` acierta tanto las consultas abstractas como las técnicas, y es el más rápido. Queda para el usuario decidir si pasa a ser el modelo por defecto. 1 prueba nueva y una comprobación más (otro modelo, sin la instrucción; la suite tiene 288). Una de las pruebas de la mejora anterior fallaba a veces con el equipo cargado: esperaba que el contador cuadrara y no que la decisión se recalculara con sus etapas; ahora espera eso (5 corridas seguidas sin fallas).
+`embeddinggemma` acierta tanto las consultas abstractas como las técnicas, y es el más rápido.
+
+**Modelo por defecto desde el 2026-12-03: `embeddinggemma`**, por decisión del usuario. Con el vault de ejemplo y sin `TELARANA_MODELO`, el servidor usa `embeddinggemma`. Indexó 114 recursos en 29 s y repitió 9 de 10 consultas, 8 en el primer puesto. En Edge, `significado.js` dio 10 de 11 con el modelo real (la que falla espera que «automóvil» traiga primero la nota del carro, y trae la HU-10, que nombra el carro y el automóvil) y 11 de 11 en dos corridas con el Ollama de prueba.
+
+De la comparación con `bge-m3` quedaron 1 prueba nueva y una comprobación más (otro modelo, sin la instrucción; la suite tiene 288). Una de las pruebas de la mejora anterior fallaba a veces con el equipo cargado: esperaba que el contador cuadrara y no que la decisión se recalculara con sus etapas. Ahora espera eso (5 corridas seguidas sin fallas).
 
 **Falta del usuario:** decidir con el uso, sobre `datos/`, si el experimento sirve. La primera indexación de unos 680 recursos tomaría unos 14 minutos en esta GPU.
 
