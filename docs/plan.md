@@ -300,13 +300,13 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-36 (su commit dice «G-36»). El árbol de trabajo queda limpio, en `main`.
+Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; las últimas historias son G-35 y G-37 (un solo commit: comparten la hoja de estilos y la medición del contraste). El árbol de trabajo queda limpio, en `main`.
 
 **Para arrancar una sesión nueva**, basta con pedir: «Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md` y sigue con la siguiente historia». La sección tiene lo necesario; el detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
-**Cifras:** 258 pruebas con `node --test`, todas pasan. 246 de 246 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
+**Cifras:** 263 pruebas con `node --test`, todas pasan. 257 de 257 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
 
-**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-23 a G-27, G-29 a G-34, G-36, G-39 y G-40. G-13 está a medias: falta su criterio 2, que espera la D-07.
+**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-23 a G-27, G-29 a G-37, G-39 y G-40. G-13 está a medias: falta su criterio 2, que espera la D-07.
 
 **Hecho en la última sesión (2026-12-02, en la noche):**
 
@@ -327,7 +327,9 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 | G-27 | Ctrl+K abre una paleta de acciones y recursos; `?` lista los atajos; atajos de una letra (`/ n b h t f o`, y `s` al ordenar) que no actúan dentro de un cuadro de texto | — | `ff60eeb` |
 | G-23 | Lo que se suelta en `datos/entrada/` llega a la Bandeja (imágenes, PDF, `.md` y `.txt`); el original queda en `_entrada-procesada/`; lo rechazado se queda y la Bandeja y «Hoy» dicen por qué | [0023](adr/0023-carpeta-de-entrada.md) | `b1a0e2e` |
 | G-30 | «Revisar enlaces» (en «Todos», la paleta o `node enlaces.mjs`) marca con fecha los links que no responden, sin borrarlos; «Guardar copia del texto» deja el texto de la página en el link, aparte de las notas; con las reglas de C-03 y G-07 | [0024](adr/0024-enlaces-rotos-y-copia-del-texto.md) | `bf2a72b` |
-| G-36 | En el lienzo de diseño, las pantallas 4 a 10 se titulan «Archivado: no refleja la aplicación» | — | «G-36» |
+| G-36 | En el lienzo de diseño, las pantallas 4 a 10 se titulan «Archivado: no refleja la aplicación» | — | `7312a4e` |
+| G-37 | Todos los colores, espacios, tamaños de letra, radios y fuentes salen de tokens en `:root`; modo oscuro que sigue al sistema; «Ver como: Tarjetas» con la imagen o la vista previa de cada recurso | [0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md) | «G-35 y G-37» |
+| G-35 | Contraste WCAG AA medido en los dos temas (prueba de tokens y auditoría en el navegador en 9 pantallas), nombre en cada control, foco siempre visible (se corrigió el del campo de fecha) y el mapa de Futuros recorrido entero con el teclado | [0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md) | ídem |
 
 **Pendiente del usuario antes de seguir usando la aplicación:**
 
@@ -345,10 +347,15 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
   - G-27: cuáles son los atajos de una letra; Ctrl+K no hace nada con otro diálogo abierto.
   - G-23: la carpeta es `datos/entrada/` y los originales van a `datos/_entrada-procesada/`; una nota toma el nombre del archivo como título; lo traído no va al historial.
   - G-30: un 401, 403 o 429 no cuenta como roto; revisar no cambia `modificado`; la copia guarda hasta 100 000 caracteres en el mismo archivo.
+  - G-37: el tema oscuro sigue al sistema, sin interruptor propio; las alturas y anchos de los componentes siguen en cada regla.
+  - G-36: se archivaron las pantallas 4 a 10 en vez de redibujarlas; la 3 (Telaraña) todavía dice «pendiente».
 
-**Siguiente, sin decisiones pendientes**, en el orden del backlog:
+**Siguiente:** ya no quedan historias sin decisiones pendientes que se puedan hacer solas. Lo que queda:
 
-1. G-35 y G-37. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
+1. **G-03 · Integración continua:** necesita primero un repositorio remoto, que no existe. Crearlo y publicar el código es del usuario.
+2. **G-38 · Probar con material real:** un PDF escaneado o pesado, y una decisión real con muchas ramas. Es del usuario; se anota lo que falle.
+3. **G-41 · Búsqueda por significado:** su primer criterio es un ADR que elija el modelo local y cómo convive con el ADR 0007. Elegir el modelo (y aceptar descargarlo) es una decisión del usuario.
+4. Las bloqueadas por decisiones, abajo.
 
 **Decisiones abiertas que se le pueden preguntar al usuario** (tabla «Decisiones que bloquean» del backlog):
 

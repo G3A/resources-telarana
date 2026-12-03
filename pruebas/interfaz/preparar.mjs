@@ -63,7 +63,11 @@ await writeFile(crearPorFuera, [
   '',
 ].join('\n'));
 
-const guion = (await readFile(path.join(AQUI, 'verificar.js'), 'utf8')).replace('RUTA_DE_LOS_ARCHIVOS_DE_PRUEBA', base.replaceAll('\\', '/'));
+// playwright-cli corre verificar.js como una sola función, sin importar módulos: la auditoría de accesibilidad (G-35)
+// se copia dentro, donde está la marca.
+const auditoria = (await readFile(path.join(AQUI, 'accesibilidad.js'), 'utf8')).replace(/^export /gm, '');
+const guion = (await readFile(path.join(AQUI, 'verificar.js'), 'utf8')).replace('RUTA_DE_LOS_ARCHIVOS_DE_PRUEBA', base.replaceAll('\\', '/'))
+  .replace('/* AUDITORIA_DE_ACCESIBILIDAD */', () => auditoria);
 await writeFile(path.join(base, 'verificar.js'), guion);
 
 console.log(`Copia de datos en ${datos}\n`);

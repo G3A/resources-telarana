@@ -1014,11 +1014,18 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa 
 
 **Comprobado:** 1 prueba automática en `pruebas/futuros.test.mjs` (la suite tiene 242) y 4 comprobaciones en Edge (las dos respuestas, el plural y el singular). Dos corridas sobre copias nuevas, 229 de 229 en las dos.
 
-#### G-35 · Accesibilidad — `Pendiente` · M · UI
+#### G-35 · Accesibilidad — `Hecha` · M · UI
 
 1. *Dado* cualquier pantalla, *entonces* el contraste de texto cumple WCAG AA y el foco se ve siempre.
 2. *Dado* el mapa de Futuros, *cuando* lo recorro solo con el teclado, *entonces* llego a cada tarjeta y a sus botones.
 3. *Dado* un lector de pantalla, *entonces* cada botón de ícono tiene nombre.
+
+**Hecho el 2026-12-02**, junto con G-37 (comparten la hoja y la medición del [ADR 0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md)).
+
+- **Auditoría en el navegador:** `pruebas/interfaz/accesibilidad.js` mide el contraste de cada texto visible contra su fondo efectivo (WCAG AA, con las exenciones de deshabilitado y atenuado), que cada control tenga nombre (y cada botón de ícono, `aria-label`) y que el foco se vea al recorrer con Tab. `preparar.mjs` la copia dentro de `verificar.js`. Antes de usarla se comprobó que detecta un texto pálido, un botón «+» sin nombre y un foco oculto puestos a propósito.
+- **Lo que encontró y se corrigió:** la línea ámbar del tema claro (2,97:1 → `#9E7409`) y el campo de fecha, cuyo botón de calendario recibe el foco sin que el campo cumpla `:focus` (ahora el contorno también va con `:focus-within`). Lo demás ya cumplía.
+
+**Comprobado:** 5 comprobaciones nuevas en Edge: contraste en 9 pantallas en el tema claro y en el oscuro (Bandeja en lista y en tarjetas, detalle, «Hoy», Futuros, el mapa de una decisión, «Historial», Papelera y la paleta), nombres de los controles, foco en 70 pasos con Tab, y el mapa de Futuros recorrido entero con el teclado (12 de 12 botones). Dos corridas sobre copias nuevas, 257 de 257 en las dos.
 
 #### G-36 · Mockups al día o archivados — `Hecha` · B · UI
 
@@ -1031,11 +1038,22 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa 
 
 **Comprobado:** el índice del lienzo publicado tiene los siete títulos nuevos y los demás como estaban.
 
-#### G-37 · Sistema de diseño, modo oscuro y vista de tarjetas — `Pendiente` · B · UI
+#### G-37 · Sistema de diseño, modo oscuro y vista de tarjetas — `Hecha` · B · UI
 
 1. *Dado* `web/estilos.css`, *entonces* los colores, espacios y tipografías salen de variables definidas en un solo lugar.
 2. *Dado* el sistema en modo oscuro, *entonces* la aplicación lo sigue sin perder contraste.
 3. *Dado* la Bandeja o un tema, *cuando* elijo «Tarjetas», *entonces* cada recurso se ve con su imagen o vista previa.
+
+**Hecho el 2026-12-02**, con el [ADR 0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md). Se tomó sin preguntar: el tema oscuro sigue al sistema sin un interruptor propio; las alturas y anchos de los componentes quedan en cada regla.
+
+- **Tokens:** `:root` define los colores por función (superficies, texto, acento, invertido, aviso, ámbar, error, estados de Futuros, telaraña), y las escalas de espacio, letra, radio y fuente. La hoja no tiene ningún color fuera de ahí.
+- **Modo oscuro:** `prefers-color-scheme: dark` redefine solo los tokens de color; `color-scheme: light dark` cambia también los controles nativos.
+- **Tarjetas:** «Ver como: Lista / Tarjetas» en cualquier lista; cada tarjeta con su imagen, la vista previa del link o sus notas. Se recuerda.
+
+**Comprobado:**
+
+- `pruebas/contraste.test.mjs` (la suite tiene 263): los pares de texto y fondo de los dos temas a 4,5:1, el foco y las líneas a 3:1, y ningún color fuera de los tokens.
+- 6 comprobaciones nuevas en Edge: el tema oscuro aplicado, las tarjetas con su medio, la imagen, abrir el detalle, 420 px y que se recuerde. Dos corridas sobre copias nuevas, 257 de 257 en las dos.
 
 ### G7 · Uso real y exploración
 
@@ -1102,14 +1120,14 @@ Choca con el [ADR 0008](adr/0008-seguridad-del-servidor-local.md): hoy el servid
 
 Lo que ya tiene historia en el bloque G lleva su número.
 
-- «Deshacer» existe para eliminar y para unir temas, no para anidar, mover ni editar (G-06).
-- Al restaurar un tema desde la papelera, lo que tenía anidado no vuelve a colgar de él: hay que anidarlo de nuevo (G-32).
+- ~~«Deshacer» existe para eliminar y para unir temas, no para anidar, mover ni editar.~~ Resuelto en G-06: cubre editar, anidar, mover, eliminar, unir y restaurar.
+- ~~Al restaurar un tema desde la papelera, lo que tenía anidado no vuelve a colgar de él.~~ Resuelto en G-32.
 - Eliminar y unir revierten lo hecho si fallan a mitad de camino; anidar y mover en lote validan todo antes, pero si el proceso se corta mientras escriben pueden quedar a medias (G-05).
 - `clasificar.mjs` y `unir.mjs` tienen pruebas por funciones desde el 2026-12-02 (G-08).
 - Los mockups del lienzo (pantallas 4 a 10) no se ajustaron a lo que se construyó, que es más simple: desde G-36 llevan el título «Archivado». La pantalla 3 (Telaraña) todavía dice «pendiente».
 - Una decisión sin tema aparece en la Bandeja y, cuando tiene opciones, también en el árbol de temas.
-- Si se elimina una sola opción o consecuencia, lo que salía de ella queda «sin conectar» en la decisión; hay que conectarlo o eliminarlo a mano (G-34).
-- Un cambio en las notas que el servidor rechaza se pierde de la pantalla: el detalle se vuelve a pintar con lo guardado (G-33).
+- ~~Si se elimina una sola opción o consecuencia, lo que salía de ella queda «sin conectar».~~ Resuelto en G-34: se pregunta.
+- ~~Un cambio en las notas que el servidor rechaza se pierde de la pantalla.~~ Resuelto en G-33 (y el conflicto con un cambio externo, en G-24).
 - La sincronización con Teams está desactivada ([ADR 0003](adr/0003-origen-chat-propio-de-teams.md)); la entrada nueva está en G-22 y G-23.
 - 133 de los 618 links no tienen título ni vista previa de la página. La Bandeja y los «por cercanía» se resolvieron el 2026-12-02 (ver el plan).
 - La búsqueda en todos los recursos, el filtro por plataforma, el filtro por tipo de la papelera, «Eliminar este tema» y el contador del árbol con subtemas se hicieron el 2026-12-02 a pedido del usuario, sin historia propia; están cubiertos por `pruebas/interfaz/verificar.js`.

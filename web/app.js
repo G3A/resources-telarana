@@ -77,6 +77,11 @@ const MAX_SUBIDA = 20 * 1024 * 1024;
 const METODOS = { palabras: 'palabras clave', cercania: 'cercanía con un mensaje vecino' };
 // Orden de la lista (G-29): por la fecha del recurso (cuándo llegó o se creó) o por la última modificación. Se recuerda.
 const ORDENES = { fecha: 'Fecha', modificado: 'Modificado' };
+// Cómo se ve la lista (G-37): filas o tarjetas con la imagen o la vista previa. Se recuerda.
+const COMO_VER = { lista: 'Lista', tarjetas: 'Tarjetas' };
+function comoVerGuardado() {
+  try { const v = localStorage.getItem('telarana.comoVer'); return Object.hasOwn(COMO_VER, v) ? v : 'lista'; } catch { return 'lista'; }
+}
 function ordenGuardado() {
   try { const o = localStorage.getItem('telarana.orden'); return Object.hasOwn(ORDENES, o) ? o : 'fecha'; } catch { return 'fecha'; }
 }
@@ -101,7 +106,7 @@ let esquema = { tipos: {}, vistas: [], errores: {} }; // tipos de metacampos y v
 let conocidas = new Set(); // nombres de metacampo (en forma plana) que el buscador toma como filtro
 const consultas = new Map(); // texto plano de una búsqueda → su interpretación; se vacía al cambiar los nombres conocidos
 const sugerenciasOcultas = new Map(); // id de una etapa → ids que el usuario marcó «No sirve»; dura hasta recargar la página
-const estado = { nodo: 'bandeja', detalle: null, enPapelera: null, editando: null, texto: '', tipo: '', soloCercania: false, soloRotos: false, plataforma: '', enTodo: true, modoLote: 'agregar', comoLista: false, vistaFuturos: 'mapa', pagina: 1, porPagina: tamanoGuardado(), orden: ordenGuardado(), sinTocar: 0 };
+const estado = { nodo: 'bandeja', detalle: null, enPapelera: null, editando: null, texto: '', tipo: '', soloCercania: false, soloRotos: false, plataforma: '', enTodo: true, modoLote: 'agregar', comoLista: false, vistaFuturos: 'mapa', pagina: 1, porPagina: tamanoGuardado(), orden: ordenGuardado(), sinTocar: 0, comoVer: comoVerGuardado() };
 const nombreTipo = (t) => ({ decision: 'decisión', opcion: 'opción' })[t] ?? t;
 const marcados = new Set();
 const marcadosPapelera = new Set(); // nombres de archivo dentro de la papelera
@@ -1577,6 +1582,13 @@ function pintarLista() {
     ...Object.entries(ORDENES).map(([o, nombre]) => ficha(nombre, estado.orden === o, ordenar(o))),
     h('span', { class: 'tenue' }, 'Sin tocar en más de:'),
     ...SIN_TOCAR.map((d) => ficha(d === 365 ? '1 año' : `${d} días`, estado.sinTocar === d, () => { estado.sinTocar = estado.sinTocar === d ? 0 : d; estado.pagina = 1; pintarLista(); })),
+    // G-37: cada recurso como fila o como tarjeta con su imagen o vista previa. Se recuerda.
+    h('span', { class: 'tenue' }, 'Ver como:'),
+    ...Object.entries(COMO_VER).map(([v, nombre]) => ficha(nombre, estado.comoVer === v, () => {
+      estado.comoVer = v;
+      try { localStorage.setItem('telarana.comoVer', v); } catch { /* sin almacenamiento: solo dura esta sesión */ }
+      pintarLista();
+    })),
   ) : null;
   const alcance = acotable && estado.nodo !== 'papelera' ? h('div', { class: 'filtros' },
     h('span', { class: 'tenue' }, 'Buscar en:'),
@@ -1630,7 +1642,9 @@ function pintarLista() {
     h('span', {}, `Página ${estado.pagina} de ${paginas}`),
     h('button', { type: 'button', disabled: estado.pagina >= paginas, onclick: () => irA(estado.pagina + 1) }, 'Siguiente'),
   ) : null;
-  const filas = mostrados.map((r) => h('div', { class: 'fila', 'aria-current': String(estado.detalle === r.id) },
+  const marcar = (r) => h('input', { type: 'checkbox', checked: marcados.has(r.id), 'aria-label': `Seleccionar ${r.titulo}`, onchange: (e) => { e.target.checked ? marcados.add(r.id) : marcados.delete(r.id); pintarLista(); } });
+  const tarjetas = estado.comoVer === 'tarjetas' && mostrados.length ? [h('div', { class: 'tarjetas' }, ...mostrados.map((r) => tarjetaDe(r, marcar(r), vieneDe(r))))] : null;
+  const filas = tarjetas ?? mostrados.map((r) => h('div', { class: 'fila', 'aria-current': String(estado.detalle === r.id) },
     h('input', { type: 'checkbox', checked: marcados.has(r.id), 'aria-label': `Seleccionar ${r.titulo}`, onchange: (e) => { e.target.checked ? marcados.add(r.id) : marcados.delete(r.id); pintarLista(); } }),
     h('span', { class: 'tipo', title: nombreTipo(r.tipo) }, nombreTipo(r.tipo)),
     h('button', { class: 'abrir', type: 'button', onclick: () => abrirDetalle(r.id) }, h('span', { class: 'titulo' }, r.titulo || '(sin título)'),
@@ -1743,6 +1757,32 @@ function seccionDeEnlace(r, alCambiar) {
       h('pre', { class: 'copia-texto' }, c.texto)) : null,
     h('div', {}, h('button', { type: 'button', onclick: (e) => guardarCopia(e.currentTarget) }, c ? 'Actualizar la copia' : 'Guardar copia del texto')),
     h('span', { class: 'tenue' }, 'La copia queda en el recurso, aparte de tus notas. No se consultan direcciones internas ni sitios que piden iniciar sesión.'));
+}
+
+// ---------- Vista de tarjetas (G-37) ----------
+
+// Un recurso como tarjeta: su imagen, su vista previa o sus notas, y debajo el tipo, el sitio y la fecha. La casilla
+// de selección y el botón que abre el detalle son los mismos que en la fila.
+function tarjetaDe(r, casilla, vieneDe = []) {
+  const adjunto = typeof r.archivo === 'string' ? r.archivo.match(/^(imagenes|archivos)\/([^/\\]+)$/) : null;
+  const vista = r.vistaPrevia && (r.vistaPrevia.titulo || r.vistaPrevia.descripcion) ? r.vistaPrevia : null;
+  const medio = adjunto?.[1] === 'imagenes'
+    ? h('img', { class: 'tarjeta-imagen', src: `/imagenes/${encodeURIComponent(adjunto[2])}`, alt: '', loading: 'lazy' })
+    : adjunto?.[1] === 'archivos' ? h('div', { class: 'tarjeta-marco tarjeta-pdf', 'aria-hidden': 'true' }, 'PDF')
+    : vista ? h('div', { class: 'tarjeta-marco tarjeta-vista' },
+      vista.sitio ? h('span', { class: 'tenue' }, vista.sitio) : null,
+      vista.titulo && vista.titulo !== r.titulo ? h('strong', {}, vista.titulo) : null,
+      vista.descripcion ? h('span', {}, vista.descripcion) : null)
+    : r.extracto && r.extracto !== r.titulo ? h('div', { class: 'tarjeta-marco tarjeta-texto' }, r.extracto)
+    : h('div', { class: 'tarjeta-marco tarjeta-vacia', 'aria-hidden': 'true' }, nombreTipo(r.tipo));
+  return h('article', { class: 'tarjeta', 'aria-current': String(estado.detalle === r.id) },
+    medio,
+    h('div', { class: 'tarjeta-cuerpo' },
+      h('div', { class: 'linea' }, casilla,
+        h('button', { class: 'abrir enlace', type: 'button', onclick: () => abrirDetalle(r.id) }, r.titulo || '(sin título)')),
+      vieneDe.length ? h('span', { class: 'en-subtema' }, `› ${vieneDe.join(' · ')}`) : null,
+      r.enlace?.roto ? h('span', { class: 'enlace-roto', title: `${r.enlace.motivo ?? 'No respondió'} · revisado el ${r.enlace.fecha}` }, 'No responde') : null,
+      h('span', { class: 'tenue' }, [nombreTipo(r.tipo), r.url ? dominio(r.url) : '', dia(r.fecha)].filter(Boolean).join(' · '))));
 }
 
 // ---------- Temas sugeridos (G-25, ADR 0021) ----------

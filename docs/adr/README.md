@@ -26,3 +26,4 @@
 | [0022](0022-restaurar-con-lo-anidado.md) | Restaurar un tema con lo que tenía anidado: anotarlo al eliminar | Aceptada |
 | [0023](0023-carpeta-de-entrada.md) | Carpeta de entrada vigilada: lo que se suelta en ella llega a la Bandeja | Aceptada |
 | [0024](0024-enlaces-rotos-y-copia-del-texto.md) | Enlaces rotos y copia del texto de la página, con las reglas de seguridad de C-03 y G-07 | Aceptada |
+| [0025](0025-sistema-de-diseno-y-modo-oscuro.md) | Sistema de diseño en tokens, modo oscuro que sigue al sistema y contraste medido | Aceptada |

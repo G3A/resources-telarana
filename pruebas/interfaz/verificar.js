@@ -5,6 +5,8 @@ async (page) => {
   const R = [];
   const ok = (n, c, x) => R.push(`${c ? 'OK   ' : 'FALLA'} ${n}${x !== undefined ? ' · ' + x : ''}`);
   const DIR = 'RUTA_DE_LOS_ARCHIVOS_DE_PRUEBA'; // la reemplaza preparar.mjs
+  // preparar.mjs copia aquí accesibilidad.js (auditarContraste, auditarNombres y auditarFoco, G-35).
+  /* AUDITORIA_DE_ACCESIBILIDAD */
   const errores = [];
   page.on('console', (m) => { if (m.type() === 'error') errores.push(m.text()); });
   page.on('pageerror', (e) => errores.push(String(e)));
@@ -1859,6 +1861,110 @@ async (page) => {
     await buscar('');
     await pedir('/api/eliminar', { ids: [roto.id, sano.id] });
     await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => /G30/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
+  await seccion('G-37 · Sistema de diseño, modo oscuro y tarjetas', async () => {
+    const colores = () => page.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color]);
+    await nodo('Bandeja').click();
+    const claro = await colores();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const oscuro = await colores();
+    ok('G-37.2 con el sistema en modo oscuro la aplicación lo sigue', claro.join() === 'rgb(246, 247, 249),rgb(20, 24, 31)' && oscuro.join() === 'rgb(15, 19, 24),rgb(230, 234, 240)', `${claro.join(' / ')} → ${oscuro.join(' / ')}`);
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    const enPagina = await filas().count();
+    await page.locator('.filtros .ficha', { hasText: /^Tarjetas$/ }).click();
+    await page.locator('#lista .tarjetas .tarjeta').first().waitFor({ timeout: 4000 });
+    const tarjetas = await page.locator('#lista .tarjetas .tarjeta').count();
+    const conMedio = await page.locator('#lista .tarjeta').evaluateAll((ts) => ts.filter((t) => t.querySelector('.tarjeta-imagen, .tarjeta-marco')).length);
+    ok('G-37.3 «Tarjetas» muestra cada recurso de la página con su imagen, su vista previa o sus notas', tarjetas === enPagina && conMedio === tarjetas && (await filas().count()) === 0, `${tarjetas} tarjetas`);
+    const conImagen = page.locator('#lista .tarjeta', { has: page.locator('img.tarjeta-imagen') }).first();
+    if (await conImagen.count()) {
+      await conImagen.locator('img').scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => { const i = document.querySelector('#lista img.tarjeta-imagen'); return i && i.complete; });
+      ok('G-37.3 una imagen se ve en su tarjeta', (await conImagen.locator('img').evaluate((i) => i.naturalWidth)) > 0);
+    }
+    const titulo = await page.locator('#lista .tarjeta .abrir').first().textContent();
+    await page.locator('#lista .tarjeta .abrir').first().click();
+    await page.waitForFunction((t) => document.querySelector('#detalle .titulo-edit')?.value === t, titulo, { timeout: 4000 });
+    ok('G-37.3 el título de una tarjeta abre su detalle', true);
+    await page.setViewportSize({ width: 420, height: 800 });
+    const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
+    ok('Tarjetas en 420 px: sin desplazamiento horizontal', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.reload();
+    await page.locator('#lista .tarjetas .tarjeta').first().waitFor({ timeout: 4000 });
+    ok('G-37.3 la vista de tarjetas se recuerda al recargar', true);
+    await page.locator('.filtros .ficha', { hasText: /^Lista$/ }).click();
+    await filas().first().waitFor();
+  });
+
+  await seccion('G-35 · Accesibilidad', async () => {
+    // Una decisión con ramas para recorrer el mapa con el teclado.
+    const d = await pedir('/api/recursos', { tipo: 'decision', titulo: 'Decisión G35 de prueba' });
+    const o1 = await pedir('/api/recursos', { tipo: 'opcion', titulo: 'Opción G35 uno', decision: d.id });
+    await pedir('/api/recursos', { tipo: 'consecuencia', titulo: 'Consecuencia G35', desde: o1.id });
+    await pedir('/api/recursos', { tipo: 'opcion', titulo: 'Opción G35 dos', decision: d.id });
+    await recargar();
+
+    const vistas = [
+      ['Bandeja', async () => { await nodo('Bandeja').click(); }],
+      ['Bandeja en tarjetas', async () => { await page.locator('.filtros .ficha', { hasText: /^Tarjetas$/ }).click(); await page.locator('#lista .tarjeta').first().waitFor(); }],
+      ['detalle', async () => { await page.locator('.filtros .ficha', { hasText: /^Lista$/ }).click(); await filas().first().locator('.abrir').click(); await detalleListo(); }],
+      ['Hoy', async () => { await nodo('Hoy').click(); }],
+      ['Futuros', async () => { await nodo('Futuros').click(); }],
+      ['mapa de una decisión', async () => { await page.locator('#lista .decision-carta', { hasText: 'Decisión G35 de prueba' }).click(); await page.locator('#lista .mapa').waitFor(); }],
+      ['Historial', async () => { await nodo('Historial').click(); }],
+      ['Papelera', async () => { await nodo('Papelera').click(); }],
+      ['paleta', async () => { await nodo('Bandeja').click(); await page.locator('#lista h1').click(); await page.keyboard.press('Control+k'); await page.locator('#dialogo[open] .paleta-opciones').waitFor(); }],
+    ];
+    const contraste = { light: [], dark: [] }, nombres = [];
+    for (const tema of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: tema });
+      for (const [nombre, ir] of vistas) {
+        await ir();
+        contraste[tema].push(...(await auditarContraste(page)).map((x) => `${nombre}: ${x}`));
+        if (tema === 'light') nombres.push(...(await auditarNombres(page)).map((x) => `${nombre}: ${x}`));
+        if (nombre === 'paleta') await page.keyboard.press('Escape');
+      }
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    ok('G-35.1 el texto cumple WCAG AA en el tema claro, en 9 pantallas', contraste.light.length === 0, contraste.light.slice(0, 3).join(' | ') || undefined);
+    ok('G-35.1 y G-37.2 el texto cumple WCAG AA en el tema oscuro, en 9 pantallas', contraste.dark.length === 0, contraste.dark.slice(0, 3).join(' | ') || undefined);
+    ok('G-35.3 cada control tiene nombre, y cada botón de ícono lo lleva en aria-label', nombres.length === 0, nombres.slice(0, 3).join(' | ') || undefined);
+
+    // El foco se ve siempre: se recorre con Tab la Bandeja y el detalle.
+    await nodo('Bandeja').click();
+    await filas().first().locator('.abrir').click();
+    await detalleListo();
+    await page.locator('#lista h1').click();
+    const sinFoco = await auditarFoco(page, 70);
+    ok('G-35.1 el foco se ve en todo lo que lo recibe (70 pasos con Tab)', sinFoco.length === 0, sinFoco.slice(0, 3).join(' | ') || undefined);
+
+    // El mapa de Futuros se recorre entero con el teclado: cada tarjeta y cada botón.
+    await nodo('Futuros').click();
+    await page.locator('#lista .decision-carta', { hasText: 'Decisión G35 de prueba' }).click();
+    await page.locator('#lista .mapa').waitFor();
+    const total = await page.evaluate(() => {
+      const objetivos = [...document.querySelectorAll('#lista .mapa button')];
+      objetivos.forEach((b, i) => { b.dataset.a11y = String(i); });
+      return objetivos.length;
+    });
+    await page.locator('#lista h1').click();
+    const alcanzados = new Set();
+    for (let i = 0; i < total + 40 && alcanzados.size < total; i++) {
+      await page.keyboard.press('Tab');
+      const marca = await page.evaluate(() => document.activeElement?.dataset?.a11y ?? null);
+      if (marca !== null) alcanzados.add(marca);
+    }
+    const cartas = await page.locator('#lista .mapa .etapa.carta').count();
+    ok('G-35.2 con solo el teclado se llega a cada tarjeta del mapa y a sus botones', total > 0 && alcanzados.size === total, `${alcanzados.size} de ${total} botones (${cartas} tarjetas)`);
+
+    const etapas = (await todos()).filter((x) => x.padres.includes(d.id)).map((x) => x.id);
+    await pedir('/api/eliminar', { ids: [d.id, ...etapas] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => /G35/.test(e.titulo)).map((e) => e.archivo) });
     await recargar();
     await nodo('Bandeja').click();
   });
