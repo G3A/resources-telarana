@@ -31,7 +31,15 @@ ollama pull qwen3-embedding:0.6b
 $env:TELARANA_SEMANTICA="1"; node servidor.mjs
 ```
 
-Al buscar aparece la ficha «Por significado». Todo queda en el computador: el servidor solo habla con un Ollama en `127.0.0.1` (otro puerto: `TELARANA_OLLAMA="http://127.0.0.1:11500"`). La primera vez calcula todos los recursos; después, solo lo que cambia.
+Al buscar aparece la ficha «Por significado». Todo queda en el computador: el servidor solo habla con un Ollama en `127.0.0.1` (otro puerto: `TELARANA_OLLAMA="http://127.0.0.1:11500"`). Con Docker en lugar de instalar Ollama:
+
+```
+docker run -d --name telarana-ollama --gpus all -v telarana-ollama:/root/.ollama -p 127.0.0.1:11436:11434 ollama/ollama
+docker exec telarana-ollama ollama pull qwen3-embedding:0.6b
+$env:TELARANA_SEMANTICA="1"; $env:TELARANA_OLLAMA="http://127.0.0.1:11436"; node servidor.mjs
+```
+
+Sin GPU, quita `--gpus all`. La primera vez calcula todos los recursos; después, solo lo que cambia.
 
 ## Ver el vault de ejemplo
 
