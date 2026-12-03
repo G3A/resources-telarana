@@ -9,6 +9,7 @@ import { TIPOS as TIPOS_META, calza, definicionDe, noCalzan, interpretarConsulta
 import { ACCIONES, DIAS_SIN_TOCAR, revisionesVencidas, seleccionSinTocar, fechaLocal } from './hoy.js';
 import { temasSugeridos } from './sugerir-tema.js';
 import { metricasDe } from './metricas.js';
+import { ATAJOS, accionDeTecla, opcionesDePaleta } from './atajos.js';
 import { iniciarOrden, actualDeOrden, saltarEnOrden, terminarOrden, cuentasDeOrden, resumenDeOrden } from './ordenar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -600,7 +601,8 @@ function pedirUnir(origen, destino) {
 
 // ---------- Nuevo recurso ----------
 
-function abrirNuevoRecurso() {
+// «inicial» elige la pestaña al abrir (la paleta de G-27 abre directo «Nota» o «Imagen o PDF»).
+function abrirNuevoRecurso(inicial = 'link') {
   const padre = porId.has(estado.nodo) ? estado.nodo : null;
   const destino = padre ? `Se guardará en «${porId.get(padre).titulo}».` : 'Se guardará en la Bandeja, sin tema.';
   let tipo = 'link';
@@ -742,7 +744,7 @@ function abrirNuevoRecurso() {
   $('dialogo').addEventListener('paste', alPegar);
   alCerrarDialogo = () => $('dialogo').removeEventListener('paste', alPegar);
   abrirDialogo('Nuevo recurso', pestanas, cuerpo);
-  elegir('link');
+  elegir(Object.hasOwn(formularios, inicial) ? inicial : 'link');
 }
 
 // ---------- Árbol ----------
@@ -2068,7 +2070,7 @@ function pintar() {
 }
 
 $('buscar').addEventListener('input', (e) => { estado.texto = e.target.value; estado.pagina = 1; pintarLista(); });
-$('nuevo-recurso').addEventListener('click', abrirNuevoRecurso);
+$('nuevo-recurso').addEventListener('click', () => abrirNuevoRecurso());
 $('nuevo-tema').addEventListener('click', intentar(async () => {
   const nombre = prompt('Nombre del tema nuevo:');
   if (!nombre || !nombre.trim()) return;
@@ -2117,6 +2119,107 @@ function mostrarRechazo(edicion, e) {
   edicion.rechazo.hidden = false;
   edicion.cuadro.focus();
 }
+
+// ---------- Paleta de comandos y atajos de teclado (G-27) ----------
+
+// Hace algo después de que el diálogo terminó de cerrarse: el cierre vacía el diálogo, y una acción que abre otro
+// (por ejemplo «Nuevo recurso») debe llegar después.
+function trasCerrarDialogo(hacer) {
+  const d = $('dialogo');
+  if (!d.open) { hacer(); return; }
+  d.addEventListener('close', () => setTimeout(hacer), { once: true });
+  cerrarDialogo();
+}
+
+const ACCIONES_PALETA = [
+  { id: 'nuevo', nombre: 'Nuevo recurso', clave: 'crear agregar', hacer: () => abrirNuevoRecurso() },
+  { id: 'nuevo-link', nombre: 'Nuevo link', clave: 'crear agregar url', hacer: () => abrirNuevoRecurso('link') },
+  { id: 'nueva-nota', nombre: 'Nueva nota', clave: 'crear agregar texto', hacer: () => abrirNuevoRecurso('nota') },
+  { id: 'subir', nombre: 'Subir una imagen o un PDF', clave: 'crear agregar archivo', hacer: () => abrirNuevoRecurso('archivo') },
+  { id: 'nueva-decision', nombre: 'Nueva decisión', clave: 'crear futuros', hacer: () => abrirNuevoRecurso('decision') },
+  { id: 'nuevo-tema', nombre: 'Nuevo tema', clave: 'crear carpeta', hacer: () => $('nuevo-tema').click() },
+  { id: 'ordenar', nombre: 'Ordenar la Bandeja de a uno', clave: 'clasificar', hacer: () => empezarOrden() },
+  { id: 'ir-hoy', nombre: 'Ir a «Hoy»', clave: 'repaso revisar', hacer: () => irANodo('hoy') },
+  { id: 'ir-bandeja', nombre: 'Ir a la Bandeja', hacer: () => irANodo('bandeja') },
+  { id: 'ir-todos', nombre: 'Ir a «Todos»', clave: 'recursos', hacer: () => irANodo('todos') },
+  { id: 'ir-futuros', nombre: 'Ir a Futuros', clave: 'decisiones', hacer: () => irANodo('futuros') },
+  { id: 'ir-huecos', nombre: 'Ir a «Huecos»', clave: 'trazabilidad', hacer: () => irANodo('huecos') },
+  { id: 'ir-historial', nombre: 'Ir a «Historial»', clave: 'deshacer operaciones', hacer: () => irANodo('historial') },
+  { id: 'ir-papelera', nombre: 'Ir a la Papelera', clave: 'eliminados restaurar', hacer: () => irANodo('papelera') },
+  { id: 'recargar', nombre: 'Recargar datos', clave: 'leer archivos', hacer: () => $('recargar').click() },
+  { id: 'atajos', nombre: 'Ver los atajos de teclado', clave: 'ayuda teclas', hacer: () => mostrarAtajos() },
+];
+
+// Un tema o una decisión se abren en la lista; lo demás, en el detalle.
+function irARecurso(id) {
+  const r = porId.get(id);
+  if (!r) return;
+  if (r.tipo === 'tema' || r.tipo === 'decision') { irANodo(id); return; }
+  abrirDetalle(id);
+}
+
+function abrirPaleta() {
+  const entrada = h('input', { type: 'search', placeholder: 'Escribe una acción o el título de un recurso…', 'aria-label': 'Buscar acciones y recursos',
+    role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'paleta-opciones', 'aria-autocomplete': 'list', autocomplete: 'off' });
+  const lista = h('div', { id: 'paleta-opciones', class: 'paleta-opciones', role: 'listbox', 'aria-label': 'Resultados' });
+  let opciones = [], elegida = 0;
+  const ejecutar = (o) => trasCerrarDialogo(() => (o.clase === 'accion' ? ACCIONES_PALETA.find((a) => a.id === o.id).hacer() : irARecurso(o.id)));
+  const pintarOpciones = () => {
+    opciones = opcionesDePaleta(entrada.value, ACCIONES_PALETA, recursos);
+    elegida = Math.min(elegida, Math.max(0, opciones.length - 1));
+    poner(lista, ...(opciones.length ? opciones.map((o, i) => h('div', { id: `paleta-${i}`, class: 'paleta-opcion', role: 'option', 'aria-selected': String(i === elegida),
+      onmousedown: (e) => e.preventDefault(), onclick: () => ejecutar(o) },
+      h('span', {}, o.nombre), h('span', { class: 'tenue' }, o.clase === 'accion' ? 'acción' : nombreTipo(o.tipo))))
+      : [h('div', { class: 'vacio' }, 'Nada coincide.')]));
+    if (opciones.length) entrada.setAttribute('aria-activedescendant', `paleta-${elegida}`); else entrada.removeAttribute('aria-activedescendant');
+    lista.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  };
+  entrada.addEventListener('input', () => { elegida = 0; pintarOpciones(); });
+  entrada.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (opciones.length) elegida = (elegida + (e.key === 'ArrowDown' ? 1 : opciones.length - 1)) % opciones.length;
+      pintarOpciones();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (opciones[elegida]) ejecutar(opciones[elegida]);
+    }
+  });
+  abrirDialogo('Ir a… o hacer…', entrada, lista, h('p', { class: 'tenue' }, 'Flechas para elegir, Enter para ir, Esc para cerrar. «?» lista los atajos.'));
+  pintarOpciones();
+  entrada.focus();
+}
+
+function mostrarAtajos() {
+  abrirDialogo('Atajos de teclado',
+    h('table', { class: 'atajos' }, h('tbody', {}, ...ATAJOS.map((a) => h('tr', {}, h('td', {}, h('kbd', {}, a.tecla)), h('td', {}, a.que))))),
+    h('p', { class: 'tenue' }, 'Los atajos de una letra no actúan mientras escribes en un cuadro de texto ni con un diálogo abierto.'),
+    h('div', { class: 'acciones' }, h('button', { type: 'button', class: 'principal', onclick: cerrarDialogo }, 'Cerrar')));
+}
+
+const HACER_CON_TECLA = {
+  // Con otro diálogo abierto (un formulario a medio llenar) no hace nada; con la paleta abierta, la cierra.
+  paleta: () => {
+    if (!$('dialogo').open) abrirPaleta();
+    else if ($('dialogo-titulo')?.textContent === 'Ir a… o hacer…') cerrarDialogo();
+  },
+  ayuda: mostrarAtajos,
+  '/': () => $('buscar').focus(),
+  n: () => abrirNuevoRecurso(),
+  b: () => irANodo('bandeja'),
+  h: () => irANodo('hoy'),
+  t: () => irANodo('todos'),
+  f: () => irANodo('futuros'),
+  o: () => empezarOrden(),
+  s: () => { saltarEnOrden(orden); pintarLista(); },
+};
+document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.isComposing) return;
+  const accion = accionDeTecla(e, { dialogoAbierto: $('dialogo').open, ordenando: estado.nodo === 'ordenar' && Boolean(orden) && !orden.terminado });
+  if (!accion) return;
+  e.preventDefault();
+  HACER_CON_TECLA[accion]();
+});
 
 async function alCambiarPorFuera(c) {
   const abierto = estado.detalle;

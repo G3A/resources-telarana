@@ -869,11 +869,18 @@ Usa las mismas reglas de las sugerencias de evidencia ([ADR 0013](adr/0013-suger
 - 7 pruebas automáticas en `pruebas/ordenar.test.mjs` (la suite tiene 226): empezar, avanzar por tema, eliminación y salto, salidas por otro camino, las cuentas y la frase del final, «Terminar», lo deshecho y la Bandeja vacía.
 - 10 comprobaciones nuevas en Edge (G-26.1 ×2, G-26.2 ×3, G-26.3 ×3, volver y 420 px): dos corridas sobre copias nuevas, 216 de 216 en las dos.
 
-#### G-27 · Paleta de comandos y atajos de teclado — `Pendiente` · M · UX
+#### G-27 · Paleta de comandos y atajos de teclado — `Hecha` · M · UX
 
 1. *Dado* cualquier pantalla, *cuando* pulso Ctrl+K, *entonces* se abre un buscador de recursos y de acciones («Nuevo link», «Ir a Futuros», «Ordenar la Bandeja»).
 2. *Dado* la tecla `?`, *entonces* se listan los atajos disponibles.
 3. *Dado* un cuadro de texto con el foco, *entonces* los atajos de una letra no se disparan.
+
+**Hecho el 2026-12-02**, sin ADR. Se tomó sin preguntar cuáles son los atajos de una letra (`/`, `n`, `b`, `h`, `t`, `f`, `o` y `s` al ordenar).
+
+- **Regla:** `web/atajos.js`, sin DOM: la lista de atajos, qué es un cuadro de texto, qué hace cada tecla y qué muestra la paleta (acciones que coinciden y, con texto, recursos; sin tildes ni mayúsculas; hasta 10).
+- **Interfaz:** Ctrl+K (o Cmd+K) abre «Ir a… o hacer…» en el diálogo de siempre: flechas para elegir, Enter para ir, Esc para cerrar. Tiene 16 acciones (nuevo link, nota, imagen o PDF, decisión o tema; ordenar la Bandeja; ir a cada vista; recargar; ver atajos) y los recursos: un tema o una decisión se abren en la lista, lo demás en el detalle. Con otro diálogo abierto, Ctrl+K no hace nada. `?` muestra la tabla de atajos. Los de una letra no actúan con el foco en un cuadro de texto, con un diálogo abierto ni con Ctrl, Alt o Cmd.
+
+**Comprobado:** 5 pruebas automáticas en `pruebas/atajos.test.mjs` (la suite tiene 247) y 7 comprobaciones en Edge: la paleta con una acción y con un recurso, «Nueva nota», «s» y «b» al ordenar, «?», y «h» en el buscador y fuera de él. Dos corridas sobre copias nuevas, 236 de 236 en las dos.
 
 #### G-28 · Plantillas de cuerpo para historia, ADR, tarea y retrospectiva — `Bloqueada (D-04)` · M · UX
 

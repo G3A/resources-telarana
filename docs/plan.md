@@ -300,13 +300,13 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; las últimas historias son G-34, G-39 y G-40 (un solo commit, porque tocan los mismos archivos). El árbol de trabajo queda limpio, en `main`.
+Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-27 (su commit dice «G-27»). El árbol de trabajo queda limpio, en `main`.
 
 **Para arrancar una sesión nueva**, basta con pedir: «Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md` y sigue con la siguiente historia». La sección tiene lo necesario; el detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
-**Cifras:** 242 pruebas con `node --test`, todas pasan. 229 de 229 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
+**Cifras:** 247 pruebas con `node --test`, todas pasan. 236 de 236 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
 
-**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-24 a G-26, G-29, G-31 a G-34, G-39 y G-40. G-13 está a medias: falta su criterio 2, que espera la D-07.
+**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-24 a G-27, G-29, G-31 a G-34, G-39 y G-40. G-13 está a medias: falta su criterio 2, que espera la D-07.
 
 **Hecho en la última sesión (2026-12-02, en la noche):**
 
@@ -321,9 +321,10 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 | G-26 | «Ordenar de a uno» en la Bandeja y en «Hoy»: una tarjeta por recurso con vista previa, notas y temas sugeridos; «Poner aquí», otro tema, «Eliminar» o «Saltar» pasan al siguiente; al final, cuántos se ordenaron y cuántos se saltaron | — (usa la 0021) | `78555e3` |
 | G-33 | Si el servidor rechaza las notas (o no responde), el cuadro sigue abierto con lo escrito, el aviso y un recuadro dicen por qué, y «Reintentar» vuelve a enviarlas | — | `c66daf6` |
 | G-32 | Al eliminar o unir, lo que va a la papelera anota qué colgaba de él; al restaurarlo vuelve a colgar (lo movido mientras tanto conserva su tema nuevo). La papelera muestra «Contenía · N» | [0022](adr/0022-restaurar-con-lo-anidado.md) | `ccc8f74` |
-| G-34 | Al eliminar una opción o consecuencia, se pregunta si las consecuencias a las que solo se llega por ella van a la papelera o quedan «sin conectar» | — | «G-34, G-39 y G-40» |
-| G-39 | Recuadro «Métricas» en un tema o una vista: suma los metacampos numéricos y cuenta los de pocos valores («horas: 10,5 en total · estado: hecha 2 · pendiente 1») | — | ídem |
-| G-40 | «Exportar en Markdown» en el detalle de una decisión: notas, futuros, elección y descartes, con las incrustaciones resueltas como texto | — | ídem |
+| G-34 | Al eliminar una opción o consecuencia, se pregunta si las consecuencias a las que solo se llega por ella van a la papelera o quedan «sin conectar» | — | `65c7eee` (con G-39 y G-40) |
+| G-39 | Recuadro «Métricas» en un tema o una vista: suma los metacampos numéricos y cuenta los de pocos valores («horas: 10,5 en total · estado: hecha 2 · pendiente 1») | — | `65c7eee` |
+| G-40 | «Exportar en Markdown» en el detalle de una decisión: notas, futuros, elección y descartes, con las incrustaciones resueltas como texto | — | `65c7eee` |
+| G-27 | Ctrl+K abre una paleta de acciones y recursos; `?` lista los atajos; atajos de una letra (`/ n b h t f o`, y `s` al ordenar) que no actúan dentro de un cuadro de texto | — | «G-27» |
 
 **Pendiente del usuario antes de seguir usando la aplicación:**
 
@@ -338,10 +339,11 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
   - G-26: «Eliminar» pide confirmar con el diálogo de siempre; la ronda se pierde al recargar la página (vuelve a la Bandeja); el buscador de arriba no cambia la ronda.
   - G-32: también vale al restaurar el tema que se unió con otro; lo que «subió al padre del eliminado» pierde ese padre al volver; eliminar un tema cambia su `modificado`.
   - G-39: las métricas se ven en cualquier tema o vista y respetan los filtros de la lista.
+  - G-27: cuáles son los atajos de una letra; Ctrl+K no hace nada con otro diálogo abierto.
 
 **Siguiente, sin decisiones pendientes**, en el orden del backlog:
 
-1. **G-27 · Paleta de comandos (Ctrl+K) y atajos**, que también serviría para G-26 («Saltar» con una tecla); G-23 (carpeta de entrada vigilada) puede apoyarse en el vigilante de G-24; G-35 (accesibilidad).
+1. G-23 (carpeta de entrada vigilada), que puede apoyarse en el vigilante de G-24.
 2. G-30, G-35, G-37 y G-36. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
 
 **Decisiones abiertas que se le pueden preguntar al usuario** (tabla «Decisiones que bloquean» del backlog):

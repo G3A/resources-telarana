@@ -1734,6 +1734,64 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  await seccion('G-27 · Paleta de comandos y atajos', async () => {
+    const tituloDialogo = () => page.locator('#dialogo-titulo').textContent();
+    const h1 = () => page.locator('#lista h1').textContent();
+    await nodo('Todos').click();
+    await page.locator('#lista h1').click(); // el foco fuera de cualquier cuadro de texto
+    await page.keyboard.press('Control+k');
+    await page.locator('#dialogo[open] .paleta-opciones').waitFor({ timeout: 4000 });
+    const sinTexto = await page.locator('#dialogo .paleta-opcion').count();
+    await page.keyboard.type('ordenar');
+    const primera = await page.locator('#dialogo .paleta-opcion[aria-selected="true"]').textContent();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('#lista h1')?.textContent === 'Ordenar la Bandeja', null, { timeout: 4000 });
+    ok('G-27.1 Ctrl+K abre la paleta con las acciones, y una acción se elige escribiendo y con Enter', (await tituloDialogo().catch(() => '')) !== 'Ir a… o hacer…' && sinTexto >= 10 && /^Ordenar la Bandeja de a uno/.test(primera), primera);
+    const antes = await page.locator('#lista [data-progreso]').textContent();
+    await page.keyboard.press('s');
+    await page.waitForFunction((a) => document.querySelector('#lista [data-progreso]')?.textContent !== a, antes, { timeout: 4000 });
+    await page.keyboard.press('b');
+    await page.waitForFunction(() => document.querySelector('#lista h1')?.textContent === 'Bandeja', null, { timeout: 4000 });
+    ok('G-27 «s» salta mientras se ordena y «b» vuelve a la Bandeja', true);
+
+    // Un recurso desde la paleta.
+    const destino = (await todos()).find((r) => r.titulo === 'Relleno de Bandeja 07');
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('Relleno de Bandeja 07');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'Relleno de Bandeja 07', null, { timeout: 4000 });
+    ok('G-27.1 la paleta también busca recursos y abre el elegido', Boolean(destino));
+    // «Nueva nota» abre el formulario en su pestaña, después de cerrar la paleta.
+    await page.locator('#lista h1').click();
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('nueva nota');
+    await page.keyboard.press('Enter');
+    await page.locator('#dialogo[open] .ficha[aria-pressed="true"]', { hasText: /^Nota$/ }).waitFor({ timeout: 4000 });
+    ok('G-27.1 «Nueva nota» abre el formulario de una nota', (await tituloDialogo()) === 'Nuevo recurso');
+    await page.keyboard.press('Escape');
+
+    // «?» lista los atajos.
+    await page.locator('#lista h1').click();
+    await page.keyboard.press('?');
+    await page.locator('#dialogo[open] table.atajos').waitFor({ timeout: 4000 });
+    const filasAtajos = await page.locator('#dialogo table.atajos tr').count();
+    ok('G-27.2 «?» lista los atajos disponibles', (await tituloDialogo()) === 'Atajos de teclado' && filasAtajos >= 10, `${filasAtajos} atajos`);
+    await page.keyboard.press('Escape');
+
+    // En un cuadro de texto, las letras son texto. Desde la Bandeja, escribir muestra «Resultados de…».
+    await nodo('Bandeja').click();
+    await page.locator('#buscar').focus();
+    await page.keyboard.press('h');
+    await page.waitForFunction(() => document.querySelector('#lista h1')?.textContent === 'Resultados de «h»', null, { timeout: 4000 });
+    ok('G-27.3 con el foco en el buscador, «h» se escribe y no lleva a «Hoy»', (await page.inputValue('#buscar')) === 'h' && (await h1()) !== 'Hoy');
+    await buscar('');
+    await page.locator('#lista h1').click();
+    await page.keyboard.press('h');
+    await page.waitForFunction(() => document.querySelector('#lista h1')?.textContent === 'Hoy', null, { timeout: 4000 });
+    ok('G-27 fuera de un cuadro de texto, «h» lleva a «Hoy»', true);
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

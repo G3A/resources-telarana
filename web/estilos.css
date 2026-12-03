@@ -244,6 +244,15 @@ button.enlace.mencion { vertical-align: baseline; }
 .reemplazo-aviso { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0; padding: 6px 10px; border: 1px solid #E3C56B; border-left: 3px solid #B8860B; border-radius: 8px; background: #FFF4D6; color: #5C4400; font-size: 13px; }
 .historial { padding: 6px 0; border-top: 1px dashed var(--borde2); }
 
+/* G-27: paleta de comandos y lista de atajos. */
+.paleta-opciones { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; margin-top: 6px; }
+.paleta-opcion { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.paleta-opcion[aria-selected="true"] { background: var(--fondo); outline: 2px solid var(--acento); outline-offset: -2px; }
+.paleta-opcion:hover { background: var(--fondo); }
+.atajos { border-collapse: collapse; width: 100%; }
+.atajos td { padding: 4px 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+.atajos kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px solid var(--borde2); border-bottom-width: 2px; border-radius: 4px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; text-align: center; background: var(--fondo); }
+
 /* G-39: métricas de los metacampos en un tema o una vista. */
 .metricas { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 4px 0; padding: 6px 10px; border: 1px solid var(--borde); border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
 .metrica { color: var(--tinta2); }
