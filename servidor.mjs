@@ -248,7 +248,9 @@ const textosParaSemantica = () => {
     vistaPrevia: r.campos.vista_previa,
     notas: textoPlano(r.cuerpo, (destino) => indice.get(destino)?.campos.titulo).slice(0, 1500),
     etapas: etapasDe.get(r.campos.id),
-  }) }));
+  }),
+  // G-44: una imagen lleva su archivo, para que el modelo de visión la describa (ADR 0028).
+  ...(r.campos.tipo === 'imagen' && typeof r.campos.archivo === 'string' ? { imagen: { ruta: path.join(DATOS, r.campos.archivo), hash: r.campos.hash ?? r.campos.archivo } } : {}) }));
 };
 
 function cambiosDesde(texto) {
@@ -1528,7 +1530,8 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, en
   }
   programarEntrada(null, 0);
   // TELARANA_MODELO cambia el modelo de Ollama (por defecto embeddinggemma, ADR 0027); con otro, la caché se recalcula.
-  const encender = conSemantica ?? (process.env.TELARANA_SEMANTICA === '1' ? { url: process.env.TELARANA_OLLAMA || undefined, modelo: process.env.TELARANA_MODELO || undefined, ...minimoDelEntorno() } : null);
+  const encender = conSemantica ?? (process.env.TELARANA_SEMANTICA === '1' ? { url: process.env.TELARANA_OLLAMA || undefined, modelo: process.env.TELARANA_MODELO || undefined, ...minimoDelEntorno(),
+    ...(process.env.TELARANA_VISION !== undefined ? { vision: process.env.TELARANA_VISION } : {}) } : null);
   // Lo que se guarda desde la aplicación pone «modificado» (G-29), lo que se elimina cambia la cantidad, y lo hecho por
   // fuera cambia «version» (G-24): con las tres se sabe si hay algo que recalcular, sin leer ningún texto.
   const huellaDeDatos = () => { let ultimo = ''; for (const r of indice.values()) if ((r.campos.modificado ?? '') > ultimo) ultimo = r.campos.modificado; return `${indice.size}|${ultimo}|${version}`; };
@@ -1560,7 +1563,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const local = (f) => { const d = new Date(f); const dos = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`; };
     for (const r of halladas) console.log(`Operación a medias${r.fecha ? ` del ${local(r.fecha)}` : ''}: ${r.mensaje}`);
     console.log(`Telaraña: ${recursos} recursos cargados${omitidos ? ` (${omitidos} archivos omitidos por id faltante o repetido)` : ''}.`);
-    if (sem.activa) console.log(`Búsqueda por significado encendida: ${sem.modelo} en ${sem.ollama} (G-41).`);
+    if (sem.activa) console.log(`Búsqueda por significado encendida: ${sem.modelo} en ${sem.ollama} (G-41)${sem.imagenes ? `; imágenes descritas con ${sem.imagenes.vision} (G-44)` : ""}.`);
     else if (sem.error) console.log(`Búsqueda por significado apagada: ${sem.error}`);
     console.log(`Abre ${url}  ·  Ctrl+C para detener`);
   } catch (e) {

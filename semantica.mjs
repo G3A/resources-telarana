@@ -10,6 +10,12 @@ import { createHash } from 'node:crypto';
 export const MODELO = 'embeddinggemma';
 export const OLLAMA = 'http://127.0.0.1:11434';
 export const MAX_TEXTO = 2000;
+// G-44 · Imágenes (ADR 0028): un modelo de visión del mismo Ollama describe cada imagen, y esa descripción entra al texto que
+// se busca. TELARANA_VISION elige otro modelo; vacío o «no», no se describe nada y las imágenes se buscan por su texto.
+export const VISION = 'qwen3-vl:4b-instruct';
+const TANDA_IMAGENES = 5; // se describen 5 y después se calculan sus 5 vectores: así Ollama no alterna de modelo en cada imagen
+export const MAX_DESCRIPCION = 800;
+export const PROMPT_VISION = 'Describe esta imagen en español para poder encontrarla después con una búsqueda. Di qué es (captura de pantalla, diagrama, tuit, diapositiva, foto…) y de qué trata, y transcribe los títulos y las frases importantes que se leen. Sin introducción ni comentarios. Máximo 120 palabras.';
 const TANDA = 16;
 const RESULTADOS = 30;
 // Qwen3-Embedding pide la instrucción solo en la consulta, y en inglés aunque el texto sea de otro idioma.
@@ -65,12 +71,20 @@ export function parecido(a, b) {
   return na && nb ? p / Math.sqrt(na * nb) : 0;
 }
 
-// «recursos»: una función que devuelve [{ id, texto }] con lo que hay ahora. «version»: un número que cambia con los datos.
-export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo = MODELO, minimo = minimoDe(modelo), pedir = fetch, cada = 3000 }) {
+// El texto con el que se busca una imagen: el suyo y, si ya la describió el modelo de visión, lo que se ve en ella.
+export const conDescripcion = (texto, descripcion) => (descripcion ? `${texto}\nLo que muestra la imagen: ${descripcion}` : texto);
+
+// «recursos»: una función que devuelve [{ id, texto, imagen? }] con lo que hay ahora; «imagen» es { ruta, hash } del archivo.
+// «version»: un número que cambia con los datos. «leerImagen» y «pedir» se reemplazan en las pruebas.
+export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo = MODELO, minimo = minimoDe(modelo), vision = VISION, pedir = fetch, leerImagen = (ruta) => readFile(ruta), cada = 3000 }) {
   const archivo = path.join(datos, '_semantica.json');
   const direccion = direccionLocal(url);
   const estado = { activa: !direccion.error, modelo, ollama: direccion.url ?? url, indexados: 0, total: 0, calculando: false, error: direccion.error ?? null };
+  const describir = vision && !/^no$/i.test(vision) ? vision : null;
+  const imagenes = { total: 0, descritas: 0, describiendo: false, aviso: null };
   let cache = new Map(); // id → { huella, vector }
+  const descripciones = new Map(); // hash de la imagen → lo que el modelo de visión vio en ella
+  const fallidas = new Set(); // imágenes que no se pudieron describir en esta corrida del servidor: no se insiste
   let vista = null, temporizador = null, enCurso = null, otraVez = false;
 
   async function embeber(textos) {
@@ -81,9 +95,23 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
     return cuerpo.embeddings;
   }
 
+  async function describirImagen(ruta) {
+    const b64 = (await leerImagen(ruta)).toString('base64');
+    const r = await pedir(`${estado.ollama}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      model: describir, stream: false, think: false, options: { temperature: 0, num_predict: 300 },
+      messages: [{ role: 'user', content: PROMPT_VISION, images: [b64] }] }) });
+    const cuerpo = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(cuerpo.error ? `Ollama: ${cuerpo.error}` : `Ollama respondió ${r.status}`);
+    const texto = String(cuerpo.message?.content ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_DESCRIPCION);
+    if (!texto) throw new Error('el modelo de visión no devolvió una descripción');
+    return texto;
+  }
+
   async function leer() {
     try {
       const j = JSON.parse(await readFile(archivo, 'utf8'));
+      // Las descripciones dependen del modelo de visión, no del de los vectores: se conservan aunque cambie el otro.
+      if (describir && j.vision === describir) for (const [h, t] of Object.entries(j.descripciones ?? {})) if (typeof t === 'string') descripciones.set(h, t);
       if (j.modelo !== modelo) return; // otro modelo: se recalcula todo
       for (const [id, x] of Object.entries(j.vectores ?? {})) if (typeof x?.huella === 'string' && typeof x.v === 'string') cache.set(id, { huella: x.huella, vector: deBase64(x.v) });
     } catch { /* sin caché o dañada: se recalcula */ }
@@ -92,7 +120,7 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
   async function guardar() {
     const vectores = Object.fromEntries([...cache].map(([id, x]) => [id, { huella: x.huella, v: aBase64(x.vector) }]));
     const tmp = `${archivo}.tmp`;
-    await writeFile(tmp, JSON.stringify({ modelo, vectores }), 'utf8');
+    await writeFile(tmp, JSON.stringify({ modelo, vectores, ...(describir ? { vision: describir, descripciones: Object.fromEntries(descripciones) } : {}) }), 'utf8');
     await rename(tmp, archivo);
   }
 
@@ -104,7 +132,8 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
       do {
         otraVez = false;
         vista = version();
-        const ahora = recursos().map((r) => ({ id: r.id, texto: r.texto, huella: huella(`${modelo}\n${r.texto}`) }));
+        const conTexto = (r) => (r.imagen && describir ? conDescripcion(r.texto, descripciones.get(r.imagen.hash)) : r.texto);
+        const ahora = recursos().map((r) => { const texto = conTexto(r); return { ...r, texto, huella: huella(`${modelo}\n${texto}`) }; });
         const ids = new Set(ahora.map((r) => r.id));
         let cambio = false;
         for (const id of [...cache.keys()]) if (!ids.has(id)) { cache.delete(id); cambio = true; }
@@ -121,10 +150,41 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
             cambio = true;
           }
           estado.error = null;
+          // Después, las imágenes sin describir, por tandas: el modelo de visión describe una tanda y luego se recalculan los
+          // vectores de esa tanda juntos. Se hace al final para que buscar funcione desde el principio con lo que ya hay.
+          const conImagen = describir ? ahora.filter((r) => r.imagen) : [];
+          imagenes.total = conImagen.length;
+          imagenes.descritas = conImagen.filter((r) => descripciones.has(r.imagen.hash)).length;
+          const sinDescribir = conImagen.filter((r) => !descripciones.has(r.imagen.hash) && !fallidas.has(r.imagen.hash));
+          imagenes.describiendo = sinDescribir.length > 0;
+          let sinModelo = false;
+          for (let i = 0; i < sinDescribir.length && !sinModelo; i += TANDA_IMAGENES) {
+            const descritas = [];
+            for (const r of sinDescribir.slice(i, i + TANDA_IMAGENES)) {
+              try {
+                descripciones.set(r.imagen.hash, await describirImagen(r.imagen.ruta));
+                imagenes.aviso = null;
+                imagenes.descritas += 1;
+                descritas.push(r);
+              } catch (e) {
+                fallidas.add(r.imagen.hash);
+                imagenes.aviso = `No se pudo describir una imagen con ${describir}: ${e.cause?.code === 'ECONNREFUSED' ? `Ollama no responde en ${estado.ollama}` : e.message}. Se busca por su texto.`;
+                // Falta el modelo: no tiene caso seguir con las demás en esta corrida del servidor.
+                if (/not found|no encontr/i.test(e.message)) { for (const x of sinDescribir) fallidas.add(x.imagen.hash); sinModelo = true; break; }
+              }
+            }
+            if (!descritas.length) continue;
+            const textos = descritas.map(conTexto);
+            const vectores = await embeber(textos.map((t) => documentoDe(t, modelo)));
+            descritas.forEach((r, j) => cache.set(r.id, { huella: huella(`${modelo}\n${textos[j]}`), vector: Float32Array.from(vectores[j]) }));
+            cambio = true;
+            await guardar().catch(() => {});
+          }
         } catch (e) {
           estado.error = `No se pudo calcular: ${e.cause?.code === 'ECONNREFUSED' ? `Ollama no responde en ${estado.ollama}` : e.message}.`;
         } finally {
           estado.calculando = false;
+          imagenes.describiendo = false;
           if (cambio) await guardar().catch((e) => { estado.error = `No se pudo guardar la caché: ${e.message}.`; });
         }
       } while (otraVez);
@@ -147,10 +207,13 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
     return { ...informe(), resultados };
   }
 
-  const informe = () => ({ activa: estado.activa, modelo, minimo, ollama: estado.ollama, indexados: estado.indexados, total: estado.total, calculando: estado.calculando, error: estado.error });
+  const informe = () => ({ activa: estado.activa, modelo, minimo, ollama: estado.ollama, indexados: estado.indexados, total: estado.total, calculando: estado.calculando, error: estado.error,
+    imagenes: describir ? { vision: describir, ...imagenes } : null });
+  // Lo que el modelo de visión vio en una imagen, o null si no la describió (todavía, o no hay modelo de visión).
+  const descripcionDe = (hash) => descripciones.get(hash) ?? null;
 
   return {
-    informe, buscar, actualizar,
+    informe, buscar, actualizar, descripcionDe,
     async iniciar() {
       if (!estado.activa) return;
       await leer();

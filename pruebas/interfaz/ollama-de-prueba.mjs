@@ -25,9 +25,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     let cuerpo = '';
     req.on('data', (c) => { cuerpo += c; });
     req.on('end', () => {
-      if (req.method !== 'POST' || req.url !== '/api/embed') { res.writeHead(404).end(); return; }
-      const { model, input } = JSON.parse(cuerpo || '{}');
+      if (req.method !== 'POST' || !['/api/embed', '/api/chat'].includes(req.url)) { res.writeHead(404).end(); return; }
+      const { model, input, messages } = JSON.parse(cuerpo || '{}');
       res.writeHead(200, { 'Content-Type': 'application/json' });
+      // G-44: cualquier imagen es «un carro rojo», para poder encontrarla buscando «automóvil».
+      if (req.url === '/api/chat') { res.end(JSON.stringify({ model, message: { role: 'assistant', content: messages?.[0]?.images?.length ? 'Una foto de un carro rojo estacionado en la calle.' : '' } })); return; }
       res.end(JSON.stringify({ model, embeddings: [input].flat().map(vectorDe) }));
     });
   }).listen(puerto, '127.0.0.1', () => console.log(`Ollama de prueba en http://127.0.0.1:${puerto}`));

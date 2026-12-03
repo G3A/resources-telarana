@@ -106,7 +106,7 @@ flowchart LR
 | `enriquecer.mjs` | Trae la vista previa de los links (`--reintentar`, `--prueba <url>`) |
 | `unir.mjs` | Une duplicados y mensajes citados (`--aplicar`) |
 | `clasificar.mjs` | Clasifica la Bandeja por temas (`--aplicar`, `--muestra`) |
-| `semantica.mjs` | La búsqueda por significado, apagada por defecto (G-41): pide los vectores a un Ollama local, los guarda en `_semantica.json` y busca por parecido ([ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md)) |
+| `semantica.mjs` | La búsqueda por significado, apagada por defecto (G-41): pide los vectores a un Ollama local, los guarda en `_semantica.json` y busca por parecido ([ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md)). Desde G-44, un modelo de visión del mismo Ollama describe las imágenes y la descripción entra a la búsqueda ([ADR 0028](adr/0028-imagenes-descritas-por-un-modelo-de-vision.md)) |
 | `salud.mjs` | La salud de una carpeta de datos (G-43): referencias rotas, valores de metacampos casi iguales o fuera de su tipo, temas sin descripción y lo abierto sin fecha de revisión. Solo lee; `node salud.mjs [carpeta]` sale con 1 si encuentra algo |
 | `operaciones.mjs` | El diario de operaciones del servidor (G-05, G-06): anota antes de escribir lo que hará una operación de varios archivos, la revierte al arrancar si quedó a medias y guarda el historial con el que funciona «Deshacer» ([ADR 0018](adr/0018-diario-de-operaciones.md)) |
 | `respaldo.mjs` | Lo usan `unir`, `clasificar` y `enriquecer`: copia `recursos/` e `imagenes/` a `respaldos/<script>-<fecha>/` antes de escribir y se detiene si la copia falla (G-04). `TELARANA_RESPALDOS` cambia la carpeta |
@@ -145,7 +145,7 @@ El cuerpo es Markdown y puede incrustar otros recursos: `![[id|Título]]` (todo)
 
 ## Cómo se prueba
 
-- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 289 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`; solo `pruebas/salud.test.mjs` lee el vault de ejemplo, sin escribirlo, y exige que salga sano (G-43). `pruebas/ejemplo.test.mjs` genera un vault de demostración completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota (G-02). También comprueba que el script no puede escribir sobre el vault vivo (G-12).
+- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 293 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`; solo `pruebas/salud.test.mjs` lee el vault de ejemplo, sin escribirlo, y exige que salga sano (G-43). `pruebas/ejemplo.test.mjs` genera un vault de demostración completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota (G-02). También comprueba que el script no puede escribir sobre el vault vivo (G-12).
 - **Interfaz:** `node pruebas/interfaz/preparar.mjs` copia los datos y da los pasos para correr 282 comprobaciones en Edge con playwright-cli ([detalle](../pruebas/interfaz/LEEME.md)). Última corrida: 2026-12-03, dos corridas sobre copias nuevas, 282 de 282 en las dos. La búsqueda por significado encendida (G-41) se verifica aparte con `significado.js` y un Ollama de prueba: 11 de 11 en dos corridas. Con G-05 y G-06, una corrida se colgó dentro de playwright-cli sin dar resultados, sin causa identificada. Desde G-09 ninguna comprobación espera un tiempo fijo. La copia lleva datos de prueba agregados (relleno en la Bandeja, un tema con recursos «por cercanía», una imagen en la papelera y una operación a medias que el servidor debe revertir al arrancar), así no depende de cómo estén los datos reales.
 - **Vault de ejemplo:** es vivo y no se regenera. Para abrirlo: `$env:TELARANA_DATOS="ejemplos\proyecto-desde-cero"; $env:TELARANA_PUERTO="4174"; node servidor.mjs`. `node ejemplos/crear-ejemplo.mjs` crea una demostración nueva en una carpeta temporal (la ruta y cómo abrirla, en el puerto 4175, salen al final); `--rehacer` solo vuelve a crear una carpeta que el script marcó con `.demo-telarana`.
 
@@ -301,7 +301,7 @@ Salió de una mesa de expertos que el 2026-12-02 evaluó la primera versión con
 | G4 · Capturar y ordenar | Marcador del navegador, carpeta vigilada, cambios por fuera, tema sugerido, Bandeja de a uno, Ctrl+K | G-22 a G-28 | G-22 |
 | G5 · Tiempo | Fecha de modificación, enlaces rotos, repaso y vista «Hoy» | G-29 a G-31 | — |
 | G6 · Pulir | Restaurar con anidados, notas rechazadas, accesibilidad, diseño | G-32 a G-37 | — |
-| G7 · Uso real y exploración | Material real, métricas, exportar, búsqueda por significado, celular, salud del vault | G-38 a G-43 | — |
+| G7 · Uso real y exploración | Material real, métricas, exportar, búsqueda por significado, celular, salud del vault, imágenes por su contenido | G-38 a G-44 | — |
 
 El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el vault sea vivo (D-06), y se hizo G-01. El proyecto ya está en un repositorio git local, todavía sin remoto. También se hizo G-02, la prueba que genera el vault; en su primera corrida encontró una incrustación rota en el vault. Después se hizo G-12: `crear-ejemplo.mjs` ya no puede escribir sobre el vault vivo. De G-13 se hizo la parte que no depende de decisiones: los ADR del vault usan los números de `docs/adr/`. El resto de G-13 y G-14 esperan la D-07. Con G-08, las reglas de `clasificar.mjs` y las funciones de `unir.mjs` tienen pruebas propias, y en el vault vivo «Huecos» bajó a 1 caso real (la «Prueba de acceso a Graph», que fue manual). Después se hicieron G-09 (`verificar.js` espera el dato y no el aviso anterior: cinco corridas seguidas sin fallas), G-10 (el `README.md` de entrada), G-07 (el filtro de direcciones internas por la IP resuelta) G-20 (metacampos con tipo, filtros por metacampo en el buscador y vistas guardadas, [ADR 0017](adr/0017-metacampos-con-tipo-y-vistas-guardadas.md)), y G-05 y G-06 (un diario de operaciones: lo que se corta a mitad se revierte al arrancar y «Deshacer» sobrevive al reinicio, [ADR 0018](adr/0018-diario-de-operaciones.md)).
 
@@ -317,9 +317,9 @@ Estado al cierre de la sesión del 2026-12-03. El historial está en `git log --
 
 Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
-**Cifras:** 289 pruebas con `node --test`, todas pasan. `node salud.mjs ejemplos/proyecto-desde-cero` no encuentra nada (170 recursos). 282 de 282 comprobaciones en Edge con `pruebas/interfaz/verificar.js` y 11 de 11 con `significado.js`, cada una en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual.
+**Cifras:** 293 pruebas con `node --test`, todas pasan. `node salud.mjs ejemplos/proyecto-desde-cero` no encuentra nada (170 recursos). 282 de 282 comprobaciones en Edge con `pruebas/interfaz/verificar.js` y 11 de 11 con `significado.js`, cada una en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual.
 
-**Hechas en la versión 2:** G-01, G-02, G-04 a G-13, G-15 a G-37, G-39 a G-41 y G-43. Descartadas: G-14 y G-42. Pendientes: G-03 y G-38.
+**Hechas en la versión 2:** G-01, G-02, G-04 a G-13, G-15 a G-37, G-39 a G-41, G-43 y G-44. Descartadas: G-14 y G-42. Pendientes: G-03 y G-38.
 
 **Hecho en la última sesión (2026-12-03):**
 

@@ -37,6 +37,20 @@ async (page) => {
   ok('G-41 «Por significado» trae primero la nota del carro', primero === carro.titulo, primero);
   ok('G-41 dice que ordena por parecido y cuántos recursos están preparados', /Ordenado por parecido · \d+ de \d+ recursos preparados/.test(await page.locator('#lista [data-significado] [role=status]').textContent()));
   ok('G-41 una búsqueda por significado no se guarda como vista', (await page.getByRole('button', { name: /Guardar como vista/ }).count()) === 0);
+  // G-44: el vault de ejemplo tiene 3 capturas; el Ollama de prueba «ve» un carro rojo en cualquier imagen.
+  const imagenes = await hasta(async () => { const i = await page.evaluate(async () => (await (await fetch('/api/semantica')).json()).imagenes); return i && i.total > 0 && i.descritas === i.total && !i.describiendo && i; });
+  ok('G-44 el modelo de visión describe todas las imágenes', Boolean(imagenes) && imagenes.vision === 'qwen3-vl:4b-instruct', imagenes ? `${imagenes.descritas} de ${imagenes.total}` : 'no terminó');
+  await page.reload(); // la página trae de nuevo el estado de las imágenes
+  await page.locator('#arbol .nodo').first().waitFor();
+  await page.fill('#buscar', 'automóvil rojo');
+  await fichaSignificado.waitFor();
+  if ((await fichaSignificado.getAttribute('aria-pressed')) !== 'true') await fichaSignificado.click();
+  ok('G-44 la lista dice cuántas imágenes están descritas', Boolean(await hasta(async () => /\d+ de \d+ imágenes descritas/.test(await page.locator('#lista [data-significado] [role=status]').textContent()))));
+  await page.locator('#lista .filtros .ficha', { hasText: /^imagen$/ }).click();
+  const capturas = await hasta(async () => { const t = await titulos(); return t.length > 0 && t.every((x) => x.startsWith('Captura')) && t; });
+  ok('G-44 una imagen se encuentra por lo que se ve en ella, no por su título', Boolean(capturas), capturas ? capturas.join(' | ') : (await titulos()).join(' | '));
+  await page.locator('#lista .filtros .ficha', { hasText: /^Todos$/ }).click();
+  await page.fill('#buscar', 'automóvil');
   await page.fill('#buscar', 'receta');
   ok('G-41 sigue encendida al cambiar el texto: «receta» trae el guiso', (await hasta(async () => (await titulos())[0] === guiso.titulo && guiso.titulo)) === guiso.titulo);
   await fichaSignificado.click();

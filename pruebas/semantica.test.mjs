@@ -3,26 +3,32 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { access } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { direccionLocal, textoDe, consultaDe, documentoDe, minimoDe, parecido, MODELO } from '../semantica.mjs';
-import { arrancar, ejemplo } from './ayuda.mjs';
+import { direccionLocal, textoDe, consultaDe, documentoDe, minimoDe, parecido, MODELO, VISION, PROMPT_VISION } from '../semantica.mjs';
+import { arrancar, ejemplo, PNG } from './ayuda.mjs';
 import { vectorDe } from './interfaz/ollama-de-prueba.mjs';
 
 delete process.env.TELARANA_SEMANTICA; // la prueba decide; el entorno de quien la corre no
 
-// Un Ollama de mentira: anota cada pedido y responde como /api/embed.
-function ollamaDeMentira({ caido = false } = {}) {
+// Un Ollama de mentira: anota cada pedido y responde como /api/embed y, para las imágenes (G-44), como /api/chat:
+// «ve» lo que diga «vista» en cualquier imagen, o responde que no tiene el modelo de visión.
+function ollamaDeMentira({ caido = false, vista = 'Una foto de un carro rojo estacionado en la calle.', sinVision = false } = {}) {
   const pedidos = [];
   const pedir = async (url, opciones) => {
     const cuerpo = JSON.parse(opciones.body);
     pedidos.push({ url, ...cuerpo });
     if (caido) throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
+    if (url.endsWith('/api/chat')) {
+      if (sinVision) return { ok: false, status: 404, json: async () => ({ error: `model "${cuerpo.model}" not found, try pulling it first` }) };
+      return { ok: true, status: 200, json: async () => ({ model: cuerpo.model, message: { role: 'assistant', content: vista } }) };
+    }
     return { ok: true, status: 200, json: async () => ({ model: cuerpo.model, embeddings: cuerpo.input.map(vectorDe) }) };
   };
   // Las consultas llevan el prefijo de su modelo (ver PREFIJOS en semantica.mjs); lo demás son recursos.
-  const documentos = () => pedidos.flatMap((p) => p.input).filter((t) => !/^(Instruct:|task: search result \| query: |query: )/.test(t));
-  return { pedir, pedidos, documentos };
+  const documentos = () => pedidos.filter((p) => p.input).flatMap((p) => p.input).filter((t) => !/^(Instruct:|task: search result \| query: |query: )/.test(t));
+  const vistas = () => pedidos.filter((p) => p.url.endsWith('/api/chat'));
+  return { pedir, pedidos, documentos, vistas };
 }
 
 const hasta = async (cond, ms = 4000) => { const fin = Date.now() + ms; while (Date.now() < fin) { const x = await cond(); if (x) return x; await new Promise((r) => setTimeout(r, 25)); } return cond(); };
@@ -174,6 +180,74 @@ test('lo que no alcanza el parecido mínimo no se devuelve, y la API dice cuál 
     const todos = (await s.pedir(`/api/semantica/buscar?q=${encodeURIComponent('automóvil')}`)).datos;
     assert.equal(todos.minimo, 0);
     assert.equal(todos.resultados.length, cuantos);
+  } finally { await s.terminar(); }
+});
+
+// ---------- G-44 · Imágenes descritas por un modelo de visión (ADR 0028) ----------
+
+const leerSemantica = async (datos) => JSON.parse(await readFile(path.join(datos, '_semantica.json'), 'utf8'));
+
+test('G-44.1 una imagen se encuentra por lo que se ve en ella, no solo por su título', async () => {
+  const o = ollamaDeMentira();
+  const s = await arrancar({}, { semantica: { pedir: o.pedir, cada: 30 } });
+  try {
+    const foto = (await s.pedir('/api/subir?nombre=foto.png&titulo=Foto%20del%20domingo', { metodo: 'POST', binario: PNG })).datos;
+    const i = await hasta(async () => { const x = (await s.pedir('/api/semantica')).datos; return x.imagenes?.descritas === 1 && !x.calculando && x; });
+    assert.ok(i, 'describe la imagen');
+    assert.equal(i.imagenes.vision, VISION);
+    const pedido = o.vistas()[0];
+    assert.equal(pedido.model, VISION);
+    assert.equal(pedido.messages[0].images[0], PNG.toString('base64'), 'manda la imagen misma');
+    assert.equal(pedido.messages[0].content, PROMPT_VISION);
+    assert.ok(o.documentos().some((t) => t.includes('Foto del domingo') && t.includes('Lo que muestra la imagen: Una foto de un carro rojo')), o.documentos().join(' | '));
+    // «automóvil» no está en el título ni en las notas: está en lo que se ve (un carro).
+    const r = (await s.pedir(`/api/semantica/buscar?q=${encodeURIComponent('automóvil')}`)).datos;
+    assert.equal(r.resultados[0]?.id, foto.id);
+    // La descripción queda en la caché, no en el recurso.
+    const cache = await leerSemantica(s.datos);
+    assert.equal(cache.vision, VISION);
+    assert.match(Object.values(cache.descripciones)[0], /carro rojo/);
+    assert.doesNotMatch((await s.pedir(`/api/recursos/${foto.id}`)).datos.cuerpo, /carro/);
+  } finally { await s.terminar(); }
+});
+
+test('G-44.2 una imagen descrita no se vuelve a describir al reiniciar', async () => {
+  const o = ollamaDeMentira();
+  const s = await arrancar({}, { semantica: { pedir: o.pedir, cada: 30 } });
+  try {
+    await s.pedir('/api/subir?nombre=foto.png&titulo=Foto', { metodo: 'POST', binario: PNG });
+    assert.ok(await hasta(async () => (await s.pedir('/api/semantica')).datos.imagenes?.descritas === 1));
+    await hasta(async () => (await leerSemantica(s.datos).catch(() => ({}))).descripciones);
+    await s.reiniciar({ semantica: { pedir: o.pedir, cada: 30 } });
+    assert.ok(await hasta(async () => { const x = (await s.pedir('/api/semantica')).datos; return x.imagenes?.descritas === 1 && !x.calculando; }));
+    assert.equal(o.vistas().length, 1, 'una sola descripción en total');
+  } finally { await s.terminar(); }
+});
+
+test('G-44.3 sin el modelo de visión lo dice una vez, y la imagen se busca por su texto', async () => {
+  const o = ollamaDeMentira({ sinVision: true });
+  const s = await arrancar({}, { semantica: { pedir: o.pedir, cada: 30 } });
+  try {
+    const foto = (await s.pedir('/api/subir?nombre=foto.png&titulo=Foto%20del%20carro', { metodo: 'POST', binario: PNG })).datos;
+    const i = await hasta(async () => { const x = (await s.pedir('/api/semantica')).datos; return x.imagenes?.aviso && x.indexados === x.total && !x.calculando && x; });
+    assert.ok(i, 'avisa');
+    assert.match(i.imagenes.aviso, /No se pudo describir una imagen con .+ not found.+Se busca por su texto/);
+    assert.equal(i.error, null, 'no es un error de la búsqueda');
+    const r = (await s.pedir(`/api/semantica/buscar?q=${encodeURIComponent('automóvil')}`)).datos;
+    assert.equal(r.resultados[0]?.id, foto.id, 'por su título, que dice «carro»');
+    await new Promise((x) => setTimeout(x, 200));
+    assert.equal(o.vistas().length, 1, 'no insiste');
+  } finally { await s.terminar(); }
+});
+
+test('G-44.4 con TELARANA_VISION=no no se describe nada', async () => {
+  const o = ollamaDeMentira();
+  const s = await arrancar({}, { semantica: { pedir: o.pedir, cada: 30, vision: 'no' } });
+  try {
+    await s.pedir('/api/subir?nombre=foto.png&titulo=Foto', { metodo: 'POST', binario: PNG });
+    assert.ok(await hasta(async () => { const x = (await s.pedir('/api/semantica')).datos; return x.total === 1 && x.indexados === 1 && !x.calculando; }));
+    assert.equal((await s.pedir('/api/semantica')).datos.imagenes, null);
+    assert.equal(o.vistas().length, 0);
   } finally { await s.terminar(); }
 });
 

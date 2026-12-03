@@ -1220,6 +1220,43 @@ Pedida por el usuario el 2026-12-03, después de leer el vault de ejemplo de pun
 
 **Falta del usuario:** sobre `datos/`, el script encuentra 41 hallazgos: 40 temas sin descripción y una relación a un recurso que no existe. Corregirlos es opcional; `node salud.mjs` dice cuáles son. Una vista de salud en la aplicación queda como idea, sin historia.
 
+
+#### G-44 · Buscar imágenes por lo que se ve en ellas — `Hecha` · M · Innovación
+
+Pedida por el usuario el 2026-12-03: después de agregarle imágenes al vault de ejemplo, que también se pudieran buscar por significado. Hasta ahora, la búsqueda por significado veía solo el título y las notas de una imagen. De las 48 imágenes de `datos/`, 42 no tienen notas propias.
+
+1. *Dado* una imagen con texto o un diagrama, *cuando* busco por significado algo que solo se ve dentro de ella, *entonces* la encuentro.
+2. *Dado* que falta el modelo de visión, *cuando* busco, *entonces* la imagen se encuentra por su título, como antes, y se avisa una vez.
+3. Nada sale del computador y nada se escribe en los recursos.
+
+**Hecho el 2026-12-03**, con el [ADR 0028](adr/0028-imagenes-descritas-por-un-modelo-de-vision.md). Antes se comparó, a pedido del usuario y con las mismas 6 imágenes y 6 preguntas, describir con un modelo de visión contra el vector multimodal de EmbeddingGemma 2:
+
+| Camino | Imagen correcta en el 1.er puesto | Por imagen |
+|---|---|---|
+| Solo el título (antes) | 2 de 6 | — |
+| **Describir con `qwen3-vl:4b-instruct`** | **6 de 6** | unos 180 s |
+| EmbeddingGemma 2 | 5 de 6 | unos 29 s |
+
+Con texto, EmbeddingGemma 2 bajaba de 9 a 6 de 10. Entre los modelos de visión, `qwen3-vl:4b-instruct` fue más preciso que `qwen3-vl:2b-instruct` y que `gemma3:4b`, que inventaba cosas. Las variantes de Qwen3-VL sin `-instruct` devolvían la descripción vacía.
+
+- **`semantica.mjs`:**
+  - el modelo de visión (`TELARANA_VISION`, por defecto `qwen3-vl:4b-instruct`; `no` lo apaga) describe las imágenes de a 5, después de indexar todo por su texto;
+  - la descripción se suma al texto («Lo que muestra la imagen: …») y se recalculan los vectores de cada tanda;
+  - las descripciones quedan en `_semantica.json`, por el hash de la imagen;
+  - sin el modelo, avisa una vez y no insiste.
+- **`servidor.mjs`:** pasa el archivo de cada imagen a la búsqueda y anuncia el modelo de visión al arrancar.
+- **Interfaz:** la línea de «Por significado» dice «N de M imágenes descritas».
+- **Ollama:** el contenedor `telarana-ollama` pasó a la imagen `ollama/ollama` más reciente, la 0.40.19, para poder probar EmbeddingGemma 2.
+
+**Comprobado:**
+- `pruebas/semantica.test.mjs`: 4 pruebas nuevas con un Ollama de mentira que «ve» un carro rojo. Comprueban que la imagen se encuentra por lo que se ve, que no se describe dos veces al reiniciar, que sin el modelo avisa una vez y busca por el título, y que con `no` se apaga.
+- `significado.js` en Edge: 3 comprobaciones nuevas, 15 de 15 en dos corridas con el Ollama de prueba.
+- De punta a punta con los modelos reales, sobre una copia del vault de ejemplo y sin configurar nada, `qwen3-vl:4b-instruct` describió las 3 capturas en 11,2 min. Con preguntas sobre lo que se ve en ellas («un grafo de nodos conectados con flechas y su leyenda», «opciones para guardar los datos: SQLite o PostgreSQL…»), cada captura salió primera entre las imágenes y tercera entre todos los recursos, detrás del apunte o la decisión que tratan lo mismo. Las descripciones tienen errores sueltos de lectura («TelaRaía»; toma el texto de ejemplo del buscador como un metacampo). `node --test`: 293 de 293. `verificar.js`: 282 de 282 en dos corridas.
+
+**Falta del usuario:**
+- Reiniciar el servidor con la búsqueda encendida. La primera vez describe las 48 imágenes de `datos/` en segundo plano (unas 2,4 horas con una GPU de 4 GB).
+- El contenedor `telarana-ollama` se detuvo solo una vez durante las pruebas: si `Ollama no responde`, `docker start telarana-ollama`.
+
 ---
 
 ## Decisiones que bloquean
