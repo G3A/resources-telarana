@@ -260,6 +260,9 @@ button.enlace.mencion { vertical-align: baseline; }
 /* G-24: las notas que se editan cambiaron por fuera de la aplicación. */
 .por-fuera-aviso { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid #E3C56B; border-left: 3px solid #B8860B; border-radius: 8px; background: #FFF4D6; color: #5C4400; font-size: 13px; }
 .por-fuera-aviso[hidden] { display: none; }
+/* G-33: el servidor no guardó las notas; el cuadro sigue con lo escrito. */
+.notas-rechazadas { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid #E0A3A3; border-left: 3px solid #8A1C1C; border-radius: 8px; background: #FBEAEA; color: #5C1010; font-size: 13px; overflow-wrap: anywhere; }
+.notas-rechazadas[hidden] { display: none; }
 .por-fuera-texto { margin: 4px 0 0; padding: 6px 8px; max-height: 12em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid #E3C56B; border-radius: 6px; font-size: 12px; }
 
 /* Telaraña (G-19): cada tipo de conexión tiene su trazo (en grafo.js) y su color; nada depende solo del color. */

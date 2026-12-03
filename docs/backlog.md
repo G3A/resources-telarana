@@ -950,9 +950,19 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa 
 1. *Dado* un tema restaurado desde la papelera, *entonces* los recursos que colgaban de él al eliminarlo y que siguen existiendo vuelven a colgar de él.
 2. *Dado* un recurso que mientras tanto se movió a otro tema, *entonces* se agrega el tema restaurado como padre sin quitar el nuevo.
 
-#### G-33 · No perder las notas cuando el servidor las rechaza — `Pendiente` · M · UX
+#### G-33 · No perder las notas cuando el servidor las rechaza — `Hecha` · M · UX
 
 1. *Dado* un cambio en las notas que el servidor rechaza, *entonces* el cuadro de texto sigue abierto con lo que escribí y el aviso dice por qué.
+
+**Hecho el 2026-12-02**, sin ADR. El conflicto con un cambio externo ya lo resolvía G-24 ([ADR 0020](adr/0020-cambios-hechos-por-fuera.md)); esto cubre los demás rechazos.
+
+- **Interfaz:** si el servidor no guarda las notas, el detalle no se repinta. El cuadro queda abierto con lo escrito, el aviso dice «No se guardaron las notas: <motivo>» y un recuadro en «Notas» repite el motivo, con «Reintentar». Sin respuesta del servidor (detenido o conexión cortada) el motivo lo dice así.
+- **Servidor:** el rechazo por tamaño ahora dice el límite («el límite es de 2 MB»).
+
+**Comprobado:**
+
+- 1 prueba automática nueva en `pruebas/por-fuera.test.mjs` (la suite tiene 227): unas notas de más de 2 MB se rechazan con el motivo y el archivo no cambia.
+- 4 comprobaciones nuevas en Edge: el rechazo real de más de 2 MB, un error del servidor y el servidor detenido (estos dos, simulados en la red con `page.route`), y «Reintentar» que guarda. Dos corridas sobre copias nuevas, 220 de 220 en las dos.
 
 #### G-34 · Qué hacer con lo que salía de una opción eliminada — `Pendiente` · B · UX
 

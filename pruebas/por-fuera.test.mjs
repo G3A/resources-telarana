@@ -139,3 +139,12 @@ test('G-24.3 «Recargar datos» sigue funcionando y una página de antes del rei
   await s.reiniciar();
   assert.equal((await cambiosDesde(s, v)).todo, true, 'después de reiniciar, la página vuelve a cargar todo');
 }));
+
+// G-33 · Lo que la página necesita para no perder las notas: un rechazo con motivo y sin escribir nada.
+test('G-33 unas notas de más de 2 MB se rechazan con el motivo y el archivo no cambia', () => con(async (s) => {
+  const antes = await s.leer('c4 (1).md');
+  const r = await parchar(s, 'r1', { cuerpo: 'x'.repeat(2_100_000) });
+  assert.equal(r.estado, 413);
+  assert.match(r.datos.error, /2 MB/);
+  assert.equal(await s.leer('c4 (1).md'), antes);
+}));

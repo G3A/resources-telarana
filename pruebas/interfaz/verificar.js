@@ -1569,6 +1569,54 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  await seccion('G-33 · No perder las notas cuando el servidor las rechaza', async () => {
+    const detalleDe = (id) => page.evaluate(async (i) => (await fetch(`/api/recursos/${i}`)).json(), id);
+    const n = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Nota G33 de prueba', cuerpo: 'Original G33.' });
+    await recargar();
+    await nodo('Todos').click();
+    await buscar('Nota G33 de prueba');
+    await page.locator('#lista .fila .abrir', { hasText: /^Nota G33 de prueba/ }).first().click();
+    await detalleListo();
+    await page.getByRole('button', { name: 'Editar notas' }).click();
+    const cuadro = page.locator('#detalle textarea[aria-label="Notas"]');
+    const rechazo = page.locator('#detalle .notas-rechazadas:not([hidden])');
+
+    // Un rechazo real: más de 2 MB.
+    await cuadro.evaluate((c) => { c.value = 'x'.repeat(2_100_000); });
+    await page.getByRole('button', { name: 'Guardar notas' }).click();
+    const dicho = await aviso('No se guardaron las notas');
+    await rechazo.waitFor({ timeout: 4000 });
+    ok('G-33.1 si el servidor rechaza las notas, el cuadro sigue abierto con lo escrito y se dice por qué',
+      dicho && (await cuadro.evaluate((c) => c.value.length)) === 2_100_000 && /2 MB/.test(await rechazo.locator('[data-motivo]').textContent()) && (await detalleDe(n.id)).cuerpo.trim() === 'Original G33.',
+      await rechazo.locator('[data-motivo]').textContent());
+
+    // Otras fallas, simuladas en la red: un error del servidor y el servidor detenido.
+    await cuadro.fill('Escrito en la aplicación G33.');
+    const ruta = `**/api/recursos/${n.id}`;
+    await page.route(ruta, (r) => (r.request().method() === 'PATCH' ? r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'Falla simulada del disco.' }) }) : r.continue()));
+    await page.getByRole('button', { name: 'Guardar notas' }).click();
+    await aviso('Falla simulada del disco');
+    ok('G-33.1 otro motivo del servidor también se dice y lo escrito no se pierde', /Falla simulada del disco/.test(await rechazo.locator('[data-motivo]').textContent()) && (await cuadro.inputValue()) === 'Escrito en la aplicación G33.');
+    await page.unroute(ruta);
+    await page.route(ruta, (r) => (r.request().method() === 'PATCH' ? r.abort('connectionrefused') : r.continue()));
+    await rechazo.getByRole('button', { name: 'Reintentar' }).click();
+    await aviso('no se pudo conectar con el servidor');
+    ok('G-33.1 con el servidor detenido se dice que no hubo conexión y lo escrito sigue', (await cuadro.inputValue()) === 'Escrito en la aplicación G33.' && /no se pudo conectar/.test(await rechazo.textContent()));
+    await page.unroute(ruta);
+    await rechazo.getByRole('button', { name: 'Reintentar' }).click();
+    await aviso('Notas guardadas');
+    await detalleListo();
+    ok('G-33.1 «Reintentar» guarda lo escrito cuando el servidor responde', (await detalleDe(n.id)).cuerpo.trim() === 'Escrito en la aplicación G33.' && (await page.locator('#detalle .notas-rechazadas:not([hidden])').count()) === 0);
+    // La petición cortada a propósito deja su error en la consola: no es un error de la aplicación.
+    for (let i = errores.length - 1; i >= 0; i--) if (/ERR_CONNECTION_REFUSED|ERR_FAILED|Failed to fetch/.test(errores[i])) errores.splice(i, 1);
+
+    await buscar('');
+    await pedir('/api/eliminar', { ids: [n.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => e.titulo === 'Nota G33 de prueba').map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

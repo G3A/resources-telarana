@@ -1771,9 +1771,9 @@ async function componerDetalle(caja) {
   const pedido = estado.detalle;
   const r = await api(`/api/recursos/${encodeURIComponent(pedido)}`);
   if (estado.detalle !== pedido) return; // mientras llegaba la respuesta se abrió otro recurso
-  // «alConflicto» (las notas, G-24.2): si el archivo cambió por fuera, el servidor no guarda y aquí no se repinta, para
-  // no perder lo escrito.
-  const guardar = async (cambios, mensaje = 'Guardado.', alConflicto = null) => {
+  // «alRechazo» (las notas, G-24.2 y G-33): si el servidor no guarda, aquí no se repinta, para no perder lo escrito;
+  // quien llama decide cómo avisarlo.
+  const guardar = async (cambios, mensaje = 'Guardado.', alRechazo = null) => {
     try {
       const nuevo = await api(`/api/recursos/${encodeURIComponent(r.id)}`, 'PATCH', cambios);
       if ('cuerpo' in cambios) estado.editando = null;
@@ -1782,7 +1782,7 @@ async function componerDetalle(caja) {
       pintar();
       if (nuevo.operacion) refrescarHistorial().catch(() => {});
     } catch (e) {
-      if (alConflicto && e.datos?.conflicto === 'por_fuera') { alConflicto(e.datos); return; }
+      if (alRechazo) { alRechazo(e); return; }
       avisar(e.message, true);
       intentar(pintarDetalle)(); // un cambio rechazado no se queda escrito en pantalla
     }
@@ -1831,11 +1831,16 @@ async function componerDetalle(caja) {
   const cuerpo = h('textarea', { rows: 8, value: r.cuerpo, 'aria-label': 'Notas' });
   // G-24.2: guardar manda la versión con que se abrieron las notas; si el archivo cambió por fuera, se avisa aquí.
   const avisoPorFuera = h('div', { class: 'por-fuera-aviso', role: 'alert', hidden: true });
-  const guardarNotas = (base) => guardar({ cuerpo: cuerpo.value, porFuera: base }, 'Notas guardadas.', (datos) => { estado.editando = r.id; mostrarConflicto(datos); });
-  const edicion = { id: r.id, cuadro: cuerpo, original: r.cuerpo, porFuera: r.porFuera ?? 0, aviso: avisoPorFuera, guardarNotas };
+  // G-33: cualquier otro rechazo (o el servidor detenido) deja el cuadro abierto con lo escrito y dice por qué.
+  const avisoRechazo = h('div', { class: 'notas-rechazadas', role: 'alert', hidden: true });
+  const guardarNotas = (base) => guardar({ cuerpo: cuerpo.value, porFuera: base }, 'Notas guardadas.', (e) => {
+    estado.editando = r.id;
+    if (e.datos?.conflicto === 'por_fuera') { avisoRechazo.hidden = true; mostrarConflicto(e.datos); } else mostrarRechazo(edicion, e);
+  });
+  const edicion = { id: r.id, cuadro: cuerpo, original: r.cuerpo, porFuera: r.porFuera ?? 0, aviso: avisoPorFuera, rechazo: avisoRechazo, guardarNotas };
   notasEnEdicion = editando ? edicion : null;
   const notas = editando
-    ? [avisoPorFuera, cuerpo, autocompletarIncrustaciones(cuerpo, r.id),
+    ? [avisoPorFuera, avisoRechazo, cuerpo, autocompletarIncrustaciones(cuerpo, r.id),
       h('span', { class: 'tenue' }, 'Admite Markdown. Escribe ![[ para incrustar otro recurso o [[ para enlazarlo.'),
       h('div', { class: 'linea' },
         h('button', { class: 'principal', type: 'button', onclick: () => guardarNotas(edicion.porFuera) }, 'Guardar notas'),
@@ -2073,6 +2078,20 @@ function mostrarConflicto(datos) {
       h('button', { type: 'button', onclick: () => n.guardarNotas(datos.porFuera) }, 'Guardar lo mío encima'),
       h('button', { type: 'button', onclick: () => { estado.editando = null; intentar(pintarDetalle)(); } }, 'Descartar lo mío y ver el archivo')));
   n.aviso.hidden = false;
+}
+
+// G-33: el servidor no guardó las notas por otra razón que un cambio externo. Sin respuesta del servidor (fetch falla
+// antes de recibir nada) el error no trae «datos»: está detenido o se cortó la conexión.
+function mostrarRechazo(edicion, e) {
+  const motivo = e.datos ? e.message : 'no se pudo conectar con el servidor. Si lo detuviste, vuelve a iniciarlo y pulsa «Reintentar».';
+  avisar(`No se guardaron las notas: ${motivo}`, true);
+  poner(edicion.rechazo,
+    h('strong', {}, 'No se guardaron las notas.'),
+    h('span', { 'data-motivo': '' }, `Motivo: ${motivo}`),
+    h('span', {}, 'Lo que escribiste sigue en el cuadro, sin guardar.'),
+    h('div', { class: 'linea' }, h('button', { type: 'button', onclick: () => edicion.guardarNotas(edicion.porFuera) }, 'Reintentar')));
+  edicion.rechazo.hidden = false;
+  edicion.cuadro.focus();
 }
 
 async function alCambiarPorFuera(c) {

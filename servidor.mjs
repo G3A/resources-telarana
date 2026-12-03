@@ -966,7 +966,7 @@ async function leerCuerpo(req, maximo, mensaje) {
 }
 
 async function leerJson(req) {
-  const cuerpo = await leerCuerpo(req, 2_000_000, 'La petición es demasiado grande.');
+  const cuerpo = await leerCuerpo(req, 2_000_000, 'La petición es demasiado grande: el límite es de 2 MB (unos dos millones de caracteres).');
   let datos;
   try { datos = JSON.parse(cuerpo.toString('utf8') || '{}'); } catch { throw new Rechazo('El cuerpo no es JSON válido.'); }
   if (!datos || typeof datos !== 'object' || Array.isArray(datos)) throw new Rechazo('Se esperaba un objeto JSON.');
