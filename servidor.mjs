@@ -14,6 +14,7 @@ import { incrustacionesDe, mencionesDe, marcarBloque, textoPlano } from './web/m
 import { CLASES, SENTIDOS, VINCULOS, esEtapa, relacionesValidas, alcanza, futurosDe, descarteDe, eleccionDe, historialDe, mismoCamino } from './web/futuros.js';
 import { limpiarDefinicion, plano, comoFecha } from './web/metacampos.js';
 import { crearDiario } from './operaciones.mjs';
+import { exportarDecision } from './web/exportar.js';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(RAIZ, 'web');
@@ -1175,6 +1176,19 @@ async function atender(req, res) {
       // El nombre parecía público pero resolvió a una red interna (G-07): no se llegó a conectar.
       if (e.code === 'NO_PUBLICA') return json(res, 200, { consultada: false, motivo: 'La dirección apunta a una red interna: no se consultó.' });
       return json(res, 200, { consultada: true, error: e.name === 'TimeoutError' ? 'la página no respondió a tiempo' : String(e.message).slice(0, 120) }); }
+  }
+  // G-40: una decisión como Markdown, para descargar. Solo lee.
+  const aExportar = ruta.match(/^\/api\/exportar\/([^/]+)$/);
+  if (aExportar && req.method === 'GET') {
+    const todos = new Map([...indice.values()].map((r) => [r.campos.id, { ...resumen(r), cuerpo: r.cuerpo }]));
+    const texto = exportarDecision(aExportar[1], todos);
+    if (texto === null) throw new Rechazo('Solo se puede exportar una decisión que exista.', 404);
+    const nombre = `${nombreSeguro(todos.get(aExportar[1]).titulo || 'decision')}.md`;
+    res.writeHead(200, {
+      'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': `attachment; filename="${nombre.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(nombre)}`,
+    });
+    return res.end(texto);
   }
   const deBloque = ruta.match(/^\/api\/recursos\/([^/]+)\/bloque$/);
   if (deBloque && req.method === 'POST') {

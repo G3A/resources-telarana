@@ -244,6 +244,10 @@ button.enlace.mencion { vertical-align: baseline; }
 .reemplazo-aviso { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0; padding: 6px 10px; border: 1px solid #E3C56B; border-left: 3px solid #B8860B; border-radius: 8px; background: #FFF4D6; color: #5C4400; font-size: 13px; }
 .historial { padding: 6px 0; border-top: 1px dashed var(--borde2); }
 
+/* G-39: métricas de los metacampos en un tema o una vista. */
+.metricas { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 4px 0; padding: 6px 10px; border: 1px solid var(--borde); border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.metrica { color: var(--tinta2); }
+
 /* G-26: ordenar la Bandeja de a uno. */
 .tarjeta-orden { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; padding: 14px 16px; border: 1px solid var(--borde2); border-radius: 10px; background: var(--fondo); }
 .tarjeta-orden h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }

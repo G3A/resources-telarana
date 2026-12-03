@@ -1653,6 +1653,87 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  // Abre un recurso desde «Todos» buscándolo por su título exacto.
+  const abrirEnTodos = async (titulo) => {
+    await nodo('Todos').click();
+    await buscar(titulo);
+    await page.locator('#lista .fila .abrir', { has: page.locator('.titulo', { hasText: new RegExp(`^${titulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).first().click();
+    await page.waitForFunction((t) => document.querySelector('#detalle .titulo-edit')?.value === t, titulo, { timeout: 4000 });
+    await detalleListo();
+  };
+
+  await seccion('G-34 · Lo que salía de una opción eliminada', async () => {
+    const crear = (datos) => pedir('/api/recursos', datos);
+    const d = await crear({ tipo: 'decision', titulo: 'Decisión G34 de prueba' });
+    const o1 = await crear({ tipo: 'opcion', titulo: 'Opción G34 uno', decision: d.id });
+    const c1 = await crear({ tipo: 'consecuencia', titulo: 'Consecuencia G34 A', desde: o1.id });
+    const c2 = await crear({ tipo: 'consecuencia', titulo: 'Consecuencia G34 B', desde: c1.id });
+    const o2 = await crear({ tipo: 'opcion', titulo: 'Opción G34 dos', decision: d.id });
+    const c3 = await crear({ tipo: 'consecuencia', titulo: 'Consecuencia G34 C', desde: o2.id });
+    await recargar();
+
+    await abrirEnTodos('Opción G34 uno');
+    await page.locator('#detalle').getByRole('button', { name: 'Eliminar', exact: true }).click();
+    const leyenda = await page.locator('#dialogo fieldset legend').last().textContent();
+    const lista = await page.locator('#dialogo fieldset').last().textContent();
+    ok('G-34.1 al eliminar una opción con etapas que salen de ella, se pregunta qué pasa con ellas', /Salen de aquí 2 consecuencias/.test(leyenda) && lista.includes('Consecuencia G34 A') && lista.includes('Consecuencia G34 B')
+      && await page.locator('#dialogo input[name=siguientes][value=sueltas]').isChecked(), leyenda);
+    await page.locator('#dialogo input[name=siguientes][value=papelera]').check();
+    await page.locator('#dialogo button[type=submit]').click();
+    await aviso('3 recursos enviados a la papelera');
+    const tras = await todos();
+    ok('G-34.1 «También van a la papelera» se las lleva', ![o1.id, c1.id, c2.id].some((id) => tras.some((r) => r.id === id)));
+
+    await abrirEnTodos('Opción G34 dos');
+    await page.locator('#detalle').getByRole('button', { name: 'Eliminar', exact: true }).click();
+    ok('G-34.1 con una sola, la pregunta lo dice en singular', /Sale de aquí 1 consecuencia/.test(await page.locator('#dialogo fieldset legend').last().textContent()));
+    await page.locator('#dialogo button[type=submit]').click();
+    await aviso('1 recurso enviado a la papelera');
+    ok('G-34.1 «Quedan sin conectar» las deja en la decisión', (await todos()).some((r) => r.id === c3.id && r.padres.includes(d.id)));
+
+    await buscar('');
+    await pedir('/api/eliminar', { ids: [d.id, c3.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => /G34/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+  });
+
+  await seccion('G-39 · Métricas desde los metacampos', async () => {
+    const parcharRecurso = (id, cuerpo) => page.evaluate(async ([i, c]) => (await fetch(`/api/recursos/${i}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [id, cuerpo]);
+    const tema = await pedir('/api/recursos', { tipo: 'tema', titulo: 'Iteración G39 de prueba' });
+    const tareas = [];
+    for (const [n, horas, estado] of [[1, 5, 'hecha'], [2, '3,5', 'pendiente'], [3, 2, 'Hecha']]) {
+      const t = await pedir('/api/recursos', { tipo: 'nota', titulo: `Tarea G39 ${n}`, cuerpo: 'x', padres: [tema.id] });
+      await parcharRecurso(t.id, { metacampos: { horas, estado } });
+      tareas.push(t.id);
+    }
+    await recargar();
+    await nodo('Iteración G39 de prueba').click();
+    const texto = await page.locator('#lista [data-metricas]').textContent();
+    ok('G-39.1 al abrir la iteración se ve el total de horas y cuántas tareas hay en cada estado', /horas: 10,5 en total \(3 de 3\)/.test(texto) && /estado: hecha 2 · pendiente 1/i.test(texto), texto);
+    await pedir('/api/eliminar', { ids: [tema.id, ...tareas], hijos: 'bandeja' });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => /G39/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
+  await seccion('G-40 · Exportar una decisión', async () => {
+    const d = await pedir('/api/recursos', { tipo: 'decision', titulo: 'Decisión G40 de prueba', cuerpo: 'Por qué hay que decidir.' });
+    await pedir('/api/recursos', { tipo: 'opcion', titulo: 'Opción G40', decision: d.id });
+    await recargar();
+    await abrirEnTodos('Decisión G40 de prueba');
+    const enlace = page.locator('#detalle [data-exportar]');
+    const href = await enlace.getAttribute('href');
+    const r = await page.evaluate(async (u) => { const x = await fetch(u); return { estado: x.status, tipo: x.headers.get('content-type'), disp: x.headers.get('content-disposition'), texto: await x.text() }; }, href);
+    ok('G-40.1 «Exportar en Markdown» descarga la decisión con sus notas y sus futuros', (await enlace.getAttribute('download')) !== null && r.estado === 200 && /^text\/markdown/.test(r.tipo) && /attachment/.test(r.disp)
+      && r.texto.startsWith('# Decisión G40 de prueba\n') && r.texto.includes('Por qué hay que decidir.') && /1\. Opción G40 — \*\*Abierto\*\*/.test(r.texto), r.disp);
+    await buscar('');
+    const etapas = (await todos()).filter((x) => x.padres.includes(d.id)).map((x) => x.id);
+    await pedir('/api/eliminar', { ids: [d.id, ...etapas] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => /G40/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

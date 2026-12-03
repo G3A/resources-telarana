@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { leerRecurso } from '../servidor.mjs';
-import { futurosDe, relacionesValidas, sugerenciasDe, palabrasDe, CLASES } from '../web/futuros.js';
+import { futurosDe, relacionesValidas, sugerenciasDe, palabrasDe, CLASES, quedanSinConectar } from '../web/futuros.js';
 import { arrancar, ejemplo } from './ayuda.mjs';
 
 async function con(recursos, fn) {
@@ -462,3 +462,16 @@ test('G-15 una decisión reemplaza a otra con la relación «reemplaza», sin to
   assert.deepEqual(vieja.elegido.camino, [md.id, git.id], 'la elección de la reemplazada se conserva como registro');
   assert.equal((await relacionar(s, { de: d.id, tipo: 'reemplaza', a: nueva.id })).estado, 400, 'no se reemplazan mutuamente');
 }));
+
+// G-34 · Qué hacer con lo que salía de una opción eliminada.
+test('G-34 quedan sin conectar las consecuencias a las que solo se llega por lo eliminado', () => {
+  // o1 → c1 → c2 ; o1 → c3 ; o2 → c3 ; c2 → c4 ; o2 → c4
+  const e = (id, tipo, ...a) => ({ id, tipo, padres: ['d'], relaciones: a.map((x) => ({ tipo: 'lleva_a', a: x })) });
+  const recursos = [{ id: 'd', tipo: 'decision', padres: [] }, e('o1', 'opcion', 'c1', 'c3'), e('o2', 'opcion', 'c3', 'c4'),
+    e('c1', 'consecuencia', 'c2'), e('c2', 'consecuencia', 'c4'), e('c3', 'consecuencia'), e('c4', 'consecuencia')];
+  assert.deepEqual(quedanSinConectar(['o1'], recursos).sort(), ['c1', 'c2'], 'c3 y c4 siguen conectadas por o2');
+  assert.deepEqual(quedanSinConectar(['o1', 'o2'], recursos).sort(), ['c1', 'c2', 'c3', 'c4']);
+  assert.deepEqual(quedanSinConectar(['c3'], recursos), [], 'una punta no deja nada suelto');
+  assert.deepEqual(quedanSinConectar(['c1'], recursos), ['c2']);
+  assert.deepEqual(quedanSinConectar(['d', 'o1', 'o2', 'c1', 'c2', 'c3', 'c4'], recursos), [], 'eliminar la decisión entera no pregunta');
+});

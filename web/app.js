@@ -2,12 +2,13 @@
 // porque los títulos y notas vienen de mensajes y no son de confianza.
 
 import { bloquesDe, enLinea, extraerParte, candidatosDe, crearResolutor, escribirIncrustacion, escribirMencion } from './markdown.js';
-import { CLASES, NIVELES, SENTIDOS, VINCULOS, esEtapa, futurosDe, sugerenciasDe } from './futuros.js';
+import { CLASES, NIVELES, SENTIDOS, VINCULOS, esEtapa, futurosDe, sugerenciasDe, quedanSinConectar } from './futuros.js';
 import { trazabilidad, REGLAS, codigoDeHistoria } from './trazabilidad.js';
 import { TIPOS_ARISTA, LETRA, CON_ETIQUETA, aristasDe, vecindario, disposicion } from './grafo.js';
 import { TIPOS as TIPOS_META, calza, definicionDe, noCalzan, interpretarConsulta, cumpleConsulta } from './metacampos.js';
 import { ACCIONES, DIAS_SIN_TOCAR, revisionesVencidas, seleccionSinTocar, fechaLocal } from './hoy.js';
 import { temasSugeridos } from './sugerir-tema.js';
+import { metricasDe } from './metricas.js';
 import { iniciarOrden, actualDeOrden, saltarEnOrden, terminarOrden, cuentasDeOrden, resumenDeOrden } from './ordenar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -546,6 +547,8 @@ function pedirEliminar(pedidos) {
   // Las opciones y consecuencias no significan nada sin su decisión: se van a la papelera con ella.
   const etapas = pedidos.flatMap((id) => (porId.get(id)?.tipo === 'decision' ? (hijosDe.get(id) ?? []).filter(esEtapa).map((x) => x.id) : []));
   const ids = [...new Set([...pedidos, ...etapas])];
+  // G-34: las consecuencias a las que solo se llega por lo que se elimina. Se pregunta si van también a la papelera.
+  const sinConectar = quedanSinConectar(ids, porId);
   const fuera = new Set(ids);
   const conHijos = ids.filter((id) => (hijosDe.get(id) ?? []).some((hijo) => !fuera.has(hijo.id)));
   const uno = ids.length === 1 ? porId.get(ids[0]) : null;
@@ -553,7 +556,8 @@ function pedirEliminar(pedidos) {
   const formulario = h('form', { method: 'dialog', class: 'formulario', onsubmit: intentar(async (e) => {
     e.preventDefault();
     const hijos = conHijos.length ? new FormData(formulario).get('hijos') : undefined;
-    const r = await api('/api/eliminar', 'POST', { ids, hijos });
+    const conSiguientes = sinConectar.length && new FormData(formulario).get('siguientes') === 'papelera';
+    const r = await api('/api/eliminar', 'POST', { ids: conSiguientes ? [...ids, ...sinConectar] : ids, hijos });
     cerrarDialogo();
     marcados.clear();
     await cargarTodo();
@@ -566,6 +570,10 @@ function pedirEliminar(pedidos) {
     conHijos.length ? h('fieldset', {}, h('legend', {}, '¿Qué pasa con los recursos anidados?'),
       opcion('subir', 'Suben al padre del eliminado', true),
       opcion('bandeja', 'Dejan de colgar de él (van a la Bandeja si no tienen otro padre)', false)) : null,
+    sinConectar.length ? h('fieldset', {}, h('legend', {}, sinConectar.length === 1 ? 'Sale de aquí 1 consecuencia a la que no llega nada más. ¿Qué pasa con ella?' : `Salen de aquí ${sinConectar.length} consecuencias a las que no llega nada más. ¿Qué pasa con ellas?`),
+      h('div', { class: 'tenue rompe' }, sinConectar.map((id) => `«${porId.get(id)?.titulo || '(sin título)'}»`).join(', ')),
+      h('label', { class: 'opcion' }, h('input', { type: 'radio', name: 'siguientes', value: 'sueltas', checked: true }), h('span', {}, 'Quedan «sin conectar» en la decisión')),
+      h('label', { class: 'opcion' }, h('input', { type: 'radio', name: 'siguientes', value: 'papelera' }), h('span', {}, 'También van a la papelera'))) : null,
     h('p', { class: 'tenue' }, 'Se pueden restaurar o borrar definitivamente desde «Papelera».'),
     h('div', { class: 'acciones' },
       h('button', { type: 'button', onclick: cerrarDialogo }, 'Cancelar'),
@@ -1625,6 +1633,13 @@ function pintarLista() {
     : enTodo || estado.nodo === 'todos' ? { consulta: texto, tema: null }
     : esTema ? { consulta: texto, tema: estado.nodo } : null;
   const temaDeVista = vista?.tema ? porId.get(vista.tema)?.titulo ?? null : null;
+  // G-39: en un tema o una vista, lo que suman y cuentan los metacampos de lo que se ve (respeta los filtros).
+  const met = (esTema || vista) && visibles.length ? metricasDe(visibles, esquema.tipos) : null;
+  const numero = (n) => n.toLocaleString('es', { maximumFractionDigits: 2 });
+  const metricas = met && (met.sumas.length || met.conteos.length) ? h('div', { class: 'metricas', 'data-metricas': '' },
+    h('strong', {}, 'Métricas'),
+    ...met.sumas.map((m) => h('span', { class: 'metrica' }, `${m.clave}: ${numero(m.total)} en total (${m.con} de ${visibles.length})${m.sinNumero ? ` · ${m.sinNumero} sin número` : ''}`)),
+    ...met.conteos.map((m) => h('span', { class: 'metrica' }, `${m.clave}: ${m.valores.map(([v, n]) => `${v} ${n}`).join(' · ')}`))) : null;
 
   poner($('lista'),
     h('div', { class: 'cabecera' },
@@ -1642,7 +1657,7 @@ function pintarLista() {
     vista ? h('div', { class: 'tenue', 'data-consulta': '' }, 'Vista guardada · busca ', h('code', {}, vista.consulta),
       vista.tema ? (temaDeVista ? ` dentro de «${temaDeVista}»` : ' en todos los recursos: su tema ya no existe') : ' en todos los recursos',
       '. Se recalcula al abrirla.') : null,
-    alcance, filtros, filtroRama, filtroPlataforma, filtroTiempo, lote,
+    metricas, alcance, filtros, filtroRama, filtroPlataforma, filtroTiempo, lote,
     ...(filas.length ? filas : [h('div', { class: 'vacio' }, base.length ? 'Ningún recurso coincide con el filtro.' : 'Aquí no hay recursos todavía.')]),
     paginador,
   );
@@ -1882,7 +1897,9 @@ async function componerDetalle(caja) {
       criterios.length ? h('div', { class: 'chips' }, ...criterios.map((c) => h('span', { class: 'chip' }, c,
         h('button', { type: 'button', 'aria-label': `Quitar el criterio ${c}`, onclick: () => guardar({ criterios: criterios.filter((x) => x !== c) }, 'Criterio quitado.') }, 'Quitar')))) : null,
       h('div', { class: 'linea' }, nuevoCriterio, h('button', { type: 'button', onclick: agregarCriterio }, 'Agregar criterio')),
-      h('div', {}, h('button', { type: 'button', onclick: () => irANodo(r.id) }, 'Ver sus futuros'))),
+      h('div', { class: 'linea' }, h('button', { type: 'button', onclick: () => irANodo(r.id) }, 'Ver sus futuros'),
+        // G-40: se descarga un Markdown con las notas, los futuros, lo elegido y lo descartado.
+        h('a', { href: `/api/exportar/${encodeURIComponent(r.id)}`, download: '', 'data-exportar': '' }, 'Exportar en Markdown'))),
     seccion('Elección',
       ...(reemplazadaPor(r.id).length ? [h('div', { class: 'reemplazo-aviso' }, h('span', {}, 'Reemplazada por '),
         ...reemplazadaPor(r.id).map((x) => abrir(x)))] : []),

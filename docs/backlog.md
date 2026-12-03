@@ -974,9 +974,16 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa 
 - 1 prueba automática nueva en `pruebas/por-fuera.test.mjs` (la suite tiene 227): unas notas de más de 2 MB se rechazan con el motivo y el archivo no cambia.
 - 4 comprobaciones nuevas en Edge: el rechazo real de más de 2 MB, un error del servidor y el servidor detenido (estos dos, simulados en la red con `page.route`), y «Reintentar» que guarda. Dos corridas sobre copias nuevas, 220 de 220 en las dos.
 
-#### G-34 · Qué hacer con lo que salía de una opción eliminada — `Pendiente` · B · UX
+#### G-34 · Qué hacer con lo que salía de una opción eliminada — `Hecha` · B · UX
 
 1. *Dado* una opción o consecuencia con etapas que salen de ella, *cuando* la elimino, *entonces* se pregunta si esas etapas también van a la papelera o quedan «sin conectar».
+
+**Hecho el 2026-12-02**, sin ADR: es una pregunta más en el diálogo de eliminar, que manda los ids al mismo `POST /api/eliminar`.
+
+- **Regla:** `quedanSinConectar` en `web/futuros.js`: las consecuencias a las que solo se llega pasando por lo que se elimina. Una a la que también llega otra etapa que se queda no cuenta. Eliminar la decisión entera no pregunta.
+- **Interfaz:** el diálogo lista esas consecuencias y ofrece «Quedan sin conectar en la decisión» (marcada, como hasta ahora) o «También van a la papelera». Lo eliminado se deshace como siempre.
+
+**Comprobado:** 1 prueba automática en `pruebas/futuros.test.mjs` (la suite tiene 242) y 4 comprobaciones en Edge (las dos respuestas, el plural y el singular). Dos corridas sobre copias nuevas, 229 de 229 en las dos.
 
 #### G-35 · Accesibilidad — `Pendiente` · M · UI
 
@@ -1001,15 +1008,30 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa 
 1. *Dado* un PDF escaneado o de muchas páginas subido por el usuario, *entonces* se ve incrustado en la página pedida y en otra pestaña.
 2. *Dado* una decisión real del usuario con muchas ramas, *entonces* el mapa y las filas se leen sin perderse, o se anota qué falla.
 
-#### G-39 · Métricas del proyecto desde los metacampos — `Pendiente` (mejor con G-20) · B · Líder técnico
+#### G-39 · Métricas del proyecto desde los metacampos — `Hecha` · B · Líder técnico
 
 1. *Dado* un tema de iteración con tareas que llevan `horas` y `estado`, *cuando* lo abro, *entonces* veo el total de horas y cuántas tareas hay en cada estado.
 
-#### G-40 · Exportar una decisión o un ADR — `Pendiente` · B · Innovación
+**Hecho el 2026-12-02**, sin ADR. Se tomó sin preguntar: las métricas se ven en cualquier tema o vista, no solo en los «de iteración», y se calculan sobre lo que muestra la lista (respetan los filtros).
+
+- **Regla:** `web/metricas.js`, sin DOM. Suma los metacampos de tipo número, o sin tipo si todos sus valores son números; cuenta los valores de los de tipo lista, o sin tipo con 8 valores distintos o menos. Un nombre en un solo recurso, sin tipo, no da métrica. Lo que no calza con un tipo número se cuenta aparte.
+- **Interfaz:** un recuadro «Métricas» bajo el título de la lista: «horas: 10,5 en total (3 de 3) · estado: hecha 2 · pendiente 1».
+
+**Comprobado:** 4 pruebas automáticas en `pruebas/metricas.test.mjs` y 1 comprobación en Edge con una iteración de tres tareas. Dos corridas sobre copias nuevas, 229 de 229 en las dos.
+
+#### G-40 · Exportar una decisión o un ADR — `Hecha` · B · Innovación
 
 Ya está como idea en la Bandeja del vault de ejemplo.
 
 1. *Dado* una decisión, *cuando* pulso «Exportar», *entonces* se descarga un Markdown con sus notas, sus futuros, lo elegido y lo descartado, y con las incrustaciones resueltas como texto.
+
+**Hecho el 2026-12-02**, sin ADR. Un ADR del vault es una decisión con camino elegido, así que exportar una decisión cubre los dos.
+
+- **Exportador:** `web/exportar.js`, sin DOM. Arma el Markdown con el tema, las notas, los criterios, la elección (con por qué y lo descartado al elegir), los futuros con su estado, cada opción y consecuencia (descarte, notas, valoración, evidencia, a qué lleva y qué decisión abre) y el historial de reaperturas. Las incrustaciones quedan como citas con su texto (por sección o bloque); las rotas, circulares, imágenes y PDF, avisadas; los links `[[…]]`, como el título al que apuntan.
+- **Servidor:** `GET /api/exportar/<id>` lo entrega como descarga (`text/markdown`, con el título como nombre de archivo). Solo lee.
+- **Interfaz:** «Exportar en Markdown» en el detalle de una decisión, junto a «Ver sus futuros».
+
+**Comprobado:** 2 pruebas automáticas en `pruebas/exportar.test.mjs` (una decisión completa por la API y la resolución de incrustaciones) y 1 comprobación en Edge. Dos corridas sobre copias nuevas, 229 de 229 en las dos.
 
 #### G-41 · Búsqueda por significado, como experimento — `Pendiente` · B · Innovación
 

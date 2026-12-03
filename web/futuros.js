@@ -112,6 +112,33 @@ export function futurosDe(decisionId, recursos, maximo = 200) {
   return { futuros, sueltas, cortado, eleccionPerdida };
 }
 
+// Las consecuencias que quedarían «sin conectar» si se eliminan «ids» (G-34): las que solo se alcanzan pasando por lo
+// eliminado. Una consecuencia a la que también llega otra etapa que se queda no cuenta: sigue conectada.
+export function quedanSinConectar(ids, recursos) {
+  const porId = recursos instanceof Map ? recursos : new Map(recursos.map((r) => [r.id, r]));
+  const fuera = new Set(ids);
+  const entran = new Map(); // consecuencia → etapas que llevan a ella
+  for (const r of porId.values()) {
+    if (!esEtapa(r)) continue;
+    for (const x of relacionesValidas(r.relaciones)) {
+      if (x.tipo !== 'lleva_a' || porId.get(x.a)?.tipo !== 'consecuencia') continue;
+      if (!entran.has(x.a)) entran.set(x.a, []);
+      entran.get(x.a).push(r.id);
+    }
+  }
+  const sueltas = [];
+  for (let cambio = true; cambio;) {
+    cambio = false;
+    for (const [c, desde] of entran) {
+      if (fuera.has(c) || !desde.some((d) => fuera.has(d)) || !desde.every((d) => fuera.has(d))) continue;
+      fuera.add(c);
+      sueltas.push(c);
+      cambio = true;
+    }
+  }
+  return sueltas;
+}
+
 // ---------- Sugerencias de evidencia (E-G) ----------
 // Solo reglas: un recurso se sugiere para una etapa si comparte palabras con su título, y pesa más si está en un tema
 // de la decisión. Nada de esto se guarda: la interfaz lo calcula y la relación se escribe solo cuando el usuario acepta.
