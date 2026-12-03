@@ -1137,6 +1137,18 @@ El 2026-12-03 el usuario eligió `qwen3-embedding:0.6b` con Ollama: entre los mo
 
 Con el modelo real se probó el 2026-12-03, en Docker (`ollama/ollama:0.40.1`, contenedor `telarana-ollama`, puerto 11436, GPU NVIDIA T600 de 4 GB), sobre una copia del vault de ejemplo: indexó 170 recursos en 203 s (cerca de 1,2 s cada uno) y cada consulta tardó unos 340 ms. En 10 consultas escritas sin las palabras del recurso buscado, el esperado salió entre los 3 primeros en 6: «dibujar las conexiones entre ideas» trae la HU-07 primero, y «how do I back up my files», en inglés, trae «Respaldos y recuperación» segundo. Falló en las consultas abstractas: «vocabulario del proyecto» no trae el Glosario, «qué falta por hacer» no trae «Estado y próximos pasos» y «lecciones aprendidas» no trae las retrospectivas. Los recursos de una sola línea, como las consecuencias de Futuros, quedan arriba con frecuencia. Los puntajes van de 0,4 a 0,6, así que no hay un corte claro entre lo pertinente y lo que no. En Edge, `significado.js` dio 9 de 11: las dos que fallan suponen los sinónimos del Ollama de prueba («automóvil» trae primero la HU-10, que nombra el carro y el automóvil; «receta» no trae el guiso). Con el Ollama de prueba sigue dando 11 de 11.
 
+**Mejorado el mismo día**, a pedido del usuario ([ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md), ampliado). El texto de cada recurso lleva su tipo y sus temas, y las opciones y consecuencias van dentro del texto de su decisión, sin vector propio. Con las mismas 10 consultas y el modelo real:
+
+| | Antes | Después |
+|---|---|---|
+| Entre los 3 primeros | 6 de 10 | 7 de 10 |
+| En el primer puesto | 1 | 3 |
+| Indexados | 170 recursos en 203 s | 114 en 142 s |
+
+- Mejoró en las preguntas concretas: «base de datos relacional» trae el ADR 0001 primero (antes, ni entre los 3), y «proteger la app de sitios web maliciosos», el ADR 0008 primero (antes, segundo).
+- Siguen fallando las tres abstractas: «lecciones aprendidas», «qué falta por hacer» y «vocabulario del proyecto». Parece un límite del modelo pequeño, no del texto.
+- 1 prueba nueva en `pruebas/semantica.test.mjs` (la suite tiene 287), y `significado.js` cuenta solo lo que tiene vector: con el Ollama de prueba, 11 de 11 en dos corridas.
+
 **Falta del usuario:** decidir con el uso, sobre `datos/`, si el experimento sirve. La primera indexación de unos 680 recursos tomaría unos 14 minutos en esta GPU.
 
 #### G-42 · Capturar desde el celular — `Descartada (D-10)` · B · Producto

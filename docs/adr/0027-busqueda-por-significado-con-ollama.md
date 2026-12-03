@@ -15,6 +15,15 @@ El usuario eligió el modelo el 2026-12-03 ([ADR 0026](0026-decisiones-abiertas-
 - **Nada sale del computador:** la dirección de Ollama (`TELARANA_OLLAMA`, por defecto `http://127.0.0.1:11434`) solo se acepta si es `127.0.0.1`, `localhost` o `[::1]`. Con otra dirección, la búsqueda queda apagada y el servidor dice por qué.
 - **Apagada por defecto:** se enciende arrancando el servidor con `TELARANA_SEMANTICA=1`. Apagada, el servidor no llama a Ollama, no escribe nada nuevo y la interfaz no muestra nada nuevo: `GET /api/semantica` responde `{ activa: false }` y la página sigue igual que antes.
 - **Qué se calcula:** un vector por recurso, con su título, el sitio y la descripción de la vista previa, y el comienzo de sus notas en texto plano (hasta 2000 caracteres). Las consultas llevan la instrucción que pide Qwen3 (`Instruct: …` y `Query: …`, en inglés, como recomienda el modelo); los recursos van sin instrucción.
+- **Ampliado el 2026-12-03, después de medir con el modelo real:**
+  - El texto lleva, debajo del título, el tipo con su nombre en pantalla y los temas o la decisión de los que cuelga (`Tipo: apunte · Temas: 07 · Seguimiento`).
+  - Las opciones y consecuencias de Futuros ya no tienen vector propio. Sus títulos van al final del texto de su decisión (`Opciones y consecuencias: …`), así que buscar lleva a la decisión.
+  - Motivo: solas eran una línea que se parecía a cualquier consulta y quedaban arriba, y un título corto sin contexto no se encontraba.
+  - Con las mismas 10 consultas sobre el vault de ejemplo:
+    - entre los 3 primeros, de 6 a 7;
+    - en el primer puesto, de 1 a 3;
+    - recursos indexados, de 170 a 114;
+    - tiempo de indexar, de 203 s a 142 s.
 - **Dónde se guarda:** en `<datos>/_semantica.json`, como caché: el modelo y, por recurso, la huella del texto (SHA-1) y el vector en Float32 codificado en base64. Si el texto o el modelo cambian, se recalcula; lo que ya no existe se borra de la caché. Está fuera de git y se puede borrar sin perder nada. No es un recurso: no pasa por `guardar()` ni por el diario de operaciones.
 - **Cuándo se calcula:** al arrancar (encendida) y cuando cambian recursos, en segundo plano y por tandas de 16. Buscar usa lo que ya está calculado y dice cuántos faltan.
 - **Cómo convive con el ADR 0007:** no lo reemplaza. La clasificación de `clasificar.mjs`, los temas sugeridos (G-25) y las sugerencias de evidencia (E-G) siguen por reglas. La búsqueda por significado es solo otra forma de buscar, que el usuario elige; no clasifica, no mueve y no escribe en ningún recurso.

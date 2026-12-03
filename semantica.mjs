@@ -23,10 +23,17 @@ export function direccionLocal(texto) {
   return { url: u.origin };
 }
 
-// El texto que representa a un recurso: título, sitio y descripción de la vista previa, y el comienzo de sus notas.
+// El texto que representa a un recurso: título; qué es y en qué temas está; sitio y descripción de la vista previa; el
+// comienzo de sus notas y, en una decisión, los títulos de sus opciones y consecuencias. El tipo y los temas dan contexto a
+// un título corto («Retrospectiva · iteración 3» es un apunte de «Seguimiento»); las etapas van dentro de su decisión
+// porque, solas, son una línea que se parece a cualquier consulta (medido con el modelo real el 2026-12-03, G-41).
 export function textoDe(r) {
-  const partes = [r.titulo, r.vistaPrevia?.sitio, r.vistaPrevia?.descripcion, r.notas];
-  return partes.map((x) => String(x ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, MAX_TEXTO);
+  const limpio = (x) => String(x ?? '').replace(/\s+/g, ' ').trim();
+  const temas = (r.temas ?? []).map(limpio).filter(Boolean);
+  const que = [r.tipo ? `Tipo: ${limpio(r.tipo)}` : '', temas.length ? `Temas: ${temas.join('; ')}` : ''].filter(Boolean).join(' · ');
+  const etapas = (r.etapas ?? []).map(limpio).filter(Boolean);
+  const partes = [r.titulo, que, r.vistaPrevia?.sitio, r.vistaPrevia?.descripcion, r.notas, etapas.length ? `Opciones y consecuencias: ${etapas.join('; ')}` : ''];
+  return partes.map(limpio).filter(Boolean).join('\n').slice(0, MAX_TEXTO);
 }
 
 export const consultaDe = (q) => INSTRUCCION + String(q).trim();

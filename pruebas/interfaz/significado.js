@@ -19,9 +19,11 @@ async (page) => {
   const guiso = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Guiso de lentejas G41', cuerpo: 'Para el domingo.', padres: [] });
   const listo = await hasta(async () => {
     const [i, todos] = await page.evaluate(async () => [await (await fetch('/api/semantica')).json(), await (await fetch('/api/recursos')).json()]);
-    return i.activa && i.total === todos.length && i.indexados === i.total && !i.calculando && i;
+    // Las opciones y consecuencias no tienen vector propio: van dentro de su decisión.
+    const conVector = todos.filter((r) => r.tipo !== 'opcion' && r.tipo !== 'consecuencia').length;
+    return i.activa && i.total === conVector && i.indexados === i.total && !i.calculando && i;
   });
-  ok('G-41 encendida: el servidor calcula un vector por recurso con el modelo elegido', Boolean(listo) && listo.modelo === 'qwen3-embedding:0.6b', listo ? `${listo.indexados} de ${listo.total}` : 'no terminó');
+  ok('G-41 encendida: el servidor calcula un vector por recurso (salvo las etapas de Futuros) con el modelo elegido', Boolean(listo) && listo.modelo === 'qwen3-embedding:0.6b', listo ? `${listo.indexados} de ${listo.total}` : 'no terminó');
 
   await page.reload();
   await page.locator('#arbol .nodo').first().waitFor();

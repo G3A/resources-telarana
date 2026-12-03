@@ -17,6 +17,7 @@ import { crearDiario } from './operaciones.mjs';
 import { exportarDecision } from './web/exportar.js';
 import { comprobarEnlace, copiaDeLaPagina, revisarTodos, marcaDeRevision, MAX_TEXTO } from './enlaces.mjs';
 import { crearSemantica, textoDe } from './semantica.mjs';
+import { nombreTipo } from './web/tipos.js';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(RAIZ, 'web');
@@ -220,8 +221,24 @@ async function exigirSinCambiosPorFuera(r) {
 
 // G-41: la búsqueda por significado (ADR 0027). null mientras esté apagada, que es lo normal.
 let semantica = null;
-const textosParaSemantica = () => [...indice.values()].map((r) => ({ id: r.campos.id, texto: textoDe({
-  titulo: r.campos.titulo, vistaPrevia: r.campos.vista_previa, notas: textoPlano(r.cuerpo, (destino) => indice.get(destino)?.campos.titulo).slice(0, 1500) }) }));
+// Las opciones y consecuencias no tienen vector propio: su título va en el texto de su decisión (ver textoDe).
+const textosParaSemantica = () => {
+  const lista = [...indice.values()];
+  const etapasDe = new Map();
+  for (const r of lista) {
+    if (!esEtapa(r.campos)) continue;
+    const d = decisionDe(r);
+    if (d) (etapasDe.get(d) ?? etapasDe.set(d, []).get(d)).push(r.campos.titulo);
+  }
+  return lista.map((r) => ({ id: r.campos.id, texto: esEtapa(r.campos) ? '' : textoDe({
+    titulo: r.campos.titulo,
+    tipo: nombreTipo(r.campos.tipo),
+    temas: (r.campos.padres ?? []).map((p) => indice.get(p)?.campos).filter((c) => c && ['tema', 'decision'].includes(c.tipo)).map((c) => c.titulo),
+    vistaPrevia: r.campos.vista_previa,
+    notas: textoPlano(r.cuerpo, (destino) => indice.get(destino)?.campos.titulo).slice(0, 1500),
+    etapas: etapasDe.get(r.campos.id),
+  }) }));
+};
 
 function cambiosDesde(texto) {
   const desde = Number(texto);

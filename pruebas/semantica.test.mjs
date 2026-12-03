@@ -35,6 +35,11 @@ test('solo acepta un Ollama de este computador', () => {
 test('el texto de un recurso y la consulta con la instrucción de Qwen3', () => {
   assert.equal(textoDe({ titulo: 'Título', vistaPrevia: { sitio: 'YouTube', descripcion: '  Algo  dicho ' }, notas: 'Notas' }), 'Título\nYouTube\nAlgo dicho\nNotas');
   assert.equal(textoDe({ titulo: 'x'.repeat(3000) }).length, 2000);
+  // Medido con el modelo real (G-41): el tipo y los temas dan contexto; las etapas van dentro de su decisión.
+  assert.equal(textoDe({ titulo: 'Retrospectiva · iteración 3', tipo: 'apunte', temas: ['07 · Seguimiento', ' Iteración 3 '], notas: 'Qué funcionó' }),
+    'Retrospectiva · iteración 3\nTipo: apunte · Temas: 07 · Seguimiento; Iteración 3\nQué funcionó');
+  assert.equal(textoDe({ titulo: '¿Dónde guardar?', tipo: 'decisión', etapas: ['SQLite', 'Archivos Markdown'] }),
+    '¿Dónde guardar?\nTipo: decisión\nOpciones y consecuencias: SQLite; Archivos Markdown');
   assert.match(consultaDe(' coche '), /^Instruct: .+\nQuery: coche$/);
   assert.equal(parecido([1, 0], [1, 0]), 1);
   assert.equal(parecido([1, 0], [0, 1]), 0);
@@ -97,6 +102,30 @@ test('encendida: calcula todo, encuentra por significado y solo recalcula lo que
     await s.pedir('/api/eliminar', { metodo: 'POST', cuerpo: { ids: [coche.id] } });
     const sinCoche = (await s.pedir(`/api/semantica/buscar?q=${encodeURIComponent('automóvil')}`)).datos;
     assert.ok(!sinCoche.resultados.some((r) => r.id === coche.id), 'lo eliminado no aparece');
+  } finally { await s.terminar(); }
+});
+
+test('cada recurso lleva su tipo y sus temas; las opciones y consecuencias van dentro de su decisión', async () => {
+  const o = ollamaDeMentira();
+  const s = await arrancar({}, { semantica: { pedir: o.pedir, cada: 30 } });
+  try {
+    const crear = async (cuerpo) => (await s.pedir('/api/recursos', { metodo: 'POST', cuerpo })).datos;
+    const tema = await crear({ tipo: 'tema', titulo: 'Taller', padres: [] });
+    await crear({ tipo: 'nota', titulo: 'Lista de herramientas', cuerpo: 'Llaves.', padres: [tema.id] });
+    const decision = await crear({ tipo: 'decision', titulo: '¿Qué comprar?', padres: [tema.id], clase: 'personal' });
+    const opcion = await crear({ tipo: 'opcion', titulo: 'Un carro usado', decision: decision.id });
+    await crear({ tipo: 'consecuencia', titulo: 'Más gastos de mantenimiento', desde: opcion.id });
+    // Tres con vector: el tema, el apunte y la decisión. La opción y la consecuencia no tienen uno propio.
+    const listo = await hasta(async () => { const i = (await s.pedir('/api/semantica')).datos; return i.total === 3 && i.indexados === 3 && !i.calculando && i; });
+    assert.ok(listo, 'calcula solo lo que no es etapa');
+    const docs = o.documentos();
+    assert.ok(docs.includes('Lista de herramientas\nTipo: apunte · Temas: Taller\nLlaves.'), docs.join(' | '));
+    assert.ok(docs.some((t) => t.startsWith('¿Qué comprar?\nTipo: decisión · Temas: Taller') && t.endsWith('Opciones y consecuencias: Un carro usado; Más gastos de mantenimiento')), docs.join(' | '));
+    assert.ok(!docs.some((t) => t.startsWith('Un carro usado')), 'la opción no se calcula sola');
+    // Buscar «automóvil» lleva a la decisión, que es donde está el carro.
+    const r = (await s.pedir(`/api/semantica/buscar?q=${encodeURIComponent('automóvil')}`)).datos;
+    assert.equal(r.resultados[0].id, decision.id);
+    assert.ok(!r.resultados.some((x) => x.id === opcion.id));
   } finally { await s.terminar(); }
 });
 
