@@ -6,6 +6,7 @@ import { cp, mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crearDiario } from '../../operaciones.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ = path.resolve(AQUI, '..', '..');
@@ -44,6 +45,13 @@ await mkdir(path.join(datos, '_papelera', 'imagenes'), { recursive: true });
 await writeFile(path.join(datos, '_papelera', 'imagenes', 'papelera-ui.png'), png('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
 await writeFile(path.join(datos, '_papelera', 'Imagen en la papelera UI.md'),
   recurso({ id: 'imagen-papelera-ui', tipo: 'imagen', titulo: 'Imagen en la papelera UI', archivo: 'imagenes/papelera-ui.png', padres: [], metacampos: {} }));
+
+// G-05.2: una operación a medias, como si el servidor se hubiera cortado mientras movía «Relleno de Bandeja 01». Al
+// arrancar sobre la copia, el servidor la revierte (el relleno vuelve a la Bandeja) y la interfaz lo avisa.
+const relleno = path.join(datos, 'recursos', 'relleno-bandeja-01.md');
+const original = await readFile(relleno, 'utf8');
+await crearDiario(datos).iniciar({ tipo: 'mover', descripcion: 'Mover «Relleno de Bandeja 01» a «Tema de cercanía UI»' }, [{ escribir: 'recursos/relleno-bandeja-01.md' }]);
+await writeFile(relleno, original.replace('padres: []', 'padres: ["tema-cercania-ui"]'));
 
 const crearPorFuera = path.join(base, 'por-fuera.mjs');
 await writeFile(crearPorFuera, `import { writeFileSync } from 'node:fs';\nfor (const [n, t] of Object.entries(${JSON.stringify(porFuera)})) writeFileSync(${JSON.stringify(path.join(datos, 'recursos') + path.sep)} + n, t);\n`);

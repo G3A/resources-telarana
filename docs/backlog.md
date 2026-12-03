@@ -465,17 +465,48 @@ Los respaldos van a `respaldos/` de la raíz, que está fuera de git, o a la car
 
 La nota «Respaldos y recuperación» del vault vivo se actualizó con la API para describir el respaldo automático.
 
-#### G-05 · Operaciones de varios archivos que se recuperan si se cortan — `Pendiente` · M · Chief architect
+#### G-05 · Operaciones de varios archivos que se recuperan si se cortan — `Hecha` · M · Chief architect
 
 1. *Dado* anidar o mover en lote, *cuando* el proceso se corta a mitad de la escritura, *entonces* al arrancar el servidor detecta la operación incompleta y la termina o la revierte.
 2. *Dado* esa recuperación, *entonces* el aviso al arrancar dice qué operación era y qué hizo con ella.
 3. Una prueba automática corta la operación a mitad (simulando el error de escritura) y comprueba los dos criterios anteriores.
 
-#### G-06 · «Deshacer» que sobrevive al reinicio y cubre más operaciones — `Pendiente` · M · Desarrollador senior
+#### G-06 · «Deshacer» que sobrevive al reinicio y cubre más operaciones — `Hecha` · M · Desarrollador senior
 
 1. *Dado* que eliminé un recurso y reinicié el servidor, *cuando* abro el historial de operaciones, *entonces* puedo deshacer esa eliminación.
 2. *Dado* anidar, mover o editar título, padres, metacampos o notas, *cuando* pulso «Deshacer», *entonces* el recurso vuelve a como estaba.
 3. *Dado* un recurso que cambió después de la operación, *cuando* intento deshacerla, *entonces* se rechaza con un mensaje en vez de pisar el cambio nuevo.
+
+**G-05 y G-06 hechas juntas el 2026-12-02**, con el [ADR 0018](adr/0018-diario-de-operaciones.md): las dos salen del mismo diario de operaciones.
+
+- **Diario:** `operaciones.mjs`, en `_operaciones/` de la carpeta de datos.
+  - Antes de escribir, la operación anota el contenido anterior de cada archivo y cada movimiento (`en-curso-<id>.json`, forzado al disco).
+  - Al terminar, la anotación pasa a `historial/` con el antes y el después. Se guardan 50.
+- **Recuperación (G-05):** al arrancar, lo que quedó en curso se revierte en orden inverso. Se eligió revertir y no terminar, porque revertir solo necesita lo anotado. Lo que ya estaba en el historial solo se cierra. Se quitan los temporales de una escritura cortada. El aviso sale en la consola, una vez en la interfaz y arriba de «Historial».
+- **Qué se anota:** anidar y mover en lote, eliminar, unir temas, restaurar desde la papelera, crear una consecuencia o subdecisión (dos archivos) y editar un recurso. Si algo falla a mitad, se revierte en el momento y el índice se vuelve a leer del disco.
+- **«Deshacer» (G-06):** `POST /api/deshacer` (y `/api/restaurar`, el nombre de antes) lee el historial, así que sirve después de reiniciar.
+  - Solo procede si cada archivo sigue como lo dejó la operación. Si no, el mensaje nombra el recurso que cambió.
+  - Deshacer también se anota.
+  - El aviso de editar, anidar y mover ahora ofrece «Deshacer», y la vista «Historial» lista las operaciones con «Deshacer», «Deshecha» o «No se puede» y el motivo.
+- **Escrituras de a una:** el servidor pone en cola las peticiones que escriben, salvo «Traer datos de la página».
+- **Cambia la API:** `POST /api/anidar` responde `{ recursos, operacion }` y `PATCH` agrega `operacion`. Las pruebas de anidar se ajustaron a eso. `pruebas/ayuda.mjs` tiene `reiniciar()`.
+
+**Comprobado:**
+
+- 15 pruebas automáticas en `pruebas/operaciones.test.mjs` (la suite tiene 191):
+  - el diario sin servidor (orden inverso y archivo escrito después de moverlo);
+  - un error simulado a mitad de anidar y de mover a la papelera (G-05.3);
+  - cortes simulados que se revierten al arrancar, con el mensaje (G-05.1 y .2), y uno que ya había terminado;
+  - una consecuencia que no queda suelta;
+  - deshacer después de reiniciar (G-06.1);
+  - deshacer editar, anidar y mover (G-06.2);
+  - el rechazo si cambió después y si el archivo salió de la papelera (G-06.3);
+  - deshacer una restauración;
+  - el límite de 50 y la cabecera propia.
+- Las pruebas que ya existían de «Deshacer» (eliminar con hijos e imagen, unir temas, evidencia que vuelve) pasan sin cambios con el diario.
+- 6 comprobaciones nuevas en Edge (G-05.1, G-05.2, G-06.1, G-06.2, G-06.3 y 420 px). `preparar.mjs` deja en la copia una operación a medias que el servidor debe revertir al arrancar.
+  - Tres corridas completas sobre copias nuevas: 185 de 185 en las tres.
+  - Otra corrida se colgó dentro de playwright-cli y no dio resultados; no se identificó la causa.
 
 #### G-07 · Filtro de direcciones internas por IP resuelta — `Hecha` · M · Seguridad
 

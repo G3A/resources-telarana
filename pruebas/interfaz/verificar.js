@@ -1239,6 +1239,61 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  await seccion('G-05 y G-06 · Recuperación e historial', async () => {
+    const parchar = (id, cuerpo) => page.evaluate(async ([i, c]) => (await fetch(`/api/recursos/${i}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [id, cuerpo]);
+    // preparar.mjs dejó una operación a medias: el servidor la revirtió al arrancar.
+    await nodo('Historial').click();
+    await page.locator('#lista .recuperadas').waitFor({ timeout: 4000 });
+    const recuperada = await page.locator('#lista .recuperadas').textContent();
+    ok('G-05.2 la interfaz dice qué operación quedó a medias al arrancar y qué se hizo con ella', /«Mover «Relleno de Bandeja 01» a «Tema de cercanía UI»» quedó a medias y se revirtió/.test(recuperada), recuperada.slice(0, 120));
+    ok('G-05.1 lo que quedó a medias volvió a como estaba', (await uno('relleno-bandeja-01')).padres.length === 0);
+
+    const n = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Nota G06 de prueba', cuerpo: 'Texto de la nota G06.' });
+    await recargar();
+    await nodo('Todos').click();
+    await buscar('Nota G06 de prueba');
+    await page.locator('#lista .fila .abrir', { hasText: /^Nota G06 de prueba/ }).first().click();
+    await detalleListo();
+    await page.fill('#detalle .titulo-edit', 'Nota G06 cambiada');
+    await page.keyboard.press('Tab');
+    await aviso('Guardado');
+    await page.locator('#aviso').getByRole('button', { name: 'Deshacer' }).click();
+    const volvio = await aviso('El recurso volvió a como estaba');
+    ok('G-06.2 editar el título se deshace desde el aviso', volvio && (await uno(n.id)).titulo === 'Nota G06 de prueba');
+    await buscar('');
+
+    // G-06.1: la eliminación se deshace desde el historial en otra carga de la página (el reinicio del servidor lo prueba node --test).
+    await pedir('/api/eliminar', { ids: [n.id] });
+    await page.reload();
+    await filas().first().waitFor();
+    await nodo('Historial').click();
+    const fila = page.locator('#lista .fila.operacion', { hasText: 'Eliminar «Nota G06 de prueba»' }).first();
+    await fila.waitFor({ timeout: 4000 });
+    await fila.getByRole('button', { name: /^Deshacer/ }).click();
+    const deshecha = await aviso('Se deshizo: Eliminar «Nota G06 de prueba»');
+    await hasta(async () => /Deshecha/.test(await fila.textContent()));
+    ok('G-06.1 desde «Historial» se deshace una eliminación y queda marcada como deshecha', deshecha && Boolean(await uno(n.id)) && /Deshecha/.test(await fila.textContent()));
+
+    // G-06.3: una operación cuyo recurso cambió después no ofrece «Deshacer» y dice por qué.
+    await parchar(n.id, { metacampos: { prueba: 'G06' } });
+    await parchar(n.id, { cuerpo: 'Texto cambiado después.' });
+    await nodo('Bandeja').click();
+    await nodo('Historial').click();
+    const vieja = page.locator('#lista .fila.operacion', { hasText: 'Cambiar los metacampos de «Nota G06 de prueba»' }).first();
+    await hasta(async () => (await vieja.count()) === 1 && /No se puede/.test(await vieja.textContent()));
+    const texto = await vieja.textContent();
+    ok('G-06.3 si el recurso cambió después, el historial no ofrece deshacer y dice por qué', /No se puede/.test(texto) && /cambió después/.test(texto) && (await vieja.getByRole('button').count()) === 0, texto.slice(0, 140));
+    await page.setViewportSize({ width: 420, height: 800 });
+    const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
+    ok('Historial en 420 px: sin desplazamiento horizontal', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
+    await page.setViewportSize({ width: 1366, height: 900 });
+
+    await pedir('/api/eliminar', { ids: [n.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => e.titulo === 'Nota G06 de prueba').map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

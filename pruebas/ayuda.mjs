@@ -27,7 +27,7 @@ export async function carpetaDePrueba(recursos = {}, otros = {}) {
 
 export async function arrancar(recursos = {}, { otros = {}, ...opciones } = {}) {
   const datos = await carpetaDePrueba(recursos, otros);
-  const s = await iniciar({ datos, puerto: 0, ...opciones });
+  let s = await iniciar({ datos, puerto: 0, ...opciones });
   const pedir = async (ruta, { metodo = 'GET', cuerpo, cabeceras, binario } = {}) => {
     const r = await fetch(s.url + ruta, {
       method: metodo,
@@ -41,6 +41,14 @@ export async function arrancar(recursos = {}, { otros = {}, ...opciones } = {}) 
   };
   return {
     ...s, datos, pedir,
+    // Cierra y vuelve a arrancar sobre la misma carpeta, como un reinicio. «entre» corre con el servidor cerrado
+    // (por ejemplo, para dejar una operación a medias). Devuelve lo que devuelve iniciar().
+    async reiniciar(nuevas = {}, entre = null) {
+      await s.cerrar();
+      if (entre) await entre();
+      s = await iniciar({ datos, puerto: 0, ...nuevas });
+      return s;
+    },
     leer: (nombre) => readFile(path.join(datos, 'recursos', nombre), 'utf8'),
     listar: (sub) => readdir(path.join(datos, sub)).catch(() => []),
     escribir: (nombre, texto) => writeFile(path.join(datos, 'recursos', nombre), texto, 'utf8'),

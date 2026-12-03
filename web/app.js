@@ -178,7 +178,7 @@ function recursosDelNodo() {
   if (estado.nodo === 'bandeja') return recursos.filter(enBandeja);
   if (estado.nodo === 'todos') return recursos;
   if (estado.nodo === 'futuros') return recursos.filter((r) => r.tipo === 'decision');
-  if (estado.nodo === 'papelera' || estado.nodo === 'huecos' || estado.nodo === 'telarana') return [];
+  if (['papelera', 'huecos', 'telarana', 'historial'].includes(estado.nodo)) return [];
   if (vistaDe(estado.nodo)) return resultadosDe(vistaDe(estado.nodo));
   if (porId.get(estado.nodo)?.tipo === 'decision') return hijosDe.get(estado.nodo) ?? []; // «Ver como lista»: sus opciones y consecuencias
   return contenidoDe(estado.nodo);
@@ -205,6 +205,7 @@ function tituloDelNodo() {
   if (estado.nodo === 'futuros') return 'Futuros';
   if (estado.nodo === 'huecos') return 'Huecos';
   if (estado.nodo === 'telarana') return 'Telaraña';
+  if (estado.nodo === 'historial') return 'Historial';
   if (vistaDe(estado.nodo)) return vistaDe(estado.nodo).nombre;
   return porId.get(estado.nodo)?.titulo ?? '';
 }
@@ -221,6 +222,7 @@ function irANodo(id) {
   marcadosPapelera.clear();
   estado.enPapelera = null;
   pintar();
+  if (id === 'historial') intentar(refrescarHistorial)(); // lo que se puede deshacer cambia con cada edición
 }
 function descendientes(id) {
   const vistos = new Set();
@@ -425,13 +427,57 @@ function autocompletarIncrustaciones(area, propio = null) {
   return opciones;
 }
 
-// ---------- Eliminar y unir (con «Deshacer») ----------
+// ---------- «Deshacer» (G-06) ----------
 
-const deshacer = (lote, mensaje) => ({ texto: 'Deshacer', hacer: intentar(async () => {
-  await api('/api/restaurar', 'POST', { lote });
+// Cada operación que escribe queda en el historial del servidor, con su id: el aviso ofrece deshacerla, y la vista
+// «Historial» también, aunque el servidor se haya reiniciado. Si algo cambió después, el servidor se niega y lo dice.
+const deshacer = (id, mensaje) => (id ? { texto: 'Deshacer', hacer: intentar(async () => {
+  await api('/api/deshacer', 'POST', { id });
   await cargarTodo();
   avisar(mensaje);
-}) });
+}) } : null);
+
+// ---------- Historial de operaciones (G-05 y G-06) ----------
+
+let historial = { operaciones: [], recuperadas: [] };
+let avisoDeRecuperadas = false;
+// Un servidor sin G-05 y G-06 (sin reiniciar) no tiene /api/operaciones: el historial queda vacío.
+const pedirHistorial = () => api('/api/operaciones').catch(() => ({ operaciones: [], recuperadas: [] }));
+async function refrescarHistorial() {
+  historial = await pedirHistorial();
+  pintarArbol();
+  if (estado.nodo === 'historial' && !estado.texto.trim()) pintarLista();
+}
+// Fecha y hora locales: el día también, para que cerca de la medianoche no se mezcle el día UTC con la hora local.
+const hora = (fecha) => {
+  const d = new Date(fecha);
+  if (!fecha || Number.isNaN(d.getTime())) return '';
+  const dos = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
+};
+
+function pintarHistorial() {
+  const filas = historial.operaciones.map((o) => h('div', { class: 'fila operacion' },
+    h('span', { class: 'dato' }, hora(o.fecha)),
+    h('span', { class: 'descripcion' }, o.descripcion,
+      !o.deshecha && !o.sePuede && o.motivo ? h('span', { class: 'nota' }, o.motivo) : null),
+    o.deshecha ? h('span', { class: 'dato' }, 'Deshecha')
+      : o.sePuede ? h('button', { type: 'button', 'aria-label': `Deshacer: ${o.descripcion}`, onclick: intentar(async () => {
+        await api('/api/deshacer', 'POST', { id: o.id });
+        await cargarTodo();
+        avisar(`Se deshizo: ${o.descripcion}.`);
+      }) }, 'Deshacer')
+      : h('span', { class: 'dato' }, 'No se puede')));
+  poner($('lista'),
+    h('div', { class: 'cabecera' }, h('h1', {}, 'Historial'), h('span', { class: 'tenue' }, `${historial.operaciones.length} operaciones`)),
+    h('p', { class: 'tenue' }, 'Lo último que se cambió desde la aplicación, lo más reciente primero. Se puede deshacer aunque el servidor se haya reiniciado, siempre que nada haya cambiado después en esos archivos: así no se pisa un cambio nuevo.'),
+    historial.recuperadas.length ? h('div', { class: 'recuperadas' },
+      h('strong', {}, 'Al arrancar, el servidor encontró operaciones a medias:'),
+      ...historial.recuperadas.map((x) => h('div', {}, `${x.fecha ? `${hora(x.fecha)} · ` : ''}${x.mensaje}`))) : null,
+    ...(filas.length ? filas : [h('div', { class: 'vacio' }, 'Todavía no hay operaciones guardadas.')]));
+}
+
+// ---------- Eliminar y unir ----------
 
 function pedirEliminar(pedidos) {
   // Las opciones y consecuencias no significan nada sin su decisión: se van a la papelera con ella.
@@ -659,6 +705,7 @@ function pintarArbol() {
     boton('futuros', 'Futuros', recursos.filter((r) => r.tipo === 'decision').length),
     boton('huecos', 'Huecos', trazabilidad(recursos).total),
     boton('papelera', 'Papelera', papelera.length),
+    boton('historial', 'Historial', historial.operaciones.filter((o) => o.sePuede).length),
     ...(esquema.vistas.length || esquema.errores.vistas ? [h('div', { class: 'separador' }, 'Vistas'),
       ...[...esquema.vistas].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((v) => boton(`vista:${v.id}`, v.nombre, resultadosDe(v).length)),
       esquema.errores.vistas ? h('div', { class: 'vacio' }, esquema.errores.vistas) : null] : []),
@@ -1369,6 +1416,7 @@ function pintarTipos() {
 function pintarLista() {
   if (estado.nodo === 'papelera') return pintarPapelera();
   const q = plano(estado.texto.trim());
+  if (estado.nodo === 'historial' && !q) return pintarHistorial();
   const decision = porId.get(estado.nodo)?.tipo === 'decision' ? porId.get(estado.nodo) : null;
   if (estado.nodo === 'futuros' && !q) return pintarInicioFuturos();
   if (estado.nodo === 'huecos' && !q) return pintarHuecos();
@@ -1437,14 +1485,15 @@ function pintarLista() {
       excluir: new Set([...marcados, ...(mover ? [estado.nodo] : [])]),
       alElegir: intentar(async (padre) => {
         // Mover saca del tema abierto y de sus subtemas: la lista también mostraba lo de ellos.
-        const cambiados = await api('/api/anidar', 'POST', { ids: [...marcados], padre, quitar: mover ? [estado.nodo, ...subtemas] : undefined });
+        const { recursos: cambiados, operacion } = await api('/api/anidar', 'POST', { ids: [...marcados], padre, quitar: mover ? [estado.nodo, ...subtemas] : undefined });
         actualizar(...cambiados);
         const uno = cambiados.length === 1;
         const hecho = mover ? (uno ? '1 recurso movido a' : `${cambiados.length} recursos movidos a`) : (uno ? '1 recurso anidado en' : `${cambiados.length} recursos anidados en`);
-        avisar(`${hecho} «${porId.get(padre).titulo}».`);
+        avisar(`${hecho} «${porId.get(padre).titulo}».`, false, deshacer(operacion, uno ? 'El recurso volvió a sus temas.' : 'Los recursos volvieron a sus temas.'));
         marcados.clear();
         estado.modoLote = 'agregar'; // mover se elige cada vez: así no se saca nada de un tema por descuido
         pintar();
+        refrescarHistorial().catch(() => {});
       }) })),
     h('button', { type: 'button', class: 'peligro', onclick: () => pedirEliminar([...marcados]) }, 'Eliminar seleccionados'),
     h('button', { type: 'button', onclick: () => { marcados.clear(); pintarLista(); } }, 'Quitar selección'),
@@ -1538,8 +1587,9 @@ async function componerDetalle(caja) {
     try {
       const nuevo = await api(`/api/recursos/${encodeURIComponent(r.id)}`, 'PATCH', cambios);
       actualizar(nuevo);
-      avisar(mensaje);
+      avisar(mensaje, false, deshacer(nuevo.operacion, 'El recurso volvió a como estaba.'));
       pintar();
+      if (nuevo.operacion) refrescarHistorial().catch(() => {});
     } catch (e) {
       avisar(e.message, true);
       intentar(pintarDetalle)(); // un cambio rechazado no se queda escrito en pantalla
@@ -1794,14 +1844,20 @@ $('nuevo-tema').addEventListener('click', intentar(async () => {
 
 async function cargarTodo() {
   // Un servidor que aún no tiene G-20 (sin reiniciar) no conoce /api/esquema: se sigue sin tipos ni vistas.
-  [recursos, papelera, esquema] = await Promise.all([api('/api/recursos'), api('/api/papelera'),
-    api('/api/esquema').catch(() => ({ tipos: {}, vistas: [], errores: { vistas: 'Reinicia el servidor para ver las vistas guardadas y los tipos de metacampos.' } }))]);
+  [recursos, papelera, esquema, historial] = await Promise.all([api('/api/recursos'), api('/api/papelera'),
+    api('/api/esquema').catch(() => ({ tipos: {}, vistas: [], errores: { vistas: 'Reinicia el servidor para ver las vistas guardadas y los tipos de metacampos.' } })),
+    pedirHistorial()]);
   reindexar();
+  // Lo que el servidor revirtió al arrancar (G-05.2) se avisa una vez por página; queda a la vista en «Historial».
+  if (historial.recuperadas.length && !avisoDeRecuperadas) {
+    avisoDeRecuperadas = true;
+    avisar(`Al arrancar, el servidor encontró ${historial.recuperadas.length === 1 ? 'una operación' : `${historial.recuperadas.length} operaciones`} a medias: ${historial.recuperadas.map((x) => x.mensaje).join(' ')} Detalle en «Historial».`, true);
+  }
   const enPapelera = new Set(papelera.map((e) => e.archivo));
   for (const a of [...marcadosPapelera]) if (!enPapelera.has(a)) marcadosPapelera.delete(a);
   if (estado.detalle && !porId.has(estado.detalle)) estado.detalle = null;
   if (estado.editando && estado.editando !== estado.detalle) estado.editando = null;
-  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana'].includes(estado.nodo) && !porId.has(estado.nodo) && !vistaDe(estado.nodo)) estado.nodo = 'bandeja';
+  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana', 'historial'].includes(estado.nodo) && !porId.has(estado.nodo) && !vistaDe(estado.nodo)) estado.nodo = 'bandeja';
   if (esquema.errores.tipos) avisar(esquema.errores.tipos, true);
   if (estado.nodo === 'telarana' && !porId.has(estado.grafo?.centro)) estado.nodo = 'bandeja';
   for (const id of [...marcados]) if (!porId.has(id)) marcados.delete(id);

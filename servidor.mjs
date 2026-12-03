@@ -12,6 +12,7 @@ import { obtenerVistaPrevia, esDireccionPublica, exigeSesion } from './enriquece
 import { incrustacionesDe, mencionesDe, marcarBloque, textoPlano } from './web/markdown.js';
 import { CLASES, SENTIDOS, VINCULOS, esEtapa, relacionesValidas, alcanza, futurosDe, descarteDe, eleccionDe, historialDe, mismoCamino } from './web/futuros.js';
 import { limpiarDefinicion, plano } from './web/metacampos.js';
+import { crearDiario } from './operaciones.mjs';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(RAIZ, 'web');
@@ -21,9 +22,13 @@ const MAX_SUBIDA = 20 * 1024 * 1024;
 // Se fijan en iniciar(): así las pruebas arrancan el servidor sobre una carpeta temporal y un puerto libre.
 let DATOS, DIR_RECURSOS, DIR_IMAGENES, DIR_ARCHIVOS, DIR_PAPELERA, ARCH_TIPOS, ARCH_VISTAS, PUERTO;
 let obtenerVista = obtenerVistaPrevia;
+let diario; // operaciones de varios archivos: recuperación al arrancar y «Deshacer» persistente (G-05, G-06, ADR 0018)
+let recuperadas = []; // lo que el último arranque encontró a medias y qué hizo con ello
+let fallaSimulada = null; // solo pruebas: (nombre de archivo) → true para simular un error al escribirlo o moverlo
 
 function configurar(datos) {
   DATOS = path.resolve(datos);
+  diario = crearDiario(DATOS);
   DIR_RECURSOS = path.join(DATOS, 'recursos');
   DIR_IMAGENES = path.join(DATOS, 'imagenes');
   DIR_ARCHIVOS = path.join(DATOS, 'archivos');
@@ -219,11 +224,78 @@ function rutaMd(r) {
   return (relativa.startsWith('..') || path.isAbsolute(relativa) ? absoluta : relativa).split(path.sep).join('/');
 }
 
-async function guardar(r) {
-  const destino = path.join(DIR_RECURSOS, r.archivoMd);
+async function guardar(r, dir = DIR_RECURSOS) {
+  if (fallaSimulada?.(r.archivoMd)) throw new Error(`Falla simulada al escribir ${r.archivoMd}`);
+  const destino = path.join(dir, r.archivoMd);
   const temporal = `${destino}.${randomBytes(4).toString('hex')}.tmp`;
   await writeFile(temporal, escribirRecurso(r), 'utf8');
   await rename(temporal, destino); // reemplazo atómico: nunca queda un archivo a medias
+}
+
+async function mover(desde, hasta) {
+  if (fallaSimulada?.(path.basename(desde))) throw new Error(`Falla simulada al mover ${path.basename(desde)}`);
+  await mkdir(path.dirname(hasta), { recursive: true });
+  await rename(desde, hasta);
+}
+
+// ---------- Operaciones de varios archivos (G-05 y G-06, ADR 0018) ----------
+
+// Anota lo que se va a hacer, lo hace y lo pasa al historial. Si algo falla a mitad, revierte con la anotación y vuelve a
+// leer los recursos del disco, para que el índice no quede con lo que se alcanzó a cambiar. Devuelve el id de la operación.
+async function enOperacion(meta, pasos, hacer, opciones) {
+  const op = await diario.iniciar(meta, pasos);
+  try { await hacer(); } catch (e) {
+    try { await op.revertir(); } catch (e2) { console.error('No se pudo revertir una operación a medias; se reintentará al arrancar:', e2.message); }
+    await cargar();
+    throw e;
+  }
+  await op.terminar(opciones);
+  return op.id;
+}
+
+const enRecursos = (r) => path.join(DIR_RECURSOS, r.archivoMd);
+const titulado = (r) => `«${r.campos.titulo || '(sin título)'}»`;
+const enumerar = (partes) => (partes.length < 2 ? partes.join('') : `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}`);
+
+// Cómo nombrar un archivo en un mensaje: por el título del recurso si es uno de ellos.
+function nombreDeArchivo(relativa) {
+  const nombre = relativa.split('/').pop();
+  const r = relativa.startsWith('recursos/') ? [...indice.values()].find((x) => x.archivoMd === nombre) : null;
+  return r ? titulado(r) : `«${nombre}»`;
+}
+
+// «Deshacer» desde el historial: solo si cada archivo sigue como lo dejó la operación (G-06.3). Deshacer también se
+// anota, así que si se corta a mitad, al arrancar se revierte y todo queda como antes de pulsar «Deshacer».
+async function deshacerOperacion(id) {
+  const registro = await diario.leer(id);
+  if (!registro) throw new Rechazo('Esa operación ya no se puede deshacer.', 404);
+  const problema = await diario.comprobar(registro, nombreDeArchivo);
+  if (problema) throw new Rechazo(problema.mensaje, problema.estado);
+  const pasos = [...registro.pasos].reverse().map((p) => ('archivo' in p ? { escribir: p.archivo } : { desde: p.hasta, hasta: p.desde }));
+  await enOperacion({ tipo: 'deshacer', descripcion: `Deshacer: ${registro.descripcion}` }, pasos, () => diario.deshacerPasos(registro.pasos), { historial: false });
+  await diario.marcarDeshecha(id);
+  await cargar();
+  // Lo que volvió no queda colgando de un padre que ya no existe.
+  const vueltos = new Set(registro.pasos.filter((p) => !('archivo' in p) && p.desde.startsWith('recursos/')).map((p) => p.desde.slice('recursos/'.length)));
+  for (const [rid, r] of indice) {
+    if (!vueltos.has(r.archivoMd)) continue;
+    const padres = (r.campos.padres ?? []).filter((p) => indice.has(p));
+    if (padres.length === (r.campos.padres ?? []).length) continue;
+    const c = copiaDe(r);
+    c.campos.padres = padres;
+    await guardar(c);
+    indice.set(rid, c);
+  }
+  return { restaurados: vueltos.size };
+}
+
+async function listarOperaciones() {
+  const operaciones = [];
+  for (const r of await diario.historial()) {
+    const problema = await diario.comprobar(r, nombreDeArchivo);
+    operaciones.push({ id: r.id, fecha: r.fecha, tipo: r.tipo, descripcion: r.descripcion, deshecha: Boolean(r.deshecha), sePuede: !problema, motivo: problema?.mensaje ?? null });
+  }
+  return { operaciones, recuperadas };
 }
 
 // ---------- Reglas ----------
@@ -487,17 +559,20 @@ async function crear(datos) {
     campos.padres = [decisionDe(desde)];
   }
   const r = { campos, bloques: {}, sueltas: [], cuerpo, archivoMd: `${nombreSeguro(titulo)} (${id.slice(-6)}).md` };
-  await guardar(r);
-  indice.set(id, r);
-  if (desde) {
-    const enlace = datos.tipo === 'decision' ? { tipo: 'abre' } : { tipo: 'lleva_a', condicion: datos.condicion };
-    try { await relacionar({ de: desde.campos.id, a: id, ...enlace }); } catch (e) {
-      indice.delete(id); // sin su enlace con la etapa de origen quedaría suelta: no se deja a medias
-      await unlink(path.join(DIR_RECURSOS, r.archivoMd)).catch(() => {});
-      throw e;
-    }
+  if (!desde) {
+    await guardar(r);
+    indice.set(id, r);
+    return r;
   }
-  return r;
+  // Con etapa de origen son dos archivos: el nuevo y la etapa con su enlace. Sin el enlace quedaría suelto, así que va
+  // anotado (G-05): si falla o se corta a mitad, no queda ninguno de los dos cambios.
+  const enlace = datos.tipo === 'decision' ? { tipo: 'abre' } : { tipo: 'lleva_a', condicion: datos.condicion };
+  await enOperacion({ tipo: 'crear', descripcion: `Crear ${titulado(r)} desde ${titulado(desde)}` }, [{ escribir: enRecursos(r) }, { escribir: enRecursos(desde) }], async () => {
+    await guardar(r);
+    indice.set(id, r);
+    await relacionar({ de: desde.campos.id, a: id, ...enlace });
+  }, { historial: false });
+  return indice.get(id);
 }
 
 // ---------- Subir imágenes y PDF ----------
@@ -541,17 +616,15 @@ async function subir(bytes, { nombre, titulo, padre }) {
 
 // ---------- Papelera ----------
 
-const lotes = new Map(); // token → lo necesario para deshacer una eliminación o una unión de temas
-
-async function aPapelera(dirOrigen, nombre, sub = '') {
+// Dónde queda un archivo en la papelera: su nombre, o «nombre (2)» si ya hay uno igual o si otro de la misma operación
+// lo tomó. Se elige antes de mover nada, para anotar la operación completa (G-05).
+async function destinoEnPapelera(nombre, sub, reservados) {
   const dir = path.join(DIR_PAPELERA, sub);
-  await mkdir(dir, { recursive: true });
   const ext = path.extname(nombre);
   let hasta = path.join(dir, nombre);
-  for (let n = 2; await existe(hasta); n++) hasta = path.join(dir, `${path.basename(nombre, ext)} (${n})${ext}`);
-  const desde = path.join(dirOrigen, nombre);
-  await rename(desde, hasta);
-  return { desde, hasta };
+  for (let n = 2; reservados.has(hasta) || await existe(hasta); n++) hasta = path.join(dir, `${path.basename(nombre, ext)} (${n})${ext}`);
+  reservados.add(hasta);
+  return hasta;
 }
 
 // Solo imágenes y archivos dentro de sus carpetas: el campo «archivo» puede venir editado a mano.
@@ -560,61 +633,27 @@ function rutaDeAdjunto(archivo) {
   return m && m[2] !== '.' && m[2] !== '..' ? { dir: path.join(DATOS, m[1]), nombre: m[2], sub: m[1] } : null;
 }
 
-async function revertir(lote) {
-  for (const { desde, hasta } of [...lote.archivos].reverse()) {
-    if (await existe(desde)) throw new Rechazo(`No se pudo deshacer: ya existe ${path.basename(desde)}.`, 409);
-    await rename(hasta, desde);
-  }
-  const vueltos = [];
-  for (const { desde } of lote.archivos) {
-    if (path.dirname(desde) !== DIR_RECURSOS) continue;
-    const r = { ...leerRecurso(await readFile(desde, 'utf8')), archivoMd: path.basename(desde) };
-    if (typeof r.campos.id !== 'string' || indice.has(r.campos.id)) continue;
-    indice.set(r.campos.id, r);
-    vueltos.push(r);
-  }
-  for (const previo of lote.previos) {
-    const r = indice.get(previo.id);
-    if (!r) continue;
-    const c = copiaDe(r);
-    c.campos.padres = previo.padres.filter((p) => indice.has(p));
-    if (previo.clasificadoPor === undefined) delete c.campos.clasificado_por; else c.campos.clasificado_por = previo.clasificadoPor;
-    await guardar(c);
-    indice.set(previo.id, c);
-  }
-  for (const r of vueltos) { // si un padre ya no existe, no se deja la referencia colgando
-    const padres = (r.campos.padres ?? []).filter((p) => indice.has(p));
-    if (padres.length !== (r.campos.padres ?? []).length) { r.campos.padres = padres; await guardar(r); }
-  }
-  return vueltos.length;
-}
-
 // Reescribe los recursos de «planes» y manda a la papelera los de «fuera», con sus imágenes o archivos sin otro uso.
-async function retirar(fuera, planes) {
-  const lote = {
-    archivos: [],
-    previos: planes.map((c) => { const r = indice.get(c.campos.id); return { id: c.campos.id, padres: [...(r.campos.padres ?? [])], clasificadoPor: r.campos.clasificado_por }; }),
-  };
-  try {
-    for (const c of planes) { await guardar(c); indice.set(c.campos.id, c); }
-    const enUso = new Set([...indice.values()].filter((r) => !fuera.has(r.campos.id)).map((r) => r.campos.archivo));
-    for (const id of fuera) {
-      const r = indice.get(id);
-      lote.archivos.push(await aPapelera(DIR_RECURSOS, r.archivoMd));
-      indice.delete(id);
-      const adjunto = rutaDeAdjunto(r.campos.archivo);
-      if (!adjunto || enUso.has(r.campos.archivo)) continue;
-      enUso.add(r.campos.archivo); // dos eliminados que comparten archivo: se mueve una sola vez
-      if (await existe(path.join(adjunto.dir, adjunto.nombre))) lote.archivos.push(await aPapelera(adjunto.dir, adjunto.nombre, adjunto.sub));
-    }
-  } catch (e) {
-    await revertir(lote).catch((e2) => console.error('No se pudo revertir una operación a medias:', e2));
-    throw e;
+// Todo queda anotado antes de empezar: si falla o se corta a mitad, se revierte (G-05), y después se deshace desde el
+// historial aunque el servidor se haya reiniciado (G-06). Devuelve el id de la operación.
+async function retirar(fuera, planes, meta) {
+  const enUso = new Set([...indice.values()].filter((r) => !fuera.has(r.campos.id)).map((r) => r.campos.archivo));
+  const reservados = new Set();
+  const movimientos = [];
+  for (const id of fuera) {
+    const r = indice.get(id);
+    movimientos.push({ desde: enRecursos(r), hasta: await destinoEnPapelera(r.archivoMd, '', reservados) });
+    const adjunto = rutaDeAdjunto(r.campos.archivo);
+    if (!adjunto || enUso.has(r.campos.archivo)) continue;
+    enUso.add(r.campos.archivo); // dos eliminados que comparten archivo: se mueve una sola vez
+    const original = path.join(adjunto.dir, adjunto.nombre);
+    if (await existe(original)) movimientos.push({ desde: original, hasta: await destinoEnPapelera(adjunto.nombre, adjunto.sub, reservados) });
   }
-  const token = randomBytes(8).toString('hex');
-  lotes.set(token, lote);
-  if (lotes.size > 20) lotes.delete(lotes.keys().next().value);
-  return token;
+  return enOperacion(meta, [...planes.map((c) => ({ escribir: enRecursos(c) })), ...movimientos], async () => {
+    for (const c of planes) { await guardar(c); indice.set(c.campos.id, c); }
+    for (const m of movimientos) await mover(m.desde, m.hasta);
+    for (const id of fuera) indice.delete(id);
+  });
 }
 
 async function eliminar(ids, hijos) {
@@ -638,7 +677,8 @@ async function eliminar(ids, hijos) {
     fijarPadres(c, [...new Set(padres)].filter((p) => p !== r.campos.id));
     return c;
   });
-  const lote = await retirar(fuera, planes);
+  const descripcion = fuera.size === 1 ? `Eliminar ${titulado(indice.get(ids[0]))}` : `Eliminar ${fuera.size} recursos`;
+  const lote = await retirar(fuera, planes, { tipo: 'eliminar', descripcion });
   return { lote, eliminados: [...fuera], reubicados: planes.length };
 }
 
@@ -652,7 +692,7 @@ async function unirTemas(origen, destino) {
     fijarPadres(c, [...new Set(r.campos.padres.map((p) => (p === origen ? destino : p)))]);
     return c;
   });
-  const lote = await retirar(new Set([origen]), planes);
+  const lote = await retirar(new Set([origen]), planes, { tipo: 'unir', descripcion: `Unir ${titulado(indice.get(origen))} con ${titulado(indice.get(destino))}` });
   return { lote, movidos: planes.length };
 }
 
@@ -700,11 +740,6 @@ async function adjuntoEnPapelera(recurso) {
   return (await existe(enPapelera)) ? { ...adjunto, enPapelera } : null;
 }
 
-// Un «Deshacer» pendiente que dependa de un archivo que ya no está en la papelera deja de servir.
-function olvidarLotes(rutas) {
-  for (const [token, lote] of lotes) if (lote.archivos.some((a) => rutas.has(a.hasta))) lotes.delete(token);
-}
-
 async function restaurarDePapelera(archivos) {
   const { elegidos } = await elegidosDePapelera(archivos);
   const ids = new Set();
@@ -715,27 +750,34 @@ async function restaurarDePapelera(archivos) {
     if (await existe(path.join(DIR_RECURSOS, archivo))) throw new Rechazo(`No se restauró nada: ya existe datos/recursos/${archivo}.`, 409);
     ids.add(id);
   }
-  const movidos = new Set();
-  const vueltos = [];
+  // Se planea todo antes de mover (G-05). Los padres que ya no existen no vuelven como referencia colgando: se quitan en
+  // la papelera, antes de mover el archivo, para que la anotación pueda devolverlo tal como estaba.
+  const pasos = [], acciones = [], vueltos = [], adjuntosQueVuelven = new Set();
   for (const { archivo, recurso } of elegidos) {
-    const adjunto = await adjuntoEnPapelera(recurso);
-    if (adjunto && !(await existe(path.join(adjunto.dir, adjunto.nombre)))) {
-      await mkdir(adjunto.dir, { recursive: true });
-      await rename(adjunto.enPapelera, path.join(adjunto.dir, adjunto.nombre));
-      movidos.add(adjunto.enPapelera);
+    const r = { ...recurso, campos: structuredClone(recurso.campos), archivoMd: archivo };
+    const antes = Array.isArray(r.campos.padres) ? r.campos.padres : [];
+    const padres = antes.filter((p) => typeof p === 'string' && (indice.has(p) || ids.has(p)) && p !== r.campos.id);
+    if (padres.length !== antes.length) {
+      r.campos.padres = padres;
+      pasos.push({ escribir: path.join(DIR_PAPELERA, archivo) });
+      acciones.push(() => guardar(r, DIR_PAPELERA));
     }
-    await rename(path.join(DIR_PAPELERA, archivo), path.join(DIR_RECURSOS, archivo));
-    movidos.add(path.join(DIR_PAPELERA, archivo));
-    const r = { ...recurso, archivoMd: archivo };
-    indice.set(r.campos.id, r);
+    const adjunto = await adjuntoEnPapelera(recurso);
+    const destinoAdjunto = adjunto ? path.join(adjunto.dir, adjunto.nombre) : null;
+    if (adjunto && !adjuntosQueVuelven.has(destinoAdjunto) && !(await existe(destinoAdjunto))) {
+      adjuntosQueVuelven.add(destinoAdjunto);
+      pasos.push({ desde: adjunto.enPapelera, hasta: destinoAdjunto });
+      acciones.push(() => mover(adjunto.enPapelera, destinoAdjunto));
+    }
+    pasos.push({ desde: path.join(DIR_PAPELERA, archivo), hasta: path.join(DIR_RECURSOS, archivo) });
+    acciones.push(() => mover(path.join(DIR_PAPELERA, archivo), path.join(DIR_RECURSOS, archivo)));
     vueltos.push(r);
   }
-  for (const r of vueltos) { // los padres que ya no existen no se dejan como referencia colgando
-    const antes = Array.isArray(r.campos.padres) ? r.campos.padres : [];
-    const padres = antes.filter((p) => typeof p === 'string' && indice.has(p) && p !== r.campos.id);
-    if (padres.length !== antes.length) { r.campos.padres = padres; await guardar(r); }
-  }
-  olvidarLotes(movidos);
+  const descripcion = vueltos.length === 1 ? `Restaurar ${titulado(vueltos[0])} de la papelera` : `Restaurar ${vueltos.length} recursos de la papelera`;
+  await enOperacion({ tipo: 'restaurar', descripcion }, pasos, async () => {
+    for (const hacer of acciones) await hacer();
+    for (const r of vueltos) indice.set(r.campos.id, r);
+  });
   return { restaurados: vueltos.map((r) => r.campos.id) };
 }
 
@@ -751,7 +793,7 @@ async function borrarDePapelera(archivos) {
     borrados.add(path.join(DIR_PAPELERA, archivo));
     if (adjunto && !borrados.has(adjunto.enPapelera)) { await unlink(adjunto.enPapelera); borrados.add(adjunto.enPapelera); }
   }
-  olvidarLotes(borrados);
+  // Una eliminación cuyo archivo ya no está en la papelera deja de poder deshacerse: el historial lo comprueba al pedirlo.
   // Mientras estaba en la papelera, una relación hacia lo eliminado solo se ocultaba (puede volver al restaurar).
   // Borrado del disco ya no vuelve: se quita de los recursos que lo nombraban, para no dejar ids sin destino (G-17).
   const ids = new Set(elegidos.map((e) => e.recurso.campos.id).filter((id) => typeof id === 'string' && !indice.has(id)));
@@ -863,21 +905,22 @@ async function atender(req, res) {
       fijarPadres(c, validarPadres(id, [...(r.campos.padres ?? []).filter((p) => !sacar.has(p)), padre]));
       return c;
     });
-    for (const c of planes) { await guardar(c); indice.set(c.campos.id, c); } // se valida todo antes de escribir
-    return json(res, 200, planes.map(resumen));
+    // Se valida todo antes de escribir, y se anota (G-05): si se corta a mitad, al arrancar se revierte.
+    const quien = planes.length === 1 ? titulado(planes[0]) : `${planes.length} recursos`;
+    const operacion = await enOperacion({ tipo: sacar.size ? 'mover' : 'anidar', descripcion: `${sacar.size ? 'Mover' : 'Agregar'} ${quien} a ${titulado(indice.get(padre))}` },
+      planes.map((c) => ({ escribir: enRecursos(c) })), async () => { for (const c of planes) { await guardar(c); indice.set(c.campos.id, c); } });
+    return json(res, 200, { recursos: planes.map(resumen), operacion });
   }
   if (ruta === '/api/eliminar' && req.method === 'POST') {
     const { ids, hijos } = await leerJson(req);
     return json(res, 200, await eliminar(ids, hijos));
   }
-  if (ruta === '/api/restaurar' && req.method === 'POST') {
-    const { lote } = await leerJson(req);
-    const datos = typeof lote === 'string' ? lotes.get(lote) : null;
-    if (!datos) throw new Rechazo('Esa operación ya no se puede deshacer.', 404);
-    const restaurados = await revertir(datos);
-    lotes.delete(lote);
-    return json(res, 200, { restaurados });
+  // «Deshacer» (G-06): «lote» es el id de la operación en el historial; /api/restaurar es el nombre de antes.
+  if ((ruta === '/api/restaurar' || ruta === '/api/deshacer') && req.method === 'POST') {
+    const { lote, id } = await leerJson(req);
+    return json(res, 200, await deshacerOperacion(lote ?? id));
   }
+  if (ruta === '/api/operaciones' && req.method === 'GET') return json(res, 200, await listarOperaciones());
   if (ruta === '/api/papelera' && req.method === 'GET') {
     return json(res, 200, (await leerPapelera()).map(({ archivo, recurso: { campos: c } }) => ({
       archivo, tipo: typeof c.tipo === 'string' ? c.tipo : '', titulo: typeof c.titulo === 'string' && c.titulo ? c.titulo : archivo.replace(/\.md$/, ''),
@@ -936,11 +979,19 @@ async function atender(req, res) {
     if (!r) throw new Rechazo('Ese recurso no existe.', 404);
     if (req.method === 'GET') return json(res, 200, { ...resumen(r), cuerpo: r.cuerpo, archivoMd: r.archivoMd, ruta: rutaMd(r) });
     if (req.method === 'PATCH') {
+      const cambios = await leerJson(req);
       const copia = { ...r, campos: structuredClone(r.campos), cuerpo: r.cuerpo };
-      aplicarCambios(copia, await leerJson(req));
-      await guardar(copia);
-      indice.set(uno[1], copia);
-      return json(res, 200, { ...resumen(copia), cuerpo: copia.cuerpo, archivoMd: copia.archivoMd, ruta: rutaMd(copia) });
+      aplicarCambios(copia, cambios);
+      // Cada edición queda en el historial para poder deshacerla (G-06). Si no cambió nada, no se escribe.
+      let operacion = null;
+      if (escribirRecurso(copia) !== escribirRecurso(r)) {
+        const QUE = { titulo: 'el título', padres: 'los temas', metacampos: 'los metacampos', criterios: 'los criterios', cuerpo: 'las notas' };
+        const partes = Object.keys(QUE).filter((k) => k in cambios).map((k) => QUE[k]);
+        operacion = await enOperacion({ tipo: 'editar', descripcion: `Cambiar ${enumerar(partes) || 'el recurso'} de ${titulado(r)}` },
+          [{ escribir: enRecursos(r) }], async () => { await guardar(copia); indice.set(uno[1], copia); });
+      }
+      const actual = indice.get(uno[1]);
+      return json(res, 200, { ...resumen(actual), cuerpo: actual.cuerpo, archivoMd: actual.archivoMd, ruta: rutaMd(actual), operacion });
     }
   }
   if (req.method !== 'GET') throw new Rechazo('No encontrado.', 404);
@@ -953,13 +1004,21 @@ async function atender(req, res) {
 }
 
 // Arranca el servidor. Las pruebas pasan una carpeta temporal y puerto 0 (uno libre cualquiera).
-export async function iniciar({ datos, puerto, vistaPrevia } = {}) {
+// «fallarAlEscribir» es solo para las pruebas: simula un error al escribir o mover ese archivo (G-05.3).
+export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir } = {}) {
   configurar(datos ?? process.env.TELARANA_DATOS ?? path.join(RAIZ, 'datos'));
   obtenerVista = vistaPrevia ?? obtenerVistaPrevia;
-  lotes.clear();
+  fallaSimulada = fallarAlEscribir ?? null;
+  // Antes de leer nada: lo que quedó a medias si el servidor se cortó en mitad de una operación (G-05).
+  recuperadas = await diario.recuperar([DIR_RECURSOS, DIR_PAPELERA, DATOS]);
   const omitidos = await cargar();
+  // Las escrituras van de a una: dos operaciones no se intercalan sobre los mismos archivos ni sobre su anotación.
+  // «Traer datos de la página» espera a internet y no escribe, así que no hace esperar a las demás.
+  let cola = Promise.resolve();
+  const enCola = (tarea) => { const p = cola.then(tarea, tarea); cola = p.catch(() => {}); return p; };
   const servidor = http.createServer((req, res) => {
-    atender(req, res).catch((e) => {
+    const escribe = req.method !== 'GET' && !req.url.startsWith('/api/vista-previa');
+    (escribe ? enCola(() => atender(req, res)) : atender(req, res)).catch((e) => {
       if (!(e instanceof Rechazo)) console.error(e);
       if (!res.headersSent) json(res, e.estado ?? 500, { error: e instanceof Rechazo ? e.message : 'Error interno.' });
       else res.end();
@@ -970,12 +1029,14 @@ export async function iniciar({ datos, puerto, vistaPrevia } = {}) {
     servidor.listen(puerto ?? (Number(process.env.TELARANA_PUERTO) || 4173), '127.0.0.1', resolver);
   });
   PUERTO = servidor.address().port;
-  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, cerrar: () => new Promise((r) => { servidor.closeAllConnections(); servidor.close(r); }) };
+  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, cerrar:() => new Promise((r) => { servidor.closeAllConnections(); servidor.close(r); }) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { recursos, omitidos, url } = await iniciar();
+    const { recursos, omitidos, url, recuperadas: halladas } = await iniciar();
+    const local = (f) => { const d = new Date(f); const dos = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`; };
+    for (const r of halladas) console.log(`Operación a medias${r.fecha ? ` del ${local(r.fecha)}` : ''}: ${r.mensaje}`);
     console.log(`Telaraña: ${recursos} recursos cargados${omitidos ? ` (${omitidos} archivos omitidos por id faltante o repetido)` : ''}.`);
     console.log(`Abre ${url}  ·  Ctrl+C para detener`);
   } catch (e) {

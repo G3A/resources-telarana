@@ -18,3 +18,6 @@ Desktop.ini
 .DS_Store
 .vscode/
 .idea/
+
+# Historial y anotaciones de operaciones (G-05, G-06): estado local de cada computador, también en el vault de ejemplo.
+_operaciones/

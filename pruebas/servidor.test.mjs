@@ -108,7 +108,7 @@ test('PATCH de padres rechaza ciclos, padres inexistentes y el propio recurso', 
 test('anidar agrega el padre a varios recursos sin duplicarlo', () => con(ejemplo(), async (s) => {
   const { estado, datos } = await s.pedir('/api/anidar', { metodo: 'POST', cuerpo: { ids: ['r1', 'r3', 'r2'], padre: 'tema-c' } });
   assert.equal(estado, 200);
-  const r = porId(datos);
+  const r = porId(datos.recursos);
   assert.deepEqual(r.get('r1').padres, ['tema-a', 'tema-c']);
   assert.deepEqual(r.get('r3').padres, ['tema-c']);
   assert.deepEqual(r.get('r2').padres, ['tema-b', 'tema-c']); // ya lo tenía: no se duplica
@@ -130,7 +130,7 @@ test('anidar con un ciclo o un id inexistente no escribe ningún archivo', () =>
 
 test('mover quita el tema de origen, pone el destino y respeta los otros padres', () => con(ejemplo(), async (s) => {
   const { datos } = await s.pedir('/api/anidar', { metodo: 'POST', cuerpo: { ids: ['r2', 'r1'], padre: 'tema-a', quitar: 'tema-b' } });
-  const r = porId(datos);
+  const r = porId(datos.recursos);
   assert.deepEqual(r.get('r2').padres, ['tema-c', 'tema-a']);
   assert.deepEqual(r.get('r1').padres, ['tema-a']); // no colgaba del origen: solo se asegura el destino
   const ciclo = await s.pedir('/api/anidar', { metodo: 'POST', cuerpo: { ids: ['tema-a'], padre: 'tema-b', quitar: 'tema-c' } });
@@ -140,7 +140,7 @@ test('mover quita el tema de origen, pone el destino y respeta los otros padres'
 test('mover desde la lista de un tema saca también de sus subtemas: «quitar» acepta una lista', () => con(ejemplo(), async (s) => {
   // r2 cuelga de tema-b (subtema de tema-a) y de tema-c; se mueve «fuera de tema-a» hacia tema-c
   const { datos } = await s.pedir('/api/anidar', { metodo: 'POST', cuerpo: { ids: ['r2'], padre: 'tema-c', quitar: ['tema-a', 'tema-b'] } });
-  assert.deepEqual(porId(datos).get('r2').padres, ['tema-c']);
+  assert.deepEqual(porId(datos.recursos).get('r2').padres, ['tema-c']);
   const malo = await s.pedir('/api/anidar', { metodo: 'POST', cuerpo: { ids: ['r1'], padre: 'tema-c', quitar: ['tema-a', 3] } });
   assert.equal(malo.estado, 400);
 }));
@@ -390,7 +390,7 @@ test('un «archivo» manipulado no saca nada de sus carpetas', () => con({
 }, async (s) => {
   const { estado } = await s.pedir('/api/eliminar', { metodo: 'POST', cuerpo: { ids: ['malo', 'peor'] } });
   assert.equal(estado, 200);
-  assert.deepEqual((await s.listar('')).sort(), ['_papelera', 'imagenes', 'recursos']);
+  assert.deepEqual((await s.listar('')).sort(), ['_operaciones', '_papelera', 'imagenes', 'recursos']);
   assert.deepEqual((await s.listar('_papelera')).sort(), ['malo.md', 'peor.md']);
 }));
 

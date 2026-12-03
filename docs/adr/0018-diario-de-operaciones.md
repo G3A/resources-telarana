@@ -1,0 +1,43 @@
+# ADR 0018 · Diario de operaciones: recuperar lo que se corta y «Deshacer» que sobrevive al reinicio
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-02
+
+## Contexto
+
+Cada archivo se escribe de forma atómica (temporal y `rename`), pero una operación puede tocar varios: anidar o mover en lote, eliminar con los hijos reubicados, unir temas, restaurar desde la papelera, crear una consecuencia (la nueva y su etapa). Eliminar y unir ya revertían si fallaba una escritura, pero si el proceso se cortaba (Ctrl+C, un cierre, un corte de luz) quedaba a medias. Anidar y mover validaban antes de escribir, pero tampoco se recuperaban de un corte. Además, «Deshacer» vivía en la memoria del servidor: se perdía al reiniciar y solo cubría eliminar y unir temas ([ADR 0010](0010-papelera-creacion-y-subidas-desde-la-interfaz.md)).
+
+G-05 pide que una operación cortada se termine o se revierta al arrancar, y que el aviso diga cuál era y qué se hizo. G-06 pide que «Deshacer» sobreviva al reinicio, que cubra anidar, mover y editar, y que se niegue si el recurso cambió después.
+
+## Decisión
+
+- **Un diario en la carpeta de datos**, `_operaciones/` (`operaciones.mjs`). Antes de tocar nada, la operación escribe `en-curso-<id>.json` con lo que hará, en orden:
+  - por cada archivo que escribirá, su contenido anterior (`null` si no existía);
+  - por cada archivo que moverá, de dónde a dónde. Los destinos en la papelera se eligen antes de empezar.
+
+  La anotación se escribe en un temporal, se fuerza al disco y se pone en su lugar con `rename`: o está entera o no está.
+- **Al arrancar, lo que quedó «en curso» se revierte** (G-05.1), y no se intenta terminar. Revertir solo necesita lo anotado; terminar exigiría repetir la lógica de cada operación.
+  - Cada paso se deshace en orden inverso y solo si hace falta: un archivo vuelve a su contenido anterior y un movimiento vuelve si el archivo está en el destino y no en el origen. Repetirlo no daña nada.
+  - Si la operación ya estaba en el historial (se cortó justo después de terminarla), no se revierte: solo se quita la anotación.
+  - También se quitan los temporales de una escritura cortada.
+  - Si una anotación no se puede leer, no se toca nada y se avisa.
+- **El aviso** (G-05.2) sale en la consola al arrancar («Operación a medias del …: «Mover 2 recursos a «Pruebas»» quedó a medias y se revirtió…»), una vez en la interfaz al cargarla y, de forma permanente, arriba de la vista «Historial».
+- **Al terminar, la anotación pasa al historial**, `historial/<id>.json`, con el contenido de antes y de después de cada archivo. Se guardan las últimas 50 operaciones. Si guardar el historial falla, la anotación se quita igual: la operación ya está hecha, y dejarla haría que el próximo arranque la revirtiera.
+- **«Deshacer» lee el historial** (G-06.1), así que funciona después de reiniciar. Cubre editar (título, temas, metacampos, criterios y notas), anidar, mover, eliminar, unir temas y restaurar desde la papelera (G-06.2).
+  - El aviso de cada operación ofrece «Deshacer», y la vista «Historial» lista las operaciones con su estado: «Deshacer», «Deshecha» o «No se puede», con el motivo.
+  - `POST /api/deshacer { id }` (y `/api/restaurar { lote }`, el nombre de antes). `GET /api/operaciones` da el historial y lo recuperado al arrancar.
+- **Solo se deshace si nada cambió después** (G-06.3): cada archivo debe seguir igual a como lo dejó la operación y cada movido debe seguir donde quedó. Si no, se rechaza con un mensaje que nombra el recurso («No se deshizo: «X» cambió después de esta operación, y deshacerla pisaría ese cambio»). Deshacer en orden inverso, de lo último a lo primero, siempre se puede.
+- **Deshacer también se anota.** Si se corta a mitad, al arrancar se revierte y todo queda como antes de pulsarlo. Lo deshecho queda marcado y no se deshace dos veces; deshacer un «Deshacer» no está previsto.
+- **Las escrituras van de a una:** el servidor pone en cola las peticiones que escriben, para que dos operaciones no se intercalen sobre los mismos archivos ni sobre sus anotaciones. «Traer datos de la página» queda fuera de la cola, porque espera a internet y no escribe.
+- **Fuera del diario** quedan:
+  - las escrituras de un solo archivo sin «Deshacer»: relaciones con tipo, evidencia, descartar, elegir y reabrir en Futuros, marcar un bloque, subir un archivo;
+  - los tipos de metacampos y las vistas guardadas ([ADR 0017](0017-metacampos-con-tipo-y-vistas-guardadas.md));
+  - «Borrar definitivamente», que no se deshace por definición.
+- **El diario no entra a git** (`_operaciones/` en `.gitignore`): es estado local de cada computador, también en el vault de ejemplo.
+
+## Consecuencias
+
+- Un corte a mitad ya no deja la carpeta de datos a medias. Se resuelven los riesgos «Cambios a medias» y «el computador se apaga entre los pasos 3 y 4» del plan. Para el corte de luz, cuenta que la anotación se fuerza al disco; las escrituras de los recursos no se fuerzan una por una.
+- «Deshacer» deja de depender de que el servidor siga abierto. A cambio, cada operación guarda el texto completo de los archivos que toca: eliminar un tema con cientos de recursos anidados ocupa del orden de un megabyte en el historial. Por eso se guardan solo 50 operaciones.
+- Deshacer una operación vieja exige deshacer antes las posteriores que tocaron los mismos archivos. Es más estricto que lo anterior: deshacer una eliminación solo devolvía los padres, aunque otra cosa hubiera cambiado. Ahora nunca se pisa un cambio.
+- La respuesta de `POST /api/anidar` pasa a ser `{ recursos, operacion }`, y la de `PATCH /api/recursos/:id` agrega `operacion`.
