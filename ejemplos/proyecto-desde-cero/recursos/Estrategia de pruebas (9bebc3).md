@@ -5,6 +5,7 @@ titulo: "Estrategia de pruebas"
 padres: ["local-1796241533024-8bd81c"]
 metacampos: {"estado":"vigente"}
 creado: "2026-12-02T19:58:53.798Z"
+modificado: "2026-12-03T17:28:23.611Z"
 ---
 
 ## Niveles
@@ -29,3 +30,13 @@ Herramientas: ![[local-1796241533084-623841|node:test]] · ![[local-179624153309
 - [[local-1796246845128-bf43c6|pruebas/unir.test.mjs]]
 
 Cada uno está conectado con «Verifica a» a las tareas que comprueba; lo que falta se ve en «Huecos».
+
+## Archivos de prueba de la iteración 4
+- [[local-1796318903331-a1c4e4|pruebas/captura.test.mjs]]
+- [[local-1796318903377-5e6b52|pruebas/plantillas.test.mjs]]
+- [[local-1796318903418-2b0877|pruebas/semantica.test.mjs]] y [[local-1796318903456-e886ee|pruebas/interfaz/significado.js]]
+- [[local-1796318903497-6a3f78|pruebas/tipos.test.mjs]]
+- [[local-1796318903540-97de93|pruebas/salud.test.mjs]]
+
+## Salud del vault
+`node salud.mjs ejemplos/proyecto-desde-cero` revisa este vault sin cambiar nada: links e incrustaciones rotos, relaciones a recursos que no existen, valores de metacampos casi iguales o fuera de su tipo, temas sin descripción y lo abierto sin fecha de revisión. Se corre antes de cerrar cada iteración.

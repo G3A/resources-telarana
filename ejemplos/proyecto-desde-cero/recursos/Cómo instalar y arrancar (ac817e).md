@@ -5,6 +5,7 @@ titulo: "Cómo instalar y arrancar"
 padres: ["local-1796241533028-e6caac"]
 metacampos: {"estado":"vigente"}
 creado: "2026-12-02T19:58:53.811Z"
+modificado: "2026-12-03T17:28:24.309Z"
 ---
 
 1. Instalar Node 20 o superior.
@@ -18,3 +19,5 @@ $env:TELARANA_DATOS = "ejemplos/proyecto-desde-cero"; $env:TELARANA_PUERTO = "41
 ```
 
 Un cambio en `servidor.mjs` exige reiniciar; un cambio en `web/` basta con Ctrl+F5.
+
+Para la búsqueda por significado ([[local-1796318903928-8f0197|ADR 0027]]): instalar Ollama, `ollama pull qwen3-embedding:0.6b` y arrancar con `$env:TELARANA_SEMANTICA = "1"`.

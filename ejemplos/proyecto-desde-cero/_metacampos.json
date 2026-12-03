@@ -1,0 +1,26 @@
+{
+  "estado": {
+    "tipo": "lista",
+    "valores": [
+      "pendiente",
+      "en curso",
+      "hecha",
+      "cerrada",
+      "pospuesta",
+      "vigente",
+      "aprobada"
+    ]
+  },
+  "puntos": {
+    "tipo": "numero"
+  },
+  "iteracion": {
+    "tipo": "numero"
+  },
+  "horas": {
+    "tipo": "numero"
+  },
+  "semana": {
+    "tipo": "numero"
+  }
+}

@@ -5,6 +5,7 @@ titulo: "Visión del producto"
 padres: ["local-1796241532949-2b83c0"]
 metacampos: {"estado":"aprobada","version":"1.0"}
 creado: "2026-12-02T19:58:53.152Z"
+modificado: "2026-12-03T17:28:24.252Z"
 ---
 
 ## Problema
@@ -19,7 +20,7 @@ Una aplicación local que importa el chat, lo convierte en archivos Markdown que
 ## Qué no es
 - No es un gestor de tareas ni un Obsidian completo.
 - No es multiusuario ni está en la nube.
-- No usa IA para clasificar en la primera versión: reglas que se puedan explicar.
+- No usa IA para clasificar: reglas que se puedan explicar. Desde la iteración 4 hay una búsqueda por significado, como experimento local y apagado, que no clasifica ([[local-1796318903928-8f0197|ADR 0027]]).
 
 ## Cómo sabremos que funciona
 - La Bandeja queda vacía y se mantiene así con lo nuevo que entra.

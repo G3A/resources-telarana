@@ -1145,6 +1145,33 @@ Choca con el [ADR 0008](adr/0008-seguridad-del-servidor-local.md): hoy el servid
 
 1. *Dado* lo que decida la D-10, *cuando* comparto un link desde el celular, *entonces* llega a la Bandeja sin que el servidor quede abierto a la red para cualquiera.
 
+#### G-43 · Salud del vault — `Hecha` · M · Arquitectura de información
+
+Pedida por el usuario el 2026-12-03, después de leer el vault de ejemplo de punta a punta y encontrar que se había quedado en la iteración 3 sin decirlo. Además tenía una referencia escrita a un recurso que no existe, valores distintos para lo mismo («cerrado» y «cerrada»), temas sin descripción y cosas «en curso» sin fecha de revisión. Nada de eso lo veía una prueba.
+
+1. *Dado* un link, una incrustación, un tema o una relación que apunta a algo que no existe, *cuando* reviso la carpeta, *entonces* aparece con lo que hay que corregir.
+2. *Dado* un metacampo con valores casi iguales o fuera de su tipo, *cuando* reviso, *entonces* aparece.
+3. *Dado* un tema sin descripción, o algo «en curso» o «pendiente» sin fecha de revisión, *cuando* reviso, *entonces* aparece.
+4. *Dado* el vault de ejemplo, *cuando* corren las pruebas, *entonces* sale sano.
+
+**Hecho el 2026-12-03**, sin ADR: no cambia la arquitectura y no escribe nada.
+
+- **`salud.mjs`:** ocho reglas que se calculan sobre los archivos, con lo que la interfaz ya usaba (`web/markdown.js` para las referencias y `web/metacampos.js` para los tipos): incrustación rota, link roto, «Ver «Título»» sin destino, tema o relación a un id que no existe, valor fuera de su tipo, valores casi iguales (solo cambian en el género o el plural; se marca la forma menos usada), tema sin descripción y abierto sin fecha de revisión (salvo lo archivado). Como script, `node salud.mjs [carpeta]` lee la carpeta (por defecto `TELARANA_DATOS` o `datos/`), dice qué encontró agrupado por regla y sale con código 1 si hay algo.
+- **El vault de ejemplo**, corregido por la API del servidor, sin regenerarlo (D-06):
+  - cierra la iteración 3 con su retrospectiva;
+  - suma la iteración 4 («Capturar y reutilizar») con HU-08 a HU-12, sus tareas y sus pruebas, y los ADR 0026 y 0027 como decisiones de Futuros (pedido por el usuario; el ejemplo sigue sin cargar los demás ADR, como dice la D-07);
+  - agrega «Estado y próximos pasos», enlazado desde «Empieza aquí»;
+  - conecta las tareas con «Implementa a» en vez del metacampo `historia`;
+  - fija tipos de metacampo (`estado` como lista, `puntos`, `iteracion`, `horas` y `semana` como número) y unifica los valores;
+  - pone al día el Glosario (apunte, mensaje, plantilla, marcador), la Visión, el C4, los riesgos y la nota de `verificar.js`;
+  - describe cada tema y da una línea de «por qué» a las notas de cada opción.
+
+  Pasó de 130 a 170 recursos.
+
+**Comprobado:** 7 pruebas en `pruebas/salud.test.mjs` (la suite tiene 286): cada regla con un caso que la cumple y otro que no, el script sobre carpetas temporales (código 1 con hallazgos, 0 sana) y el vault de ejemplo, que sale sano. Antes de corregirlo, el script encontró 13 hallazgos en sus 130 recursos. En «Huecos» del vault queda 1 caso, el que ya estaba: la «Prueba de acceso a Graph», que fue manual. Sin cambios en la interfaz, así que no hay comprobaciones nuevas en Edge.
+
+**Falta del usuario:** sobre `datos/`, el script encuentra 41 hallazgos: 40 temas sin descripción y una relación a un recurso que no existe. Corregirlos es opcional; `node salud.mjs` dice cuáles son. Una vista de salud en la aplicación queda como idea, sin historia.
+
 ---
 
 ## Decisiones que bloquean

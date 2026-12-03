@@ -3,8 +3,9 @@ id: "local-1796241533159-df2a18"
 tipo: "nota"
 titulo: "Alcance de la primera versión"
 padres: ["local-1796241532949-2b83c0"]
-metacampos: {"estado":"aprobado"}
+metacampos: {"estado":"aprobada"}
 creado: "2026-12-02T19:58:53.159Z"
+modificado: "2026-12-03T17:28:22.020Z"
 ---
 
 Prioridades con MoSCoW (ver ![[local-1796241533127-389515|MoSCoW method]]).
@@ -17,7 +18,7 @@ Prioridades con MoSCoW (ver ![[local-1796241533127-389515|MoSCoW method]]).
 ## Should
 - Vista previa de los links (título y descripción).
 - Clasificación inicial por palabras clave.
-- Notas en Markdown con incrustaciones al estilo Obsidian.
+- Apuntes en Markdown con incrustaciones al estilo Obsidian.
 - Futuros: decisiones, opciones, consecuencias y evidencia.
 
 ## Could

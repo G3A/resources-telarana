@@ -3,8 +3,9 @@ id: "local-1796241533177-d83b14"
 tipo: "nota"
 titulo: "Entrevista 1 · Cómo guardo hoy"
 padres: ["local-1796241532967-21119d"]
-metacampos: {"tipo_fuente":"entrevista","fecha":"semana 1"}
+metacampos: {"tipo_fuente":"entrevista","semana":1}
 creado: "2026-12-02T19:58:53.177Z"
+modificado: "2026-12-03T17:28:21.970Z"
 ---
 
 Conversación de 30 minutos con el usuario, semana 1.

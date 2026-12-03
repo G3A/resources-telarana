@@ -5,6 +5,7 @@ titulo: "Iteración 1 · Plan"
 padres: ["local-1796241533013-b4dce5"]
 metacampos: {"estado":"cerrada","semanas":"1-2"}
 creado: "2026-12-02T19:58:53.699Z"
+modificado: "2026-12-03T17:28:22.197Z"
 ---
 
 **Objetivo:** tener todo el historial como archivos y poder verlo.
@@ -22,3 +23,6 @@ Requisitos de importación, en la página 2 de la especificación:
 - Pruebas automáticas en verde con `node --test`.
 - La importación corre dos veces sin duplicar.
 - Respaldo de la carpeta de datos antes de cualquier script que escriba.
+
+## Cierre
+![[local-1796241533829-28fb39|Retrospectiva · iteración 1]]

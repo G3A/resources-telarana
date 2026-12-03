@@ -3,8 +3,9 @@ id: "local-1796241533183-65cc65"
 tipo: "nota"
 titulo: "Hallazgos del descubrimiento"
 padres: ["local-1796241532967-21119d"]
-metacampos: {"estado":"cerrado"}
+metacampos: {"estado":"cerrada"}
 creado: "2026-12-02T19:58:53.183Z"
+modificado: "2026-12-03T17:28:21.935Z"
 ---
 
 1. **El chat es el buzón de entrada, y debe seguir siéndolo.** La aplicación importa; no reemplaza la costumbre.

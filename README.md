@@ -45,6 +45,14 @@ Abre <http://127.0.0.1:4174> y empieza por la nota «Empieza aquí · cómo leer
 
 El vault es vivo (D-06): se edita con la aplicación y se versiona en git. No lo regeneres; `ejemplos/crear-ejemplo.mjs` solo crea demostraciones en otra carpeta.
 
+Para saber si un vault está sano (referencias rotas, valores distintos para lo mismo, temas sin descripción, lo abierto sin fecha de revisión), sin cambiar nada:
+
+```
+node salud.mjs ejemplos/proyecto-desde-cero
+```
+
+Sin carpeta, revisa `datos/`. Sale con código 1 si encuentra algo.
+
 ## Probar
 
 ```
