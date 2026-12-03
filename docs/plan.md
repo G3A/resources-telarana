@@ -300,29 +300,68 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-31 (su commit dice «G-31»).
+Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-31 (`900ebe5`). El árbol de trabajo queda limpio, en `main`.
+
+**Para arrancar una sesión nueva**, basta con pedir: «Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md` y sigue con la siguiente historia». La sección tiene lo necesario; el detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
 **Cifras:** 203 pruebas con `node --test`, todas pasan. 194 de 194 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
 
 **Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-29 y G-31. G-13 está a medias: falta su criterio 2, que espera la D-07.
 
-**Siguiente, sin decisiones pendientes**, en el orden del backlog: G-24, G-25 y G-26, G-33, G-32 y G-35. G-39 (métricas desde los metacampos) ya puede apoyarse en G-20. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
+**Hecho en la última sesión (2026-12-02, en la noche):**
+
+| Historia | Qué agregó | ADR | Commit |
+|---|---|---|---|
+| G-20 | Tipos de metacampos (texto, número, fecha, lista), filtros `clave:valor`, `>` y `<` en el buscador, y vistas guardadas en el árbol | [0017](adr/0017-metacampos-con-tipo-y-vistas-guardadas.md) | `8625343` |
+| G-05 y G-06 | Diario de operaciones (`operaciones.mjs`, `_operaciones/`): lo que se corta a mitad se revierte al arrancar; «Deshacer» persistente con la vista «Historial», que se niega si algo cambió después | [0018](adr/0018-diario-de-operaciones.md) | `a70fd35` |
+| G-29 | `modificado` en cada guardado; ordenar por «Modificado» y filtro «Sin tocar en más de» | [0004 ampliado](adr/0004-modelo-de-recurso-y-anidacion.md) | `34b7bac` |
+| G-31 | Fecha de revisión, vista «Hoy» (Bandeja, revisiones, 5 recursos sin tocar en 90 días) y repaso con «Revisada», «Sigue vigente» y «Archivar» | [0019](adr/0019-repaso-y-vista-hoy.md) | `900ebe5` |
+
+**Pendiente del usuario antes de seguir usando la aplicación:**
+
+- **Reiniciar los servidores abiertos y recargar con Ctrl+F5, las dos cosas juntas:** el de `datos/` y el del vault en el 4174. Desde G-06 la respuesta de anidar cambió de forma: una página vieja con un servidor nuevo (o al revés) falla al anidar o mover.
+- **Revisar las decisiones que se tomaron sin preguntar** (están en cada ADR):
+  - G-20: entre dos números, `:` es igualdad (`iteracion:3` no trae la 13); las vistas no tienen papelera.
+  - G-29: lo importado de Teams cuenta desde su fecha de origen, no desde la fecha del archivo; los filtros son de 30, 90 y 180 días y 1 año.
+  - G-31: la fecha de revisión vale para cualquier recurso; «Archivar» solo saca de «Hoy» (no oculta de las listas); la aplicación sigue abriendo en la Bandeja.
+
+**Siguiente, sin decisiones pendientes**, en el orden del backlog:
+
+1. **G-24 · Ver los cambios hechos por fuera sin «Recargar datos»:** en menos de 3 s, la lista y el detalle muestran un `.md` editado con otro editor; si se están editando sus notas en la aplicación, se avisa en vez de pisar.
+   - Probablemente pide un ADR: cómo se vigila la carpeta (`fs.watch` en Windows) y cómo se entera la página (consultas periódicas o eventos del servidor), sin dependencias (ADR 0002).
+   - Cuidado: las escrituras de la propia aplicación, incluidas las del diario de operaciones (G-05), no deben contarse como cambios externos.
+2. **G-25 · Sugerir el tema de lo nuevo:** hasta 3 temas con el porqué, con las reglas de las sugerencias de evidencia (ADR 0013), sin modelo de lenguaje.
+3. **G-26 · Ordenar la Bandeja de a uno**, mejor después de G-25.
+4. G-33 (no perder las notas si el servidor las rechaza), G-32 (restaurar un tema con lo que tenía anidado) y G-35 (accesibilidad).
+5. G-39 (métricas desde los metacampos) ya puede apoyarse en G-20. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
 
 **Decisiones abiertas que se le pueden preguntar al usuario** (tabla «Decisiones que bloquean» del backlog):
 
 - D-07: hacia dónde va la fuente única entre `docs/` y el vault. Destraba G-13 y G-14.
-- D-08: cómo autoriza el servidor al marcador del navegador. Destraba G-22.
+- D-08: cómo autoriza el servidor al marcador del navegador. Destraba G-22, la única de prioridad A en «Capturar y ordenar»: desde que se desactivó Teams no hay forma rápida de capturar.
 - D-09 (`texto` y `nota`, G-21) y D-10 (captura desde el celular, G-42).
 - Confirmar el alcance de la D-04 (plantillas de cuerpo, G-28).
 
 **Reglas de trabajo que deben respetarse:**
 
-- **D-05:** `datos/` queda fuera de git, igual que `respaldos/` y `.playwright-cli/`.
+- **D-05:** `datos/` queda fuera de git, igual que `respaldos/`, `.playwright-cli/` y cualquier `_operaciones/` (también la del vault).
 - **D-06:** el vault `ejemplos/proyecto-desde-cero` es vivo. Se edita con la API del servidor (puerto 4174) y nunca se regenera; `crear-ejemplo.mjs` solo hace demostraciones en otra carpeta. Si cambia el título de un recurso, se renombra su archivo con `git mv` y después se llama a `/api/recargar`.
-- **Texto con tildes por la API:** con `fetch` de Node, no con `curl` de Git Bash, que lo envía sin UTF-8. Al terminar, se comprueba que ningún archivo tenga «�» (en `docs/backlog.md` hay uno a propósito, dentro de la cita del tropiezo con curl).
+- **Texto con tildes por la API:** con `fetch` de Node, no con `curl` de Git Bash, que lo envía sin UTF-8. Al terminar, se comprueba que ningún archivo tenga «�». Hay uno a propósito en `docs/backlog.md`, dentro de la cita del tropiezo con curl, y otro en esta misma regla.
+- **Markdown desde la consola:** no se escribe texto con comillas invertidas dentro de un `node -e "…"` ni de un heredoc de Git Bash: el shell las toma como sustitución de comandos y borra lo que encierran (le pasó al backlog de G-31). Para editar documentos se usa la herramienta de edición, o se escribe el texto en un archivo y un script lo inserta.
 - **Una prueba que ejecuta un script** le pasa el entorno con `{ env: { ...process.env, TELARANA_DATOS, TELARANA_RESPALDOS } }`, las dos en una carpeta temporal. En G-08, un `env` sin envolver hizo correr `clasificar.mjs --aplicar` sobre `datos/`. El respaldo automático lo permitió deshacer.
-- **Commits:** un commit por historia, con autor G3A y el correo vacío, configurado solo en el repositorio local (ya está así).
-- **«Hecho»** según el backlog: pruebas automáticas en `pruebas/`, sobre carpetas temporales. Lo que cambia en pantalla se verifica en Edge con `node pruebas/interfaz/preparar.mjs`, el servidor sobre la copia en el puerto 4188, `por-fuera.mjs` y playwright-cli, con una copia nueva en cada corrida completa. Un paso nuevo de `verificar.js` espera con `aviso`, `detalleListo` o `hasta`, nunca con `waitForTimeout` (ver `pruebas/interfaz/LEEME.md`). Un ADR nuevo o ampliado si cambia una decisión de arquitectura. Al cerrar, se actualizan el plan, el backlog y `pruebas/interfaz/LEEME.md` con las cifras.
+- **Escrituras en el servidor:**
+  - toda escritura de un recurso pasa por `guardar()`, que pone `modificado` (G-29);
+  - una operación nueva que toque más de un archivo, o que deba poder deshacerse, va dentro de `enOperacion(meta, pasos, hacer)` con sus pasos anotados (`{ escribir }` o `{ desde, hasta }`), como `retirar`, el `PATCH` o `repasar` (ADR 0018);
+  - las peticiones que escriben ya van en cola; una que espere a internet se deja fuera, como «Traer datos de la página».
+- **Pruebas que reinician el servidor:** `s.reiniciar(opciones, entre)` de `pruebas/ayuda.mjs`. `entre` corre con el servidor cerrado, por ejemplo para dejar una operación a medias. `fallarAlEscribir` en las opciones simula un error al escribir o mover un archivo.
+- **Fechas en pantalla:** lo que el usuario ve como día y hora es local (`hora()` en `web/app.js`, `fechaLocal()` en `web/hoy.js`). `dia()` corta el texto ISO: sirve para mostrar las fechas de origen guardadas, no para comparar con «hoy».
+- **Commits:** un commit por historia (G-05 y G-06 fueron uno, porque comparten el diario), con autor G3A y el correo vacío, configurado solo en el repositorio local (ya está así).
+- **«Hecho»** según el backlog:
+  - pruebas automáticas en `pruebas/`, sobre carpetas temporales;
+  - lo que cambia en pantalla se verifica en Edge con `node pruebas/interfaz/preparar.mjs`, el servidor sobre la copia en el puerto 4188, `por-fuera.mjs` y playwright-cli, con una copia nueva en cada corrida completa y al menos dos corridas con el código final. Si playwright-cli se cuelga sin dar resultados (pasó una vez), se anota y se corre de nuevo sobre otra copia;
+  - un paso nuevo de `verificar.js` espera con `aviso`, `detalleListo` o `hasta`, nunca con `waitForTimeout` (ver `pruebas/interfaz/LEEME.md`);
+  - un ADR nuevo o ampliado si cambia una decisión de arquitectura;
+  - al cerrar, se actualizan el plan, el backlog y `pruebas/interfaz/LEEME.md` con las cifras.
 
 ## Riesgos y dudas abiertas
 
