@@ -2094,6 +2094,18 @@ async (page) => {
     await recargar();
   });
 
+  await seccion('G-41 · Búsqueda por significado apagada', async () => {
+    // Este servidor arranca sin TELARANA_SEMANTICA: la búsqueda por significado está apagada y nada de ella se ve.
+    // Encendida se comprueba aparte, con significado.js (ver LEEME.md).
+    const info = await page.evaluate(async () => (await fetch('/api/semantica')).json());
+    await nodo('Todos').click();
+    await buscar('tdd');
+    await filas().first().waitFor();
+    ok('G-41.2 apagada, el servidor lo dice y la búsqueda no muestra «Por significado»', info.activa === false && (await page.locator('#lista [data-significado]').count()) === 0
+      && (await page.locator('#lista .ficha', { hasText: 'Por significado' }).count()) === 0);
+    await buscar('');
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

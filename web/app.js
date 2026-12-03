@@ -111,6 +111,23 @@ const consultas = new Map(); // texto plano de una búsqueda → su interpretaci
 const sugerenciasOcultas = new Map(); // id de una etapa → ids que el usuario marcó «No sirve»; dura hasta recargar la página
 const estado = { nodo: 'bandeja', detalle: null, enPapelera: null, editando: null, texto: '', tipo: '', soloCercania: false, soloRotos: false, plataforma: '', enTodo: true, modoLote: 'agregar', comoLista: false, vistaFuturos: 'mapa', pagina: 1, porPagina: tamanoGuardado(), orden: ordenGuardado(), sinTocar: 0, comoVer: comoVerGuardado() };
 const marcados = new Set();
+// G-41 · Búsqueda por significado (ADR 0027): solo si el servidor la tiene encendida; apagada, la página no cambia.
+let semantica = { activa: false };
+const significado = { q: null, pendiente: null, resultados: [], error: null };
+let esperaSignificado = null;
+function pedirSignificado(texto) {
+  if (significado.pendiente === texto) return;
+  significado.pendiente = texto;
+  clearTimeout(esperaSignificado);
+  esperaSignificado = setTimeout(async () => {
+    let r;
+    try { r = await api(`/api/semantica/buscar?q=${encodeURIComponent(texto)}`); } catch (e) { r = { resultados: [], error: e.message }; }
+    if (significado.pendiente !== texto) return; // ya se escribió otra cosa
+    Object.assign(significado, { q: texto, resultados: r.resultados ?? [], error: r.error ?? null });
+    for (const k of ['indexados', 'total', 'calculando']) if (k in r) semantica[k] = r[k];
+    pintarLista();
+  }, 300);
+}
 const marcadosPapelera = new Set(); // nombres de archivo dentro de la papelera
 const abiertos = new Set();
 
@@ -1554,6 +1571,12 @@ function pintarLista() {
   if (decision && !estado.comoLista && !q) return estado.vistaFuturos === 'filas' ? pintarFuturos(decision) : pintarMapa(decision);
   // Con texto escrito se busca en todos los recursos, salvo que se pida buscar solo en el tema abierto.
   const acotable = Boolean(q) && !['todos'].includes(estado.nodo);
+  // G-41: «Por significado» cambia qué cumple la búsqueda (lo que Ollama encuentra parecido) y el orden (lo más parecido primero).
+  const textoBuscado = estado.texto.trim();
+  const porSignificado = Boolean(semantica.activa && estado.porSignificado && q);
+  if (porSignificado && significado.q !== textoBuscado) pedirSignificado(textoBuscado);
+  const puntajes = porSignificado && significado.q === textoBuscado ? new Map(significado.resultados.map((x) => [x.id, x.puntaje])) : null;
+  const cumpleQ = (r) => (porSignificado ? Boolean(puntajes?.has(r.id)) : coincide(r, q));
   const enTodo = acotable && estado.enTodo;
   const base = enTodo ? recursos : recursosDelNodo();
   // En un tema con subtemas la lista trae también lo de ellos; cada fila dice de qué subtema viene.
@@ -1572,14 +1595,15 @@ function pintarLista() {
   if (!porCercania) estado.soloCercania = false;
   const rotos = base.filter((r) => r.enlace?.roto).length; // G-30: links que no respondieron en la última revisión
   if (!rotos) estado.soloRotos = false;
-  if (estado.plataforma && !base.some((r) => plataformaDe(r) === estado.plataforma && coincide(r, q))) estado.plataforma = '';
+  if (estado.plataforma && !base.some((r) => plataformaDe(r) === estado.plataforma && cumpleQ(r))) estado.plataforma = '';
   const visibles = base
-    .filter((r) => (!estado.tipo || r.tipo === estado.tipo) && (!estado.plataforma || plataformaDe(r) === estado.plataforma) && (!estado.soloCercania || r.clasificadoPor === 'cercania') && (!estado.soloRotos || r.enlace?.roto) && enRama(r) && coincide(r, q)
+    .filter((r) => (!estado.tipo || r.tipo === estado.tipo) && (!estado.plataforma || plataformaDe(r) === estado.plataforma) && (!estado.soloCercania || r.clasificadoPor === 'cercania') && (!estado.soloRotos || r.enlace?.roto) && enRama(r) && cumpleQ(r)
       && (!estado.sinTocar || tocadoDe(r) < sinTocarDesde(estado.sinTocar)))
-    .sort(estado.orden === 'modificado' ? (a, b) => tocadoDe(b).localeCompare(tocadoDe(a)) : (a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+    .sort(porSignificado ? (a, b) => puntajes.get(b.id) - puntajes.get(a.id)
+      : estado.orden === 'modificado' ? (a, b) => tocadoDe(b).localeCompare(tocadoDe(a)) : (a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
   const tipos = [...new Set(base.map((r) => r.tipo))].sort();
   const cuentaPlataformas = new Map();
-  for (const r of base) { const pl = plataformaDe(r); if (pl && coincide(r, q)) cuentaPlataformas.set(pl, (cuentaPlataformas.get(pl) ?? 0) + 1); }
+  for (const r of base) { const pl = plataformaDe(r); if (pl && cumpleQ(r)) cuentaPlataformas.set(pl, (cuentaPlataformas.get(pl) ?? 0) + 1); }
   const plataformas = [...cuentaPlataformas].sort((a, b) => Number(a[0] === 'Otras webs') - Number(b[0] === 'Otras webs') || b[1] - a[1]);
 
   const ficha = (texto, activo, alPulsar) => h('button', { class: 'ficha', type: 'button', 'aria-pressed': String(activo), onclick: alPulsar }, texto);
@@ -1589,8 +1613,14 @@ function pintarLista() {
     porCercania ? ficha(`Clasificados por cercanía · ${porCercania}`, estado.soloCercania, () => { estado.soloCercania = !estado.soloCercania; estado.pagina = 1; pintarLista(); }) : null,
     rotos ? ficha(`No responden · ${rotos}`, estado.soloRotos, () => { estado.soloRotos = !estado.soloRotos; estado.pagina = 1; pintarLista(); }) : null,
   );
+  const estadoSignificado = !porSignificado ? `Encuentra también lo que dice lo mismo con otras palabras (${semantica.modelo}, en este computador).`
+    : !puntajes ? 'Buscando por significado…'
+    : significado.error ?? `Ordenado por parecido · ${semantica.indexados} de ${semantica.total} recursos preparados${semantica.calculando ? ', calculando el resto' : ''}.`;
+  const filtroSignificado = semantica.activa && q ? h('div', { class: 'filtros', 'data-significado': '' },
+    ficha('Por significado', porSignificado, () => { estado.porSignificado = !estado.porSignificado; estado.pagina = 1; pintarLista(); }),
+    h('span', { class: significado.error && porSignificado && puntajes ? 'rota' : 'tenue', role: 'status' }, estadoSignificado)) : null;
   const elegirRama = (id) => () => { estado.enSubtema = estado.enSubtema === id ? '' : id; estado.pagina = 1; pintarLista(); };
-  const cuantosEn = (cumple) => base.filter((r) => cumple(r) && coincide(r, q)).length;
+  const cuantosEn = (cumple) => base.filter((r) => cumple(r) && cumpleQ(r)).length;
   const filtroRama = ramas.length ? h('div', { class: 'filtros' },
     h('span', { class: 'tenue' }, 'En:'),
     ficha(`Directos · ${cuantosEn(esDirecto)}`, estado.enSubtema === 'directos', elegirRama('directos')),
@@ -1690,7 +1720,7 @@ function pintarLista() {
   // Una búsqueda se puede guardar como vista si su alcance se puede repetir: todo, un tema o una vista (G-20).
   const vista = enTodo ? null : vistaDe(estado.nodo);
   const texto = estado.texto.trim();
-  const paraGuardar = !q ? null
+  const paraGuardar = !q || porSignificado ? null // una vista guarda texto, no un parecido
     : vista ? { consulta: `${vista.consulta} ${texto}`, tema: vista.tema }
     : enTodo || estado.nodo === 'todos' ? { consulta: texto, tema: null }
     : esTema ? { consulta: texto, tema: estado.nodo } : null;
@@ -1723,7 +1753,7 @@ function pintarLista() {
     estado.nodo === 'bandeja' && !q ? avisoDeEntrada() : null,
     estado.nodo === 'bandeja' && !q ? h('p', { class: 'tenue pista-marcador' }, 'Para guardar la página que tienes abierta en el navegador: ',
       h('button', { type: 'button', class: 'enlace', onclick: () => mostrarMarcador() }, 'el marcador «Guardar en Telaraña»'), '.') : null,
-    metricas, alcance, filtros, filtroRama, filtroPlataforma, filtroTiempo, lote,
+    metricas, alcance, filtroSignificado, filtros, filtroRama, filtroPlataforma, filtroTiempo, lote,
     ...(filas.length ? filas : [h('div', { class: 'vacio' }, base.length ? 'Ningún recurso coincide con el filtro.' : 'Aquí no hay recursos todavía.')]),
     paginador,
   );
@@ -2445,6 +2475,7 @@ async function cargarTodo() {
   versionDatos = cambios.version ?? null;
   if (Array.isArray(cambios.entrada)) entrada = { carpeta: entrada.carpeta ?? (await api('/api/entrada').catch(() => ({}))).carpeta ?? null, rechazados: cambios.entrada };
   // Un servidor que aún no tiene G-20 (sin reiniciar) no conoce /api/esquema: se sigue sin tipos ni vistas.
+  semantica = await api('/api/semantica').catch(() => ({ activa: false })); // un servidor sin G-41 no la conoce: apagada
   [recursos, papelera, esquema, historial] = await Promise.all([api('/api/recursos'), api('/api/papelera'),
     api('/api/esquema').catch(() => ({ tipos: {}, vistas: [], errores: { vistas: 'Reinicia el servidor para ver las vistas guardadas y los tipos de metacampos.' } })),
     pedirHistorial()]);

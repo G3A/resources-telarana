@@ -1118,13 +1118,24 @@ Ya está como idea en la Bandeja del vault de ejemplo.
 
 **Comprobado:** 2 pruebas automáticas en `pruebas/exportar.test.mjs` (una decisión completa por la API y la resolución de incrustaciones) y 1 comprobación en Edge. Dos corridas sobre copias nuevas, 229 de 229 en las dos.
 
-#### G-41 · Búsqueda por significado, como experimento — `Pendiente` · B · Innovación
+#### G-41 · Búsqueda por significado, como experimento — `Hecha` · B · Innovación
 
 El 2026-12-03 el usuario eligió `qwen3-embedding:0.6b` con Ollama: entre los modelos locales de menos de 1 GB es el de mejor promedio multilingüe (MMTEB 64,33), que incluye español ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)).
 
 1. Antes de construirla hay un ADR que decide el modelo local y cómo convive con el [ADR 0007](adr/0007-clasificacion-por-reglas.md).
 2. *Dado* el experimento, *entonces* se puede apagar, y apagado la aplicación funciona igual que antes.
 3. Nada sale del computador del usuario.
+
+**Hecho el 2026-12-03**, con el [ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md) (criterio 1). Se tomó sin preguntar: apagada por defecto y encendida con `TELARANA_SEMANTICA=1`; la caché en `<datos>/_semantica.json`; hasta 30 resultados; una búsqueda por significado no se guarda como vista.
+
+- **Servidor** (`semantica.mjs`): pide los vectores a Ollama (`POST /api/embed`) por tandas de 16, en segundo plano, al arrancar y cuando cambian los datos (mira cada 3 s una huella barata: cantidad de recursos, último `modificado` y la versión de G-24). Solo acepta un Ollama en `127.0.0.1`, `localhost` o `[::1]` (criterio 3). Guarda la huella del texto y el vector de cada recurso; solo recalcula lo que cambió. `GET /api/semantica` dice si está encendida y cuántos recursos están preparados; `GET /api/semantica/buscar?q=` devuelve los más parecidos. La consulta lleva la instrucción que pide Qwen3; los recursos, no.
+- **Interfaz:** con la búsqueda encendida, al escribir en el buscador aparece la ficha «Por significado» con lo que hace. Encendida, la lista trae lo más parecido primero y dice cuántos recursos están preparados; los filtros de tipo, plataforma y tema siguen valiendo. Si Ollama no responde, la lista lo dice.
+- **Apagada** (criterio 2): el servidor no llama a nadie ni escribe nada nuevo, `/api/semantica` responde `{ activa: false }` y la página es la de antes.
+- **git:** `_semantica.json` en `.gitignore`.
+
+**Comprobado:** 6 pruebas automáticas en `pruebas/semantica.test.mjs` (la suite tiene 279), con un Ollama de mentira que entiende unos pocos sinónimos (`pruebas/interfaz/ollama-de-prueba.mjs`): solo direcciones locales; apagada no llama ni escribe; con una dirección ajena queda apagada sin pedir nada; encendida encuentra «el carro» buscando «automóvil», reutiliza la caché al reiniciar, recalcula solo lo que cambió y no devuelve lo eliminado; y si Ollama no responde lo dice sin afectar lo demás. En Edge, 1 comprobación nueva en `verificar.js` (apagada no se ve nada; dos corridas, 282 de 282) y 11 en `pruebas/interfaz/significado.js`, contra un servidor encendido con el Ollama de prueba (dos corridas, 11 de 11).
+
+**Falta del usuario:** instalar Ollama, descargar el modelo (`ollama pull qwen3-embedding:0.6b`, unos 640 MB) y arrancar con `TELARANA_SEMANTICA=1`. Con el modelo real no se probó: no está instalado en este computador. Después, decidir con el uso si el experimento sirve.
 
 #### G-42 · Capturar desde el celular — `Descartada (D-10)` · B · Producto
 

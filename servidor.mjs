@@ -16,6 +16,7 @@ import { limpiarDefinicion, plano, comoFecha } from './web/metacampos.js';
 import { crearDiario } from './operaciones.mjs';
 import { exportarDecision } from './web/exportar.js';
 import { comprobarEnlace, copiaDeLaPagina, revisarTodos, marcaDeRevision, MAX_TEXTO } from './enlaces.mjs';
+import { crearSemantica, textoDe } from './semantica.mjs';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(RAIZ, 'web');
@@ -216,6 +217,11 @@ async function exigirSinCambiosPorFuera(r) {
   if (leido && (leido.igual || leido.texto === previa.texto)) return;
   throw new Rechazo(`${titulado(r)} cambió por fuera de la aplicación hace un momento: no se escribió nada encima. Espera a que la pantalla se actualice y vuelve a intentarlo.`, 409, { conflicto: 'por_fuera' });
 }
+
+// G-41: la búsqueda por significado (ADR 0027). null mientras esté apagada, que es lo normal.
+let semantica = null;
+const textosParaSemantica = () => [...indice.values()].map((r) => ({ id: r.campos.id, texto: textoDe({
+  titulo: r.campos.titulo, vistaPrevia: r.campos.vista_previa, notas: textoPlano(r.cuerpo, (destino) => indice.get(destino)?.campos.titulo).slice(0, 1500) }) }));
 
 function cambiosDesde(texto) {
   const desde = Number(texto);
@@ -1266,6 +1272,11 @@ async function atender(req, res) {
   if (ruta === '/api/relaciones/quitar' && req.method === 'POST') return json(res, 200, resumen(await quitarRelacion(await leerJson(req))));
   if (ruta === '/api/cambios' && req.method === 'GET') return json(res, 200, cambiosDesde(url.searchParams.get('desde')));
   if (ruta === '/api/entrada' && req.method === 'GET') return json(res, 200, estadoEntrada());
+  if (ruta === '/api/semantica' && req.method === 'GET') return json(res, 200, semantica ? semantica.informe() : { activa: false });
+  if (ruta === '/api/semantica/buscar' && req.method === 'GET') {
+    if (!semantica) throw new Rechazo('La búsqueda por significado está apagada: arranca el servidor con TELARANA_SEMANTICA=1.', 404);
+    return json(res, 200, await semantica.buscar(url.searchParams.get('q')));
+  }
   if (ruta === '/api/enlaces/revisar' && req.method === 'POST') return json(res, 202, iniciarRevision());
   if (ruta === '/api/enlaces/revision' && req.method === 'GET') return json(res, 200, revision);
   const deCopia = ruta.match(/^\/api\/recursos\/([^/]+)\/copia$/);
@@ -1421,7 +1432,8 @@ async function atender(req, res) {
 // Arranca el servidor. Las pruebas pasan una carpeta temporal y puerto 0 (uno libre cualquiera).
 // «fallarAlEscribir» es solo para las pruebas: simula un error al escribir o mover ese archivo (G-05.3).
 // «enlaces» es solo para las pruebas: { comprobar, copia } reemplazan las consultas a internet de G-30.
-export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, enlaces } = {}) {
+// «semantica» enciende la búsqueda por significado (G-41) con { url, modelo, pedir, cada }; sin ella, manda TELARANA_SEMANTICA=1.
+export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, enlaces, semantica: conSemantica } = {}) {
   configurar(datos ?? process.env.TELARANA_DATOS ?? path.join(RAIZ, 'datos'));
   obtenerVista = vistaPrevia ?? obtenerVistaPrevia;
   comprobar = enlaces?.comprobar ?? comprobarEnlace;
@@ -1487,6 +1499,13 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, en
     console.error('No se pudo vigilar la carpeta de entrada:', e.message);
   }
   programarEntrada(null, 0);
+  const encender = conSemantica ?? (process.env.TELARANA_SEMANTICA === '1' ? { url: process.env.TELARANA_OLLAMA || undefined } : null);
+  // Lo que se guarda desde la aplicación pone «modificado» (G-29), lo que se elimina cambia la cantidad, y lo hecho por
+  // fuera cambia «version» (G-24): con las tres se sabe si hay algo que recalcular, sin leer ningún texto.
+  const huellaDeDatos = () => { let ultimo = ''; for (const r of indice.values()) if ((r.campos.modificado ?? '') > ultimo) ultimo = r.campos.modificado; return `${indice.size}|${ultimo}|${version}`; };
+  semantica = encender ? crearSemantica({ datos: DATOS, recursos: textosParaSemantica, version: huellaDeDatos, ...encender }) : null;
+  await semantica?.iniciar();
+  const conSignificado = semantica;
   const servidor = http.createServer((req, res) => {
     // Lo que espera a internet no hace esperar a las demás: «Traer datos de la página», «Revisar enlaces» y «Guardar copia
     // del texto» (G-30) escriben, si lo hacen, con su propio turno en la cola.
@@ -1502,15 +1521,18 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, en
     servidor.listen(puerto ?? (Number(process.env.TELARANA_PUERTO) || 4173), '127.0.0.1', resolver);
   });
   PUERTO = servidor.address().port;
-  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, cerrar: () => new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }) };
+  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, semantica: conSignificado?.informe() ?? { activa: false },
+    cerrar: async () => { await conSignificado?.cerrar(); await new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }); } };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { recursos, omitidos, url, recuperadas: halladas } = await iniciar();
+    const { recursos, omitidos, url, recuperadas: halladas, semantica: sem } = await iniciar();
     const local = (f) => { const d = new Date(f); const dos = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`; };
     for (const r of halladas) console.log(`Operación a medias${r.fecha ? ` del ${local(r.fecha)}` : ''}: ${r.mensaje}`);
     console.log(`Telaraña: ${recursos} recursos cargados${omitidos ? ` (${omitidos} archivos omitidos por id faltante o repetido)` : ''}.`);
+    if (sem.activa) console.log(`Búsqueda por significado encendida: ${sem.modelo} en ${sem.ollama} (G-41).`);
+    else if (sem.error) console.log(`Búsqueda por significado apagada: ${sem.error}`);
     console.log(`Abre ${url}  ·  Ctrl+C para detener`);
   } catch (e) {
     if (e.code !== 'EADDRINUSE') throw e;

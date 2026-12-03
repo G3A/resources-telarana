@@ -22,6 +22,17 @@ $env:TELARANA_DATOS="ruta\a\los\datos"; $env:TELARANA_PUERTO="4180"; node servid
 
 El servidor solo escucha en `127.0.0.1`. Un cambio en `servidor.mjs` exige reiniciarlo; un cambio en `web/` basta con recargar la página con Ctrl+F5.
 
+## Búsqueda por significado (experimento)
+
+Apagada por defecto ([ADR 0027](docs/adr/0027-busqueda-por-significado-con-ollama.md)). Para probarla, instala [Ollama](https://ollama.com), descarga el modelo y arranca con la variable:
+
+```
+ollama pull qwen3-embedding:0.6b
+$env:TELARANA_SEMANTICA="1"; node servidor.mjs
+```
+
+Al buscar aparece la ficha «Por significado». Todo queda en el computador: el servidor solo habla con un Ollama en `127.0.0.1` (otro puerto: `TELARANA_OLLAMA="http://127.0.0.1:11500"`). La primera vez calcula todos los recursos; después, solo lo que cambia.
+
 ## Ver el vault de ejemplo
 
 `ejemplos/proyecto-desde-cero/` es esta misma aplicación llevada como proyecto de software: visión, historias, ADR como decisiones de Futuros, iteraciones, pruebas y trazabilidad. Es la mejor forma de ver la aplicación en uso.

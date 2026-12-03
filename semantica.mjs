@@ -1,0 +1,139 @@
+// G-41 · Búsqueda por significado, como experimento (ADR 0027). Un vector por recurso, calculado por Ollama en el mismo
+// computador con qwen3-embedding:0.6b. Apagada por defecto: sin TELARANA_SEMANTICA=1 nada de esto corre.
+// La caché vive en <datos>/_semantica.json; se puede borrar sin perder nada.
+
+import { readFile, writeFile, rename } from 'node:fs/promises';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+
+export const MODELO = 'qwen3-embedding:0.6b';
+export const OLLAMA = 'http://127.0.0.1:11434';
+export const MAX_TEXTO = 2000;
+const TANDA = 16;
+const RESULTADOS = 30;
+// Qwen3-Embedding pide la instrucción solo en la consulta, y en inglés aunque el texto sea de otro idioma.
+const INSTRUCCION = 'Instruct: Given a search query, retrieve the saved notes, links and documents that match its meaning\nQuery: ';
+
+// Nada sale del computador: solo se acepta una dirección local.
+export function direccionLocal(texto) {
+  let u;
+  try { u = new URL(texto); } catch { return { error: `«${texto}» no es una dirección.` }; }
+  if (u.protocol !== 'http:') return { error: `Ollama se llama por http local; «${texto}» no lo es.` };
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) return { error: `La búsqueda por significado solo usa un Ollama de este computador (127.0.0.1, localhost o [::1]), no «${u.hostname}».` };
+  return { url: u.origin };
+}
+
+// El texto que representa a un recurso: título, sitio y descripción de la vista previa, y el comienzo de sus notas.
+export function textoDe(r) {
+  const partes = [r.titulo, r.vistaPrevia?.sitio, r.vistaPrevia?.descripcion, r.notas];
+  return partes.map((x) => String(x ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, MAX_TEXTO);
+}
+
+export const consultaDe = (q) => INSTRUCCION + String(q).trim();
+const huella = (texto) => createHash('sha1').update(texto).digest('hex');
+const aBase64 = (v) => Buffer.from(Float32Array.from(v).buffer).toString('base64');
+const deBase64 = (b) => { const buf = Buffer.from(b, 'base64'); return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4); };
+
+// Producto punto: Ollama devuelve vectores de largo 1, así que es el coseno. Se normaliza igual, por si otro no lo hace.
+export function parecido(a, b) {
+  let p = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) { p += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+  return na && nb ? p / Math.sqrt(na * nb) : 0;
+}
+
+// «recursos»: una función que devuelve [{ id, texto }] con lo que hay ahora. «version»: un número que cambia con los datos.
+export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo = MODELO, pedir = fetch, cada = 3000 }) {
+  const archivo = path.join(datos, '_semantica.json');
+  const direccion = direccionLocal(url);
+  const estado = { activa: !direccion.error, modelo, ollama: direccion.url ?? url, indexados: 0, total: 0, calculando: false, error: direccion.error ?? null };
+  let cache = new Map(); // id → { huella, vector }
+  let vista = null, temporizador = null, enCurso = null, otraVez = false;
+
+  async function embeber(textos) {
+    const r = await pedir(`${estado.ollama}/api/embed`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: modelo, input: textos }) });
+    const cuerpo = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(cuerpo.error ? `Ollama: ${cuerpo.error}` : `Ollama respondió ${r.status}`);
+    if (!Array.isArray(cuerpo.embeddings) || cuerpo.embeddings.length !== textos.length) throw new Error('Ollama no devolvió un vector por texto.');
+    return cuerpo.embeddings;
+  }
+
+  async function leer() {
+    try {
+      const j = JSON.parse(await readFile(archivo, 'utf8'));
+      if (j.modelo !== modelo) return; // otro modelo: se recalcula todo
+      for (const [id, x] of Object.entries(j.vectores ?? {})) if (typeof x?.huella === 'string' && typeof x.v === 'string') cache.set(id, { huella: x.huella, vector: deBase64(x.v) });
+    } catch { /* sin caché o dañada: se recalcula */ }
+  }
+
+  async function guardar() {
+    const vectores = Object.fromEntries([...cache].map(([id, x]) => [id, { huella: x.huella, v: aBase64(x.vector) }]));
+    const tmp = `${archivo}.tmp`;
+    await writeFile(tmp, JSON.stringify({ modelo, vectores }), 'utf8');
+    await rename(tmp, archivo);
+  }
+
+  // Calcula lo que falta o cambió y quita lo que ya no existe. Una sola corrida a la vez; si piden otra, se repite al final.
+  function actualizar() {
+    if (!estado.activa) return Promise.resolve();
+    if (enCurso) { otraVez = true; return enCurso; }
+    enCurso = (async () => {
+      do {
+        otraVez = false;
+        vista = version();
+        const ahora = recursos().map((r) => ({ id: r.id, texto: r.texto, huella: huella(`${modelo}\n${r.texto}`) }));
+        const ids = new Set(ahora.map((r) => r.id));
+        let cambio = false;
+        for (const id of [...cache.keys()]) if (!ids.has(id)) { cache.delete(id); cambio = true; }
+        const faltan = ahora.filter((r) => r.texto && cache.get(r.id)?.huella !== r.huella);
+        estado.total = ahora.filter((r) => r.texto).length;
+        estado.indexados = estado.total - faltan.length;
+        estado.calculando = faltan.length > 0;
+        try {
+          for (let i = 0; i < faltan.length; i += TANDA) {
+            const tanda = faltan.slice(i, i + TANDA);
+            const vectores = await embeber(tanda.map((r) => r.texto));
+            tanda.forEach((r, j) => cache.set(r.id, { huella: r.huella, vector: Float32Array.from(vectores[j]) }));
+            estado.indexados += tanda.length;
+            cambio = true;
+          }
+          estado.error = null;
+        } catch (e) {
+          estado.error = `No se pudo calcular: ${e.cause?.code === 'ECONNREFUSED' ? `Ollama no responde en ${estado.ollama}` : e.message}.`;
+        } finally {
+          estado.calculando = false;
+          if (cambio) await guardar().catch((e) => { estado.error = `No se pudo guardar la caché: ${e.message}.`; });
+        }
+      } while (otraVez);
+    })().finally(() => { enCurso = null; });
+    return enCurso;
+  }
+
+  async function buscar(q, { limite = RESULTADOS } = {}) {
+    if (!estado.activa) return { activa: false, resultados: [] };
+    const texto = String(q ?? '').trim();
+    if (!texto) return { ...informe(), resultados: [] };
+    let consulta;
+    try { [consulta] = await embeber([consultaDe(texto)]); } catch (e) {
+      return { ...informe(), resultados: [], error: `No se pudo buscar: ${e.cause?.code === 'ECONNREFUSED' ? `Ollama no responde en ${estado.ollama}` : e.message}.` };
+    }
+    const vivos = new Set(recursos().map((r) => r.id));
+    const resultados = [...cache].filter(([id]) => vivos.has(id)).map(([id, x]) => ({ id, puntaje: Number(parecido(consulta, x.vector).toFixed(4)) }))
+      .sort((a, b) => b.puntaje - a.puntaje).slice(0, limite);
+    return { ...informe(), resultados };
+  }
+
+  const informe = () => ({ activa: estado.activa, modelo, ollama: estado.ollama, indexados: estado.indexados, total: estado.total, calculando: estado.calculando, error: estado.error });
+
+  return {
+    informe, buscar, actualizar,
+    async iniciar() {
+      if (!estado.activa) return;
+      await leer();
+      actualizar();
+      // Los datos cambian por la interfaz, por fuera o por la carpeta de entrada: basta con mirar la versión de vez en cuando.
+      temporizador = setInterval(() => { if (version() !== vista) actualizar(); }, cada);
+      temporizador.unref?.();
+    },
+    async cerrar() { clearInterval(temporizador); await enCurso?.catch(() => {}); },
+  };
+}

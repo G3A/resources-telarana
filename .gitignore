@@ -26,3 +26,7 @@ _operaciones/
 # imagenes/ y archivos/; esto son copias locales, también en el vault de ejemplo.
 entrada/
 _entrada-procesada/
+
+# Caché de la búsqueda por significado (G-41): vectores que Ollama recalcula; también en el vault de ejemplo.
+_semantica.json
+_semantica.json.tmp

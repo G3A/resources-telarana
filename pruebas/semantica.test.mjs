@@ -1,0 +1,114 @@
+// G-41 · Búsqueda por significado como experimento (ADR 0027). Ollama se reemplaza por un doble que entiende unos
+// pocos sinónimos: así se ve que la búsqueda encuentra por significado lo que el buscador de palabras no encuentra.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
+import path from 'node:path';
+import { direccionLocal, textoDe, consultaDe, parecido, MODELO } from '../semantica.mjs';
+import { arrancar, ejemplo } from './ayuda.mjs';
+import { vectorDe } from './interfaz/ollama-de-prueba.mjs';
+
+delete process.env.TELARANA_SEMANTICA; // la prueba decide; el entorno de quien la corre no
+
+// Un Ollama de mentira: anota cada pedido y responde como /api/embed.
+function ollamaDeMentira({ caido = false } = {}) {
+  const pedidos = [];
+  const pedir = async (url, opciones) => {
+    const cuerpo = JSON.parse(opciones.body);
+    pedidos.push({ url, ...cuerpo });
+    if (caido) throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
+    return { ok: true, status: 200, json: async () => ({ model: cuerpo.model, embeddings: cuerpo.input.map(vectorDe) }) };
+  };
+  const documentos = () => pedidos.flatMap((p) => p.input).filter((t) => !t.startsWith('Instruct:'));
+  return { pedir, pedidos, documentos };
+}
+
+const hasta = async (cond, ms = 4000) => { const fin = Date.now() + ms; while (Date.now() < fin) { const x = await cond(); if (x) return x; await new Promise((r) => setTimeout(r, 25)); } return cond(); };
+const existe = (ruta) => access(ruta).then(() => true, () => false);
+
+test('solo acepta un Ollama de este computador', () => {
+  for (const ok of ['http://127.0.0.1:11434', 'http://localhost:11434/', 'http://[::1]:11434']) assert.ok(direccionLocal(ok).url, ok);
+  for (const no of ['http://192.168.1.5:11434', 'http://ollama.example.com', 'https://127.0.0.1:11434', 'no es url']) assert.ok(direccionLocal(no).error, no);
+});
+
+test('el texto de un recurso y la consulta con la instrucción de Qwen3', () => {
+  assert.equal(textoDe({ titulo: 'Título', vistaPrevia: { sitio: 'YouTube', descripcion: '  Algo  dicho ' }, notas: 'Notas' }), 'Título\nYouTube\nAlgo dicho\nNotas');
+  assert.equal(textoDe({ titulo: 'x'.repeat(3000) }).length, 2000);
+  assert.match(consultaDe(' coche '), /^Instruct: .+\nQuery: coche$/);
+  assert.equal(parecido([1, 0], [1, 0]), 1);
+  assert.equal(parecido([1, 0], [0, 1]), 0);
+});
+
+test('apagada por defecto: no llama a Ollama, no escribe nada y la API lo dice', async () => {
+  const s = await arrancar(ejemplo());
+  try {
+    assert.deepEqual((await s.pedir('/api/semantica')).datos, { activa: false });
+    const buscar = await s.pedir('/api/semantica/buscar?q=coche');
+    assert.equal(buscar.estado, 404);
+    assert.match(buscar.datos.error, /apagada/);
+    assert.equal(await existe(path.join(s.datos, '_semantica.json')), false);
+  } finally { await s.terminar(); }
+});
+
+test('con una dirección que no es local queda apagada y no sale ninguna petición', async () => {
+  const o = ollamaDeMentira();
+  const s = await arrancar(ejemplo(), { semantica: { url: 'http://192.168.0.10:11434', pedir: o.pedir } });
+  try {
+    const info = (await s.pedir('/api/semantica')).datos;
+    assert.equal(info.activa, false);
+    assert.match(info.error, /solo usa un Ollama de este computador/);
+    assert.equal(o.pedidos.length, 0);
+  } finally { await s.terminar(); }
+});
+
+test('encendida: calcula todo, encuentra por significado y solo recalcula lo que cambia', async () => {
+  const o = ollamaDeMentira();
+  const s = await arrancar(ejemplo(), { semantica: { pedir: o.pedir, cada: 30 } });
+  try {
+    const crear = async (cuerpo) => (await s.pedir('/api/recursos', { metodo: 'POST', cuerpo })).datos;
+    const coche = await crear({ tipo: 'nota', titulo: 'Cómo cambiar el aceite del carro', cuerpo: 'Paso a paso.', padres: [] });
+    const guiso = await crear({ tipo: 'nota', titulo: 'Guiso de lentejas', cuerpo: 'Para el domingo.', padres: [] });
+    const cuantos = (await s.pedir('/api/recursos')).datos.length;
+    const listo = await hasta(async () => { const i = (await s.pedir('/api/semantica')).datos; return i.total === cuantos && i.indexados === i.total && !i.calculando && i; });
+    assert.ok(listo, 'termina de calcular');
+    assert.equal(listo.modelo, MODELO);
+    assert.ok(o.pedidos.every((p) => p.url === 'http://127.0.0.1:11434/api/embed' && p.model === 'qwen3-embedding:0.6b'));
+
+    // «automóvil» no está escrito en ningún recurso; «receta», tampoco.
+    const porAuto = (await s.pedir(`/api/semantica/buscar?q=${encodeURIComponent('automóvil')}`)).datos;
+    assert.equal(porAuto.resultados[0].id, coche.id, 'el carro aparece primero al buscar «automóvil»');
+    const porReceta = (await s.pedir('/api/semantica/buscar?q=receta')).datos;
+    assert.equal(porReceta.resultados[0].id, guiso.id);
+    assert.ok(o.pedidos.at(-1).input[0].startsWith('Instruct:'), 'la consulta lleva la instrucción');
+    assert.ok(o.documentos().every((t) => !t.startsWith('Instruct:')), 'los recursos van sin instrucción');
+    assert.ok(await existe(path.join(s.datos, '_semantica.json')), 'la caché queda en la carpeta de datos');
+
+    // Al reiniciar, lo que no cambió no se vuelve a calcular.
+    const antes = o.documentos().length;
+    await s.reiniciar({ semantica: { pedir: o.pedir, cada: 30 } });
+    assert.ok(await hasta(async () => (await s.pedir('/api/semantica')).datos.indexados > 0));
+    assert.equal(o.documentos().length, antes, 'la caché se reutiliza');
+
+    // Cambiar un recurso lo recalcula a él solo; eliminarlo lo saca de los resultados.
+    await s.pedir(`/api/recursos/${guiso.id}`, { metodo: 'PATCH', cuerpo: { titulo: 'Guiso de garbanzos' } });
+    assert.ok(await hasta(() => o.documentos().length === antes + 1), 'solo el que cambió');
+    assert.match(o.documentos().at(-1), /garbanzos/);
+    await s.pedir('/api/eliminar', { metodo: 'POST', cuerpo: { ids: [coche.id] } });
+    const sinCoche = (await s.pedir(`/api/semantica/buscar?q=${encodeURIComponent('automóvil')}`)).datos;
+    assert.ok(!sinCoche.resultados.some((r) => r.id === coche.id), 'lo eliminado no aparece');
+  } finally { await s.terminar(); }
+});
+
+test('si Ollama no responde, lo dice y el resto de la aplicación sigue igual', async () => {
+  const o = ollamaDeMentira({ caido: true });
+  const s = await arrancar(ejemplo(), { semantica: { pedir: o.pedir, cada: 30 } });
+  try {
+    const info = await hasta(async () => { const i = (await s.pedir('/api/semantica')).datos; return i.error && i; });
+    assert.match(info.error, /Ollama no responde en http:\/\/127\.0\.0\.1:11434/);
+    const buscar = (await s.pedir('/api/semantica/buscar?q=coche')).datos;
+    assert.deepEqual(buscar.resultados, []);
+    assert.match(buscar.error, /Ollama no responde/);
+    assert.equal((await s.pedir('/api/recursos')).estado, 200);
+  } finally { await s.terminar(); }
+});
