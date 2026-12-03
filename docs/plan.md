@@ -300,9 +300,15 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; las últimas historias son G-35 y G-37 (un solo commit: comparten la hoja de estilos y la medición del contraste). El árbol de trabajo queda limpio, en `main`.
+Estado al cierre de la sesión del 2026-12-02 y 03. El historial está en `git log --oneline`; el último commit es `63d67b4` (G-35 y G-37). El árbol de trabajo queda limpio, en `main`.
 
-**Para arrancar una sesión nueva**, basta con pedir: «Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md` y sigue con la siguiente historia». La sección tiene lo necesario; el detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
+**Ya no quedan historias que se puedan hacer sin una decisión del usuario.** Lo que sigue depende de las decisiones abiertas (D-04, D-07 a D-10 y el modelo de G-41), así que una sesión nueva empieza preguntándolas.
+
+**Para arrancar una sesión nueva**, basta con pedir:
+
+> Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md`. Pregúntame, en una sola ronda, las decisiones abiertas que destraban historias (empieza por la D-08, que destraba G-22), anota en el backlog y en un ADR lo que decida, y sigue con las historias que queden destrabadas, en el orden del backlog.
+
+Si el usuario ya trae una decisión tomada, se salta la pregunta y se sigue con la historia que destraba. La sección tiene lo necesario; el detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
 **Cifras:** 263 pruebas con `node --test`, todas pasan. 257 de 257 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
 
@@ -328,7 +334,7 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 | G-23 | Lo que se suelta en `datos/entrada/` llega a la Bandeja (imágenes, PDF, `.md` y `.txt`); el original queda en `_entrada-procesada/`; lo rechazado se queda y la Bandeja y «Hoy» dicen por qué | [0023](adr/0023-carpeta-de-entrada.md) | `b1a0e2e` |
 | G-30 | «Revisar enlaces» (en «Todos», la paleta o `node enlaces.mjs`) marca con fecha los links que no responden, sin borrarlos; «Guardar copia del texto» deja el texto de la página en el link, aparte de las notas; con las reglas de C-03 y G-07 | [0024](adr/0024-enlaces-rotos-y-copia-del-texto.md) | `bf2a72b` |
 | G-36 | En el lienzo de diseño, las pantallas 4 a 10 se titulan «Archivado: no refleja la aplicación» | — | `7312a4e` |
-| G-37 | Todos los colores, espacios, tamaños de letra, radios y fuentes salen de tokens en `:root`; modo oscuro que sigue al sistema; «Ver como: Tarjetas» con la imagen o la vista previa de cada recurso | [0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md) | «G-35 y G-37» |
+| G-37 | Todos los colores, espacios, tamaños de letra, radios y fuentes salen de tokens en `:root`; modo oscuro que sigue al sistema; «Ver como: Tarjetas» con la imagen o la vista previa de cada recurso | [0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md) | `63d67b4` |
 | G-35 | Contraste WCAG AA medido en los dos temas (prueba de tokens y auditoría en el navegador en 9 pantallas), nombre en cada control, foco siempre visible (se corrigió el del campo de fecha) y el mapa de Futuros recorrido entero con el teclado | [0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md) | ídem |
 
 **Pendiente del usuario antes de seguir usando la aplicación:**
@@ -357,12 +363,15 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 3. **G-41 · Búsqueda por significado:** su primer criterio es un ADR que elija el modelo local y cómo convive con el ADR 0007. Elegir el modelo (y aceptar descargarlo) es una decisión del usuario.
 4. Las bloqueadas por decisiones, abajo.
 
-**Decisiones abiertas que se le pueden preguntar al usuario** (tabla «Decisiones que bloquean» del backlog):
+**Decisiones abiertas que se le preguntan al usuario**, en este orden (opciones de la tabla «Decisiones que bloquean» del backlog):
 
-- D-07: hacia dónde va la fuente única entre `docs/` y el vault. Destraba G-13 y G-14.
-- D-08: cómo autoriza el servidor al marcador del navegador. Destraba G-22, la única de prioridad A en «Capturar y ordenar»: desde que se desactivó Teams no hay forma rápida de capturar.
-- D-09 (`texto` y `nota`, G-21) y D-10 (captura desde el celular, G-42).
-- Confirmar el alcance de la D-04 (plantillas de cuerpo, G-28).
+1. **D-08 · Cómo autoriza el servidor al marcador del navegador.** Destraba G-22, la única de prioridad A pendiente. La carpeta de entrada (G-23) ya captura archivos, pero un link todavía se captura a mano. Opciones: un token que solo el marcador conoce · una ventana de la aplicación que pide confirmar · copiar al portapapeles y pegar en la aplicación, sin tocar el ADR 0008.
+2. **D-07 · Hacia dónde va la fuente única entre `docs/` y el vault.** Destraba G-13 (criterio 2) y G-14. Opciones: el vault es la fuente y `docs/` se genera · `docs/` es la fuente y el vault la importa · la carpeta de datos del vault es `docs/`.
+3. **D-09 · Si `texto` y `nota` se unifican.** Destraba G-21. Opciones: unificar con respaldo previo · renombrar solo en la interfaz · dejar como está.
+4. **D-04 · Si «sin plantillas» incluye las plantillas de cuerpo.** Destraba G-28 (texto inicial de un ADR, una historia, una tarea o una retrospectiva).
+5. **D-10 · Si la aplicación acepta recursos desde el celular.** Destraba G-42. Opciones: no (como hoy) · por la red local con autenticación · por un servicio intermedio, que deja de ser solo local.
+6. **G-41 · Qué modelo local usar para buscar por significado**, y si se acepta descargarlo. Sin eso no se puede escribir el ADR que la historia pide primero.
+7. **G-03 · Si se crea un repositorio remoto** (y dónde) para la integración continua.
 
 **Reglas de trabajo que deben respetarse:**
 
