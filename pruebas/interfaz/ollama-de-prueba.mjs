@@ -11,7 +11,7 @@ const plano = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export function vectorDe(texto) {
   const v = new Array(64).fill(0);
-  for (const p of plano(String(texto).replace(/^Instruct:[^\n]*\nQuery: /, '')).match(/[a-z]+/g) ?? []) {
+  for (const p of plano(String(texto).replace(/^(Instruct:[^\n]*\nQuery: |task: search result \| query: |query: )/, '')).match(/[a-z]+/g) ?? []) {
     if (p in SINONIMOS) v[SINONIMOS[p]] += 3;
     else v[2 + ([...p].reduce((a, c) => a + c.charCodeAt(0), 0) % 62)] += 1;
   }

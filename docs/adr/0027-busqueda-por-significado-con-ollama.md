@@ -52,6 +52,11 @@ El usuario eligió el modelo el 2026-12-03 ([ADR 0026](0026-decisiones-abiertas-
   - Pesa 621 MB, menos que Qwen3.
   - Usa los prefijos de su ficha.
   - Con otro modelo, `TELARANA_MODELO` lo elige y la caché se recalcula entera.
+- **Parecido mínimo (2026-12-03, pedido por el usuario):** un resultado con menos parecido que el mínimo no se devuelve. Antes siempre llegaban 30, aunque nada tuviera que ver.
+  - El mínimo va por modelo, porque cada uno tiene su escala: 0,22 para `embeddinggemma`. Un modelo sin medir no tiene mínimo y se comporta como antes.
+  - `TELARANA_MINIMO` lo cambia con un número entre 0 y 1; otro valor se ignora con un aviso.
+  - La API devuelve el mínimo. Si nada lo alcanza, la lista dice «Nada se parece lo suficiente (parecido mínimo 0,22)».
+  - Con el vault de ejemplo, los aciertos en el primer puesto dieron de 0,266 a 0,553, y lo mejor de seis preguntas sin nada que ver («receta de pizza napolitana», «precio del dólar», «cómo cuidar un gato»…), de 0,091 a 0,194. Con 0,22 lo ajeno no muestra nada y los 9 aciertos siguen; se pierde la retrospectiva de «lecciones aprendidas» (0,202), que salía séptima.
   - Con el vault de ejemplo y sin `TELARANA_MODELO`, el servidor usa `embeddinggemma`. Indexó 114 recursos en 29 s y repitió 9 de 10 consultas, 8 en el primer puesto. En Edge, `significado.js` dio 10 de 11 con el modelo real (la que falla espera que «automóvil» traiga primero la nota del carro, y trae la HU-10, que nombra el carro y el automóvil) y 11 de 11 en dos corridas con el Ollama de prueba.
 - **Dónde se guarda:** en `<datos>/_semantica.json`, como caché: el modelo y, por recurso, la huella del texto (SHA-1) y el vector en Float32 codificado en base64. Si el texto o el modelo cambian, se recalcula; lo que ya no existe se borra de la caché. Está fuera de git y se puede borrar sin perder nada. No es un recurso: no pasa por `guardar()` ni por el diario de operaciones.
 - **Cuándo se calcula:** al arrancar (encendida) y cuando cambian recursos, en segundo plano y por tandas de 16. Buscar usa lo que ya está calculado y dice cuántos faltan.

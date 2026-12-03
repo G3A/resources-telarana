@@ -219,6 +219,17 @@ async function exigirSinCambiosPorFuera(r) {
   throw new Rechazo(`${titulado(r)} cambió por fuera de la aplicación hace un momento: no se escribió nada encima. Espera a que la pantalla se actualice y vuelve a intentarlo.`, 409, { conflicto: 'por_fuera' });
 }
 
+// G-41: TELARANA_MINIMO cambia el parecido mínimo de un resultado (por defecto, el del modelo; ver minimoDe). Un valor
+// que no sea un número entre 0 y 1 se ignora con un aviso.
+function minimoDelEntorno() {
+  const texto = process.env.TELARANA_MINIMO;
+  if (texto === undefined || texto === '') return {};
+  const n = Number(texto.replace(',', '.'));
+  if (Number.isFinite(n) && n >= 0 && n <= 1) return { minimo: n };
+  console.error(`TELARANA_MINIMO=«${texto}» no es un número entre 0 y 1: se usa el mínimo del modelo.`);
+  return {};
+}
+
 // G-41: la búsqueda por significado (ADR 0027). null mientras esté apagada, que es lo normal.
 let semantica = null;
 // Las opciones y consecuencias no tienen vector propio: su título va en el texto de su decisión (ver textoDe).
@@ -1517,7 +1528,7 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, en
   }
   programarEntrada(null, 0);
   // TELARANA_MODELO cambia el modelo de Ollama (por defecto embeddinggemma, ADR 0027); con otro, la caché se recalcula.
-  const encender = conSemantica ?? (process.env.TELARANA_SEMANTICA === '1' ? { url: process.env.TELARANA_OLLAMA || undefined, modelo: process.env.TELARANA_MODELO || undefined } : null);
+  const encender = conSemantica ?? (process.env.TELARANA_SEMANTICA === '1' ? { url: process.env.TELARANA_OLLAMA || undefined, modelo: process.env.TELARANA_MODELO || undefined, ...minimoDelEntorno() } : null);
   // Lo que se guarda desde la aplicación pone «modificado» (G-29), lo que se elimina cambia la cantidad, y lo hecho por
   // fuera cambia «version» (G-24): con las tres se sabe si hay algo que recalcular, sin leer ningún texto.
   const huellaDeDatos = () => { let ultimo = ''; for (const r of indice.values()) if ((r.campos.modificado ?? '') > ultimo) ultimo = r.campos.modificado; return `${indice.size}|${ultimo}|${version}`; };

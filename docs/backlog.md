@@ -1174,6 +1174,13 @@ Se complementan: `bge-m3` acierta las tres abstractas que fallaba Qwen3 (todas e
 
 **Modelo por defecto desde el 2026-12-03: `embeddinggemma`**, por decisión del usuario. Con el vault de ejemplo y sin `TELARANA_MODELO`, el servidor usa `embeddinggemma`. Indexó 114 recursos en 29 s y repitió 9 de 10 consultas, 8 en el primer puesto. En Edge, `significado.js` dio 10 de 11 con el modelo real (la que falla espera que «automóvil» traiga primero la nota del carro, y trae la HU-10, que nombra el carro y el automóvil) y 11 de 11 en dos corridas con el Ollama de prueba.
 
+**Parecido mínimo** ([ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md), pedido por el usuario el mismo día): 0,22 para `embeddinggemma`, por modelo y cambiable con `TELARANA_MINIMO`. Si nada lo alcanza, la lista lo dice. Con el vault de ejemplo, los aciertos en el primer puesto dieron de 0,266 a 0,553, y lo mejor de seis preguntas sin nada que ver («receta de pizza napolitana», «precio del dólar», «cómo cuidar un gato»…), de 0,091 a 0,194. Con 0,22 lo ajeno no muestra nada y los 9 aciertos siguen; se pierde la retrospectiva de «lecciones aprendidas» (0,202), que salía séptima.
+
+- **Comprobado:** 1 prueba nueva en `pruebas/semantica.test.mjs` (la suite tiene 289).
+- **En Edge, `significado.js`:** 1 comprobación nueva, la lista sin resultados. Con el Ollama de prueba, 12 de 12 en dos corridas; con el modelo real, 11 de 12, con la falla de la HU-10 de siempre.
+- **`verificar.js`:** 282 de 282 en dos corridas.
+- **El Ollama de prueba** ahora quita los prefijos de EmbeddingGemma y de Arctic, como ya quitaba la instrucción de Qwen3.
+
 De la comparación con `bge-m3` quedaron 1 prueba nueva y una comprobación más (otro modelo, sin la instrucción; la suite tiene 288). Una de las pruebas de la mejora anterior fallaba a veces con el equipo cargado: esperaba que el contador cuadrara y no que la decisión se recalculara con sus etapas. Ahora espera eso (5 corridas seguidas sin fallas).
 
 **Falta del usuario:** decidir con el uso, sobre `datos/`, si el experimento sirve. La primera indexación de unos 680 recursos tomaría unos 14 minutos en esta GPU.

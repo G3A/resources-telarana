@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import path from 'node:path';
-import { direccionLocal, textoDe, consultaDe, documentoDe, parecido, MODELO } from '../semantica.mjs';
+import { direccionLocal, textoDe, consultaDe, documentoDe, minimoDe, parecido, MODELO } from '../semantica.mjs';
 import { arrancar, ejemplo } from './ayuda.mjs';
 import { vectorDe } from './interfaz/ollama-de-prueba.mjs';
 
@@ -49,6 +49,8 @@ test('el texto de un recurso y el prefijo de la consulta y del recurso según el
   assert.equal(consultaDe('coche', 'embeddinggemma:latest'), 'task: search result | query: coche');
   assert.equal(documentoDe('Título\nTipo: apunte\nNotas', 'embeddinggemma'), 'title: Título | text: Tipo: apunte\nNotas');
   assert.equal(documentoDe('Título\nNotas', 'qwen3-embedding:4b'), 'Título\nNotas', 'Qwen3 no lleva prefijo en el recurso');
+  assert.equal(minimoDe(), 0.22, 'EmbeddingGemma: medido con el vault de ejemplo');
+  assert.equal(minimoDe('bge-m3'), 0, 'un modelo sin medir no tiene mínimo');
   assert.equal(parecido([1, 0], [1, 0]), 1);
   assert.equal(parecido([1, 0], [0, 1]), 0);
 });
@@ -150,6 +152,28 @@ test('con otro modelo, se le pide a ese y la consulta va sin prefijo si su ficha
     await s.pedir('/api/semantica/buscar?q=coche');
     assert.ok(o.pedidos.every((p) => p.model === 'bge-m3'));
     assert.deepEqual(o.pedidos.at(-1).input, ['coche']);
+  } finally { await s.terminar(); }
+});
+
+test('lo que no alcanza el parecido mínimo no se devuelve, y la API dice cuál es', async () => {
+  const o = ollamaDeMentira();
+  const s = await arrancar(ejemplo(), { semantica: { pedir: o.pedir, cada: 30, minimo: 0.5 } });
+  try {
+    const crear = async (cuerpo) => (await s.pedir('/api/recursos', { metodo: 'POST', cuerpo })).datos;
+    const coche = await crear({ tipo: 'nota', titulo: 'Cómo cambiar el aceite del carro', cuerpo: 'Paso a paso.', padres: [] });
+    await crear({ tipo: 'nota', titulo: 'Guiso de lentejas', cuerpo: 'Para el domingo.', padres: [] });
+    const cuantos = (await s.pedir('/api/recursos')).datos.length;
+    assert.ok(await hasta(async () => { const i = (await s.pedir('/api/semantica')).datos; return i.total === cuantos && i.indexados === i.total && !i.calculando; }));
+    const r = (await s.pedir(`/api/semantica/buscar?q=${encodeURIComponent('automóvil')}`)).datos;
+    assert.equal(r.minimo, 0.5);
+    assert.deepEqual(r.resultados.map((x) => x.id), [coche.id], 'solo lo que pasa el mínimo');
+    assert.ok(r.resultados.every((x) => x.puntaje >= 0.5));
+    // Sin mínimo (un modelo sin medir), vuelven todos.
+    await s.reiniciar({ semantica: { pedir: o.pedir, cada: 30, modelo: 'otro-modelo' } });
+    assert.ok(await hasta(async () => { const i = (await s.pedir('/api/semantica')).datos; return i.total === cuantos && i.indexados === i.total && !i.calculando; }));
+    const todos = (await s.pedir(`/api/semantica/buscar?q=${encodeURIComponent('automóvil')}`)).datos;
+    assert.equal(todos.minimo, 0);
+    assert.equal(todos.resultados.length, cuantos);
   } finally { await s.terminar(); }
 });
 

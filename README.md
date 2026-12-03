@@ -39,7 +39,7 @@ docker exec telarana-ollama ollama pull embeddinggemma
 $env:TELARANA_SEMANTICA="1"; $env:TELARANA_OLLAMA="http://127.0.0.1:11436"; node servidor.mjs
 ```
 
-Sin GPU, quita `--gpus all`. El modelo por defecto es `embeddinggemma` (621 MB): con el vault de ejemplo fue el que mejor encontró y el más rápido de cinco ([ADR 0027](docs/adr/0027-busqueda-por-significado-con-ollama.md)). Otro modelo de Ollama: `$env:TELARANA_MODELO="qwen3-embedding:0.6b"` (antes, `ollama pull` de ese modelo); al cambiarlo se recalcula todo. La primera vez calcula todos los recursos; después, solo lo que cambia.
+Sin GPU, quita `--gpus all`. El modelo por defecto es `embeddinggemma` (621 MB): con el vault de ejemplo fue el que mejor encontró y el más rápido de cinco ([ADR 0027](docs/adr/0027-busqueda-por-significado-con-ollama.md)). Otro modelo de Ollama: `$env:TELARANA_MODELO="qwen3-embedding:0.6b"` (antes, `ollama pull` de ese modelo); al cambiarlo se recalcula todo. Solo se muestran los resultados con un parecido de 0,22 o más; con `$env:TELARANA_MINIMO="0.3"` se exige más, y con `"0"` vuelven todos. La primera vez calcula todos los recursos; después, solo lo que cambia.
 
 ## Ver el vault de ejemplo
 

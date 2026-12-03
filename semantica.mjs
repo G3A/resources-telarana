@@ -43,12 +43,17 @@ export function textoDe(r) {
 const PREFIJOS = [
   { modelo: /^qwen3-embedding/i, consulta: INSTRUCCION },
   { modelo: /arctic-embed2|arctic-embed-[lm]-v2/i, consulta: 'query: ' },
-  { modelo: /^embeddinggemma/i, consulta: 'task: search result | query: ',
+  // «minimo»: el parecido por debajo del cual un resultado no se muestra. Cada modelo tiene su escala, así que va por modelo.
+  // EmbeddingGemma, medido el 2026-12-03 con el vault de ejemplo: los aciertos en el primer puesto dieron de 0,266 a
+  // 0,553 y lo mejor de seis preguntas sin nada que ver, de 0,091 a 0,194. Con 0,22 lo ajeno no muestra nada.
+  { modelo: /^embeddinggemma/i, consulta: 'task: search result | query: ', minimo: 0.22,
     documento: (texto) => { const [titulo, ...resto] = texto.split('\n'); return `title: ${titulo || 'none'} | text: ${resto.join('\n') || titulo}`; } },
 ];
 const prefijosDe = (modelo) => PREFIJOS.find((p) => p.modelo.test(String(modelo))) ?? {};
 export const consultaDe = (q, modelo = MODELO) => (prefijosDe(modelo).consulta ?? '') + String(q).trim();
 export const documentoDe = (texto, modelo = MODELO) => (prefijosDe(modelo).documento ?? ((t) => t))(texto);
+// Los modelos sin medir no tienen mínimo: muestran sus resultados como antes.
+export const minimoDe = (modelo = MODELO) => prefijosDe(modelo).minimo ?? 0;
 const huella = (texto) => createHash('sha1').update(texto).digest('hex');
 const aBase64 = (v) => Buffer.from(Float32Array.from(v).buffer).toString('base64');
 const deBase64 = (b) => { const buf = Buffer.from(b, 'base64'); return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4); };
@@ -61,7 +66,7 @@ export function parecido(a, b) {
 }
 
 // «recursos»: una función que devuelve [{ id, texto }] con lo que hay ahora. «version»: un número que cambia con los datos.
-export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo = MODELO, pedir = fetch, cada = 3000 }) {
+export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo = MODELO, minimo = minimoDe(modelo), pedir = fetch, cada = 3000 }) {
   const archivo = path.join(datos, '_semantica.json');
   const direccion = direccionLocal(url);
   const estado = { activa: !direccion.error, modelo, ollama: direccion.url ?? url, indexados: 0, total: 0, calculando: false, error: direccion.error ?? null };
@@ -137,11 +142,12 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
     }
     const vivos = new Set(recursos().map((r) => r.id));
     const resultados = [...cache].filter(([id]) => vivos.has(id)).map(([id, x]) => ({ id, puntaje: Number(parecido(consulta, x.vector).toFixed(4)) }))
+      .filter((x) => x.puntaje >= minimo)
       .sort((a, b) => b.puntaje - a.puntaje).slice(0, limite);
     return { ...informe(), resultados };
   }
 
-  const informe = () => ({ activa: estado.activa, modelo, ollama: estado.ollama, indexados: estado.indexados, total: estado.total, calculando: estado.calculando, error: estado.error });
+  const informe = () => ({ activa: estado.activa, modelo, minimo, ollama: estado.ollama, indexados: estado.indexados, total: estado.total, calculando: estado.calculando, error: estado.error });
 
   return {
     informe, buscar, actualizar,

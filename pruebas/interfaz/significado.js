@@ -50,6 +50,13 @@ async (page) => {
   const aviso = await hasta(async () => { const t = await page.locator('#lista [data-significado] .rota').textContent().catch(() => ''); return t.includes('Ollama no responde') && t; });
   ok('G-41 si Ollama no responde, la lista lo dice', Boolean(aviso), aviso);
   await page.unroute('**/api/semantica/buscar**');
+  // Si nada alcanza el parecido mínimo, la lista lo dice en vez de mostrar lo menos lejano.
+  await page.route('**/api/semantica/buscar**', (ruta) => ruta.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ activa: true, minimo: 0.22, indexados: 1, total: 1, resultados: [] }) }));
+  await page.fill('#buscar', 'nada que ver con el vault');
+  const sinParecido = await hasta(async () => { const t = await page.locator('#lista [data-significado] [role=status]').textContent().catch(() => ''); return t.includes('Nada se parece lo suficiente') && t; });
+  ok('G-41 si nada alcanza el parecido mínimo, la lista lo dice y no muestra nada', Boolean(sinParecido) && /mínimo 0,22/.test(sinParecido) && (await titulos()).length === 0, sinParecido);
+  await page.unroute('**/api/semantica/buscar**');
   await fichaSignificado.click();
   await page.fill('#buscar', 'guiso');
   ok('G-41 y apagándola se sigue buscando por palabras', Boolean(await hasta(async () => (await titulos()).includes(guiso.titulo))));

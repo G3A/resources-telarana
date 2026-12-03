@@ -124,7 +124,7 @@ function pedirSignificado(texto) {
     try { r = await api(`/api/semantica/buscar?q=${encodeURIComponent(texto)}`); } catch (e) { r = { resultados: [], error: e.message }; }
     if (significado.pendiente !== texto) return; // ya se escribió otra cosa
     Object.assign(significado, { q: texto, resultados: r.resultados ?? [], error: r.error ?? null });
-    for (const k of ['indexados', 'total', 'calculando']) if (k in r) semantica[k] = r[k];
+    for (const k of ['indexados', 'total', 'calculando', 'minimo']) if (k in r) semantica[k] = r[k];
     pintarLista();
   }, 300);
 }
@@ -1615,7 +1615,9 @@ function pintarLista() {
   );
   const estadoSignificado = !porSignificado ? `Encuentra también lo que dice lo mismo con otras palabras (${semantica.modelo}, en este computador).`
     : !puntajes ? 'Buscando por significado…'
-    : significado.error ?? `Ordenado por parecido · ${semantica.indexados} de ${semantica.total} recursos preparados${semantica.calculando ? ', calculando el resto' : ''}.`;
+    : significado.error
+      ?? (!puntajes.size && semantica.minimo ? `Nada se parece lo suficiente (parecido mínimo ${String(semantica.minimo).replace('.', ',')}). Prueba con otras palabras o apaga «Por significado».`
+        : `Ordenado por parecido · ${semantica.indexados} de ${semantica.total} recursos preparados${semantica.calculando ? ', calculando el resto' : ''}.`);
   const filtroSignificado = semantica.activa && q ? h('div', { class: 'filtros', 'data-significado': '' },
     ficha('Por significado', porSignificado, () => { estado.porSignificado = !estado.porSignificado; estado.pagina = 1; pintarLista(); }),
     h('span', { class: significado.error && porSignificado && puntajes ? 'rota' : 'tenue', role: 'status' }, estadoSignificado)) : null;
