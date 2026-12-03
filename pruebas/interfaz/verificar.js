@@ -1294,6 +1294,42 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  await seccion('G-29 · Fecha de modificación', async () => {
+    const parchar = (id, cuerpo) => page.evaluate(async ([i, c]) => (await fetch(`/api/recursos/${i}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [id, cuerpo]);
+    const original = (await uno('relleno-bandeja-05')).titulo;
+    const tocado = await parchar('relleno-bandeja-05', { titulo: 'Relleno tocado G29' });
+    await recargar();
+    await nodo('Bandeja').click();
+    const fichaTiempo = (texto) => page.locator('.filtros .ficha', { hasText: new RegExp(`^${texto}$`) });
+    await fichaTiempo('Modificado').click();
+    await hasta(async () => (await titulosVisibles())[0] === 'Relleno tocado G29');
+    const primeraFecha = await filas().first().locator('.dato').last().textContent();
+    const primero = (await titulosVisibles())[0];
+    await filas().first().locator('.abrir').click();
+    await detalleListo();
+    const enDetalle = await page.locator('#detalle [data-modificado]').textContent();
+    ok('G-29.2 ordenar por «Modificado» pone primero lo último tocado, con el mismo día (local) que el detalle', primero === 'Relleno tocado G29' && Boolean(tocado.modificado) && enDetalle.includes(`el ${primeraFecha} `), `${primeraFecha} · ${enDetalle}`);
+    ok('G-29.1 el detalle dice cuándo se modificó', /^Modificado el \d{4}-\d{2}-\d{2} \d{2}:\d{2}\.$/.test(enDetalle), enDetalle);
+
+    await nodo('Todos').click();
+    await fichaTiempo('90 días').click();
+    const esperados = await page.evaluate(async () => {
+      const desde = new Date(Date.now() - 90 * 86400000).toISOString();
+      return (await (await fetch('/api/recursos')).json()).filter((r) => (r.modificado || r.fecha || '') < desde).length;
+    });
+    await hasta(async () => (await cuantos()) === esperados);
+    const enLista = await cuantos();
+    await buscar('Relleno tocado G29');
+    const recienTocado = await hasta(async () => (await cuantos()) === 0);
+    ok('G-29.3 «sin tocar en más de 90 días» deja solo eso, y lo recién tocado no entra', enLista === esperados && esperados > 0 && Boolean(recienTocado), `${enLista} de ${esperados} esperados`);
+    await buscar('');
+    await fichaTiempo('90 días').click();
+    await fichaTiempo('Fecha').click(); // el orden se recuerda: se deja como estaba para lo que sigue
+    await parchar('relleno-bandeja-05', { titulo: original });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

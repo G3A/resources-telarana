@@ -92,6 +92,8 @@ function resumen(r) {
     archivo: c.archivo ?? null, padres: Array.isArray(c.padres) ? c.padres : [],
     metacampos: c.metacampos && typeof c.metacampos === 'object' ? c.metacampos : {},
     fecha: fechaDe(r), tieneNota: nota.length > 0,
+    // Última vez que la aplicación lo guardó (G-29). Lo importado o editado por fuera no la tiene: cuenta su fecha.
+    modificado: typeof c.modificado === 'string' && c.modificado ? c.modificado : null,
     clasificadoPor: typeof c.clasificado_por === 'string' ? c.clasificado_por : null,
     // Destinos de sus ![[...]] tal como están escritos; la interfaz decide a qué recurso apunta cada uno.
     incrusta: [...new Set(incrustacionesDe(r.cuerpo).map((ref) => ref.destino))],
@@ -224,8 +226,11 @@ function rutaMd(r) {
   return (relativa.startsWith('..') || path.isAbsolute(relativa) ? absoluta : relativa).split(path.sep).join('/');
 }
 
+// Toda escritura de un recurso desde la aplicación pasa por aquí y registra cuándo (G-29). «Deshacer» no pasa por aquí:
+// devuelve el archivo exacto, con la fecha de modificación que tenía.
 async function guardar(r, dir = DIR_RECURSOS) {
   if (fallaSimulada?.(r.archivoMd)) throw new Error(`Falla simulada al escribir ${r.archivoMd}`);
+  r.campos.modificado = new Date().toISOString();
   const destino = path.join(dir, r.archivoMd);
   const temporal = `${destino}.${randomBytes(4).toString('hex')}.tmp`;
   await writeFile(temporal, escribirRecurso(r), 'utf8');

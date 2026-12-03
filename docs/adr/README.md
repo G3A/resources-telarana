@@ -5,7 +5,7 @@
 | [0001](0001-almacenamiento-en-archivos-markdown.md) | Almacenamiento en archivos Markdown | Aceptada |
 | [0002](0002-sin-framework-ni-dependencias.md) | Interfaz sin framework y servidor sin dependencias | Aceptada; confirmada para Futuros en el ADR 0012; a revisar con el árbol de nodos compartidos, el grafo o el editor de funciones |
 | [0003](0003-origen-chat-propio-de-teams.md) | Origen de datos: el chat propio de Teams por Microsoft Graph | Aceptada; sincronización desactivada desde el 2026-12-01 |
-| [0004](0004-modelo-de-recurso-y-anidacion.md) | Modelo de recurso, identidad y anidación | Aceptada |
+| [0004](0004-modelo-de-recurso-y-anidacion.md) | Modelo de recurso, identidad y anidación; fecha de última modificación (ampliado el 2026-12-02) | Aceptada |
 | [0005](0005-vista-previa-desde-la-pagina.md) | La vista previa de los links se obtiene de cada página | Aceptada |
 | [0006](0006-unir-sin-borrar.md) | Unir duplicados y citas sin borrar archivos | Aceptada |
 | [0007](0007-clasificacion-por-reglas.md) | Clasificación inicial por reglas, sin modelo de lenguaje | Aceptada |

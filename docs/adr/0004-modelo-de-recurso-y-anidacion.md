@@ -18,3 +18,16 @@ Cada link, imagen o adjunto es un recurso; el resto del texto del mensaje queda 
 - La compatibilidad con Obsidian queda como extra: las incrustaciones `![[...]]` tendrán que resolverse por id o título, no por nombre de archivo.
 - `padres` es la única relación sin tipo. Las relaciones con tipo y atributos («lleva a», «evidencia») van en el campo `relaciones` desde el [ADR 0012](0012-relaciones-con-tipo-y-futuros.md).
 - Los metacampos son un objeto libre de clave y valor por recurso; todavía no hay plantillas ni herencia.
+
+## Ampliación del 2026-12-02 · Fecha de última modificación (G-29)
+
+- **Decisión:** cada vez que la aplicación guarda un recurso, el servidor escribe `modificado` (fecha ISO) en su frontmatter. Vale para crear, editar, anidar, mover, relacionar o restaurar, porque todas pasan por la misma función de guardado.
+  - «Deshacer» no pasa por ella: devuelve el archivo exacto, con la fecha de modificación que tenía ([ADR 0018](0018-diario-de-operaciones.md)).
+  - Un guardado sin cambios no la toca.
+- **Sin `modificado`:** lo importado de Teams y lo editado por fuera no la tienen. Para ordenar y filtrar cuenta su fecha: la del mensaje de origen o `creado`.
+  - Se descartó la fecha del archivo en el disco: los scripts de reclasificación la dejaron en el 2026-12-02 para casi todo, y «sin tocar en más de 90 días» no habría mostrado nada.
+  - Los scripts (`clasificar`, `unir`, `enriquecer`) no la marcan: el criterio habla de cambios hechos desde la aplicación.
+- **Consecuencias:**
+  - La lista se ordena por «Fecha» (cuándo llegó o se creó) o por «Modificado», y el orden se recuerda en el navegador.
+  - El filtro «Sin tocar en más de» 30, 90 o 180 días o 1 año deja lo que no se guardó en ese tiempo. Es lo que G-31 necesita para su selección de 90 días.
+  - Editar un archivo por fuera no cuenta como «tocado» hasta que la aplicación lo guarde.

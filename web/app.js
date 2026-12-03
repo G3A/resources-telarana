@@ -70,6 +70,16 @@ let papelera = []; // entradas eliminadas: { archivo, tipo, titulo, url, conAdju
 const TAMANOS = [10, 25];
 const MAX_SUBIDA = 20 * 1024 * 1024;
 const METODOS = { palabras: 'palabras clave', cercania: 'cercanía con un mensaje vecino' };
+// Orden de la lista (G-29): por la fecha del recurso (cuándo llegó o se creó) o por la última modificación. Se recuerda.
+const ORDENES = { fecha: 'Fecha', modificado: 'Modificado' };
+function ordenGuardado() {
+  try { const o = localStorage.getItem('telarana.orden'); return Object.hasOwn(ORDENES, o) ? o : 'fecha'; } catch { return 'fecha'; }
+}
+// «Sin tocar en más de N días» (G-29): lo que la aplicación no guardó en ese tiempo. Lo que nunca se guardó desde la
+// aplicación (lo importado de Teams) cuenta desde su fecha.
+const SIN_TOCAR = [30, 90, 180, 365];
+const tocadoDe = (r) => r.modificado || r.fecha || '';
+const sinTocarDesde = (dias) => new Date(Date.now() - dias * 86400000).toISOString();
 function tamanoGuardado() {
   try { const n = Number(localStorage.getItem('telarana.porPagina')); return TAMANOS.includes(n) ? n : 25; } catch { return 25; }
 }
@@ -86,7 +96,7 @@ let esquema = { tipos: {}, vistas: [], errores: {} }; // tipos de metacampos y v
 let conocidas = new Set(); // nombres de metacampo (en forma plana) que el buscador toma como filtro
 const consultas = new Map(); // texto plano de una búsqueda → su interpretación; se vacía al cambiar los nombres conocidos
 const sugerenciasOcultas = new Map(); // id de una etapa → ids que el usuario marcó «No sirve»; dura hasta recargar la página
-const estado = { nodo: 'bandeja', detalle: null, enPapelera: null, editando: null, texto: '', tipo: '', soloCercania: false, plataforma: '', enTodo: true, modoLote: 'agregar', comoLista: false, vistaFuturos: 'mapa', pagina: 1, porPagina: tamanoGuardado() };
+const estado = { nodo: 'bandeja', detalle: null, enPapelera: null, editando: null, texto: '', tipo: '', soloCercania: false, plataforma: '', enTodo: true, modoLote: 'agregar', comoLista: false, vistaFuturos: 'mapa', pagina: 1, porPagina: tamanoGuardado(), orden: ordenGuardado(), sinTocar: 0 };
 const nombreTipo = (t) => ({ decision: 'decisión', opcion: 'opción' })[t] ?? t;
 const marcados = new Set();
 const marcadosPapelera = new Set(); // nombres de archivo dentro de la papelera
@@ -213,6 +223,7 @@ function irANodo(id) {
   estado.nodo = id;
   estado.pagina = 1;
   estado.soloCercania = false;
+  estado.sinTocar = 0;
   estado.plataforma = '';
   estado.tipo = '';
   estado.enSubtema = ''; // '' todo el tema · 'directos' lo que cuelga del tema mismo · el id de un subtema
@@ -1442,8 +1453,9 @@ function pintarLista() {
   if (!porCercania) estado.soloCercania = false;
   if (estado.plataforma && !base.some((r) => plataformaDe(r) === estado.plataforma && coincide(r, q))) estado.plataforma = '';
   const visibles = base
-    .filter((r) => (!estado.tipo || r.tipo === estado.tipo) && (!estado.plataforma || plataformaDe(r) === estado.plataforma) && (!estado.soloCercania || r.clasificadoPor === 'cercania') && enRama(r) && coincide(r, q))
-    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+    .filter((r) => (!estado.tipo || r.tipo === estado.tipo) && (!estado.plataforma || plataformaDe(r) === estado.plataforma) && (!estado.soloCercania || r.clasificadoPor === 'cercania') && enRama(r) && coincide(r, q)
+      && (!estado.sinTocar || tocadoDe(r) < sinTocarDesde(estado.sinTocar)))
+    .sort(estado.orden === 'modificado' ? (a, b) => tocadoDe(b).localeCompare(tocadoDe(a)) : (a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
   const tipos = [...new Set(base.map((r) => r.tipo))].sort();
   const cuentaPlataformas = new Map();
   for (const r of base) { const pl = plataformaDe(r); if (pl && coincide(r, q)) cuentaPlataformas.set(pl, (cuentaPlataformas.get(pl) ?? 0) + 1); }
@@ -1465,6 +1477,19 @@ function pintarLista() {
   const filtroPlataforma = plataformas.length > 1 ? h('div', { class: 'filtros' },
     h('span', { class: 'tenue' }, 'Links de:'),
     ...plataformas.map(([pl, n]) => ficha(`${pl} · ${n}`, estado.plataforma === pl, () => { estado.plataforma = estado.plataforma === pl ? '' : pl; estado.pagina = 1; pintarLista(); })),
+  ) : null;
+  // G-29: ordenar por fecha o por última modificación, y quedarse con lo que no se toca hace tiempo.
+  const ordenar = (o) => () => {
+    estado.orden = o;
+    estado.pagina = 1;
+    try { localStorage.setItem('telarana.orden', o); } catch { /* sin almacenamiento: solo dura esta sesión */ }
+    pintarLista();
+  };
+  const filtroTiempo = base.length ? h('div', { class: 'filtros' },
+    h('span', { class: 'tenue' }, 'Ordenar por:'),
+    ...Object.entries(ORDENES).map(([o, nombre]) => ficha(nombre, estado.orden === o, ordenar(o))),
+    h('span', { class: 'tenue' }, 'Sin tocar en más de:'),
+    ...SIN_TOCAR.map((d) => ficha(d === 365 ? '1 año' : `${d} días`, estado.sinTocar === d, () => { estado.sinTocar = estado.sinTocar === d ? 0 : d; estado.pagina = 1; pintarLista(); })),
   ) : null;
   const alcance = acotable && estado.nodo !== 'papelera' ? h('div', { class: 'filtros' },
     h('span', { class: 'tenue' }, 'Buscar en:'),
@@ -1525,7 +1550,9 @@ function pintarLista() {
       vieneDe(r).length ? h('span', { class: 'en-subtema' }, `› ${vieneDe(r).join(' · ')}`) : null,
       r.extracto && r.extracto !== r.titulo ? h('span', { class: 'nota' }, r.extracto) : null),
     h('span', { class: 'dato' }, r.url ? dominio(r.url) : ''),
-    h('span', { class: 'dato' }, dia(r.fecha)),
+    estado.orden === 'modificado'
+      ? h('span', { class: 'dato', title: r.modificado ? `Modificado el ${hora(r.modificado)}` : 'Sin cambios desde la aplicación: su fecha' }, r.modificado ? hora(r.modificado).slice(0, 10) : dia(r.fecha))
+      : h('span', { class: 'dato' }, dia(r.fecha)),
   ));
 
   // Una búsqueda se puede guardar como vista si su alcance se puede repetir: todo, un tema o una vista (G-20).
@@ -1552,7 +1579,7 @@ function pintarLista() {
     vista ? h('div', { class: 'tenue', 'data-consulta': '' }, 'Vista guardada · busca ', h('code', {}, vista.consulta),
       vista.tema ? (temaDeVista ? ` dentro de «${temaDeVista}»` : ' en todos los recursos: su tema ya no existe') : ' en todos los recursos',
       '. Se recalcula al abrirla.') : null,
-    alcance, filtros, filtroRama, filtroPlataforma, lote,
+    alcance, filtros, filtroRama, filtroPlataforma, filtroTiempo, lote,
     ...(filas.length ? filas : [h('div', { class: 'vacio' }, base.length ? 'Ningún recurso coincide con el filtro.' : 'Aquí no hay recursos todavía.')]),
     paginador,
   );
@@ -1813,6 +1840,7 @@ async function componerDetalle(caja) {
     relacion('Menciona a', mencionaA.get(r.id)),
     relacion('Mencionado en', mencionadoEn.get(r.id)),
     seccion(null, h('div', { class: 'ruta' }, r.ruta ?? `datos/recursos/${r.archivoMd}`),
+      h('div', { class: 'tenue', 'data-modificado': '' }, r.modificado ? `Modificado el ${hora(r.modificado)}.` : `Sin cambios desde la aplicación${r.fecha ? `; su fecha es el ${dia(r.fecha)}` : ''}.`),
       h('div', { class: 'linea' },
         h('button', { class: 'enlace', type: 'button', onclick: () => { estado.detalle = null; pintar(); } }, 'Cerrar'),
         h('span', { style: 'flex:1' }),

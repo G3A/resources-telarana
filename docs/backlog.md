@@ -854,11 +854,28 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa 
 
 ### G5 · Tiempo y mantenimiento del conocimiento
 
-#### G-29 · Fecha de última modificación — `Pendiente` · M · Arquitectura de información
+#### G-29 · Fecha de última modificación — `Hecha` · M · Arquitectura de información
 
 1. *Dado* cualquier cambio guardado desde la aplicación, *entonces* el recurso registra la fecha de modificación.
 2. *Dado* la lista, *cuando* ordeno por «Modificado», *entonces* lo último tocado aparece primero.
 3. *Dado* el filtro «sin tocar en más de N días», *entonces* muestra solo esos recursos.
+
+**Hecho el 2026-12-02**, con el [ADR 0004 ampliado](adr/0004-modelo-de-recurso-y-anidacion.md).
+
+- **Servidor:** `guardar()` escribe `modificado` en cada guardado desde la aplicación; la API la devuelve en cada recurso.
+  - Un guardado sin cambios no la toca.
+  - «Deshacer» devuelve la que tenía.
+  - Lo importado de Teams no la tiene y cuenta su fecha de origen. No se usó la fecha del archivo en el disco, porque los scripts de reclasificación la dejaron igual para casi todo.
+- **Interfaz:**
+  - fila «Ordenar por: Fecha · Modificado», que se recuerda en el navegador;
+  - «Sin tocar en más de: 30 días · 90 días · 180 días · 1 año»;
+  - con «Modificado», la fecha de cada fila es la de modificación, en día local;
+  - el detalle dice «Modificado el …» o «Sin cambios desde la aplicación».
+
+**Comprobado:**
+
+- 4 pruebas automáticas en `pruebas/modificado.test.mjs` (la suite tiene 195): lo importado sin fecha; crear y editar la registran, y un guardado sin cambios no; anidar y relacionar marcan solo lo que cambia; deshacer la devuelve.
+- 3 comprobaciones nuevas en Edge (G-29.1 a G-29.3): dos corridas completas sobre copias nuevas, 188 de 188 en las dos. La primera corrida encontró que la fila mostraba el día en UTC y el detalle en hora local; se corrigió.
 
 #### G-30 · Enlaces rotos y copia del texto de la página — `Pendiente` · M · Arquitectura de información
 
