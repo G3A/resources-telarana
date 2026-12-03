@@ -1,6 +1,6 @@
 # Plan de Telaraña de recursos
 
-Actualizado el 2026-12-02 en la noche. Las decisiones detrás de este plan están en [`adr/`](adr/README.md) y los mockups en el [lienzo de diseño](https://claude.ai/artifact/PacN52LzqT4ZNxDMSmQw3J).
+Actualizado el 2026-12-03. Las decisiones detrás de este plan están en [`adr/`](adr/README.md) y los mockups en el [lienzo de diseño](https://claude.ai/artifact/PacN52LzqT4ZNxDMSmQw3J).
 
 ## Objetivo
 
@@ -26,7 +26,7 @@ Tener en un solo lugar los links, textos e imágenes que el usuario se envió a 
 | 9d · Mitigar los riesgos de esas correcciones | Fichas «En:» para acotar la lista de un tema grande a lo directo o a un subtema; el extracto nombra lo incrustado («Título» o «Título › Sección»); PDF de varias páginas comprobado incrustado y en otra pestaña; la verificación de interfaz trae sus propios datos de prueba | Hechas el 2026-12-02 en la noche; 99 pruebas y 144 de 144 comprobaciones en Edge |
 | 10 · Telaraña | Vista de grafo | Hecha el 2026-12-02 como G-19, después de que G-18 definiera su pregunta (la trazabilidad); a mano en SVG, sin librería ([ADR 0016](adr/0016-telarana-grafo-a-mano.md)) |
 | Diferido | Motor de funciones, conexiones, código como datos, «Convertir en producto» | Solo diseñado ([ADR 0009](adr/0009-alcance-de-la-primera-version.md)) |
-| **V2** · Que el conocimiento evolucione | Proteger lo construido, una sola fuente entre `docs/` y el vault, links y relaciones con tipo, captura, tiempo y repaso | Definida el 2026-12-02 en la noche: 42 historias en el bloque G del [backlog](backlog.md). Hechas G-01 (el proyecto en git), G-02 (prueba que genera el vault), G-04 (respaldo automático en los scripts), G-11, G-12 (el vault vivo ya no se regenera) G-16 (links simples `[[…]]`) G-17 (relaciones con tipo entre recursos, ADR 0014) G-18 (trazabilidad y «Huecos», ADR 0015) G-15 (ADR reemplazado y reabrir con historial), G-19 (la telaraña, ADR 0016), G-08 (pruebas de `clasificar.mjs` y `unir.mjs`), G-09 (esperas por dato en `verificar.js`), G-10 (README), G-07 (filtro por la IP resuelta, ADR 0010 ampliado), G-20 (metacampos con tipo y vistas guardadas, ADR 0017), G-05 y G-06 (operaciones que se recuperan si se cortan y «Deshacer» persistente, ADR 0018) G-29 (fecha de última modificación, ADR 0004 ampliado) y G-31 (repaso y vista «Hoy», ADR 0019); G-13 a medias. Cómo seguir: «Para continuar en una nueva sesión». D-05 y D-06 tomadas; quedan abiertas D-07 a D-10 y confirmar el alcance de la D-04 |
+| **V2** · Que el conocimiento evolucione | Proteger lo construido, links y relaciones con tipo, captura, tiempo y repaso, pulir y explorar | 42 historias en el bloque G del [backlog](backlog.md), definidas el 2026-12-02. Las decisiones abiertas se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)). Hechas 37; G-14 y G-42 descartadas; quedan G-03 (espera un repositorio remoto) y G-38 (uso con material real), las dos del usuario. Cómo seguir: «Para continuar en una nueva sesión» |
 
 ## Los datos hoy
 
@@ -73,14 +73,17 @@ flowchart LR
         SRV["Servidor local<br/>Node, sin dependencias · 127.0.0.1:4173"]:::cont
         SCR["Scripts de línea de comandos<br/>extraer, enriquecer, unir, clasificar"]:::cont
         MD[("Carpeta datos/<br/>Markdown + YAML, imágenes")]:::cont
+        OL["Ollama local · opcional<br/>qwen3-embedding:0.6b"]:::ext
     end
     G["Microsoft Graph<br/>(sincronización desactivada)"]:::ext
     P["Sitios web de los links"]:::ext
 
     U -->|navegador| WEB
+    P -.->|"marcador del navegador · abre /capturar"| WEB
     U -->|ejecuta| SCR
     WEB -->|"REST / JSON + cabecera propia"| SRV
     SRV -->|lee y escribe archivos| MD
+    SRV -.->|"POST /api/embed · solo con TELARANA_SEMANTICA=1"| OL
     SRV -->|"HTTP GET sin sesión · solo «Traer datos de la página»"| P
     SCR -->|lee y escribe archivos| MD
     SCR -.->|"REST / JSON + token delegado"| G
@@ -98,16 +101,17 @@ flowchart LR
 |---|---|
 | `README.md` | Entrada al proyecto: qué es, cómo arrancar, cómo abrir el vault de ejemplo y dónde está cada documento (G-10). Enlaza este plan en vez de repetirlo |
 | `servidor.mjs` | Servidor local: sirve la interfaz y la API sobre `datos/` |
-| `web/` | Interfaz: `index.html`, `app.js`, `estilos.css`, `markdown.js` (intérprete de Markdown e incrustaciones), `futuros.js` (reglas de decisiones, relaciones, caminos y sugerencias) y `metacampos.js` (tipos de metacampos y consultas del buscador, G-20). Esos tres no usan DOM y también los usa el servidor. Además, `trazabilidad.js` y `grafo.js` (reglas de «Huecos» y de la telaraña) |
+| `web/` | Interfaz: `index.html`, `app.js`, `estilos.css`, `markdown.js` (intérprete de Markdown e incrustaciones), `futuros.js` (reglas de decisiones, relaciones, caminos y sugerencias) y `metacampos.js` (tipos de metacampos y consultas del buscador, G-20). Esos tres no usan DOM y también los usa el servidor. Además, `trazabilidad.js` y `grafo.js` (reglas de «Huecos» y de la telaraña), `tipos.js` (el nombre en pantalla de cada tipo, G-21), `plantillas.js` (G-28), `captura.js` (el marcador del navegador, G-22) y `capturar.html` con `capturar.js`, la ventana que abre ese marcador |
 | `extraer.mjs` | Importa el chat de Teams (`--crudo` guarda los mensajes originales). Lee el tenant y la aplicación de Entra ID de `TELARANA_TENANT` y `TELARANA_CLIENT_ID` |
 | `enriquecer.mjs` | Trae la vista previa de los links (`--reintentar`, `--prueba <url>`) |
 | `unir.mjs` | Une duplicados y mensajes citados (`--aplicar`) |
 | `clasificar.mjs` | Clasifica la Bandeja por temas (`--aplicar`, `--muestra`) |
+| `semantica.mjs` | La búsqueda por significado, apagada por defecto (G-41): pide los vectores a un Ollama local, los guarda en `_semantica.json` y busca por parecido ([ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md)) |
 | `operaciones.mjs` | El diario de operaciones del servidor (G-05, G-06): anota antes de escribir lo que hará una operación de varios archivos, la revierte al arrancar si quedó a medias y guarda el historial con el que funciona «Deshacer» ([ADR 0018](adr/0018-diario-de-operaciones.md)) |
 | `respaldo.mjs` | Lo usan `unir`, `clasificar` y `enriquecer`: copia `recursos/` e `imagenes/` a `respaldos/<script>-<fecha>/` antes de escribir y se detiene si la copia falla (G-04). `TELARANA_RESPALDOS` cambia la carpeta |
 | `package.json` | Sin dependencias: declara que los `.js` son módulos ES y los comandos `npm start` y `npm test` |
-| `.gitignore`, `.gitattributes` | Lo que no entra al repositorio (`datos/`, `respaldos/`, `.playwright-cli/` y cualquier `_operaciones/`, también la del vault) y finales de línea LF, con PDF e imágenes como binarios |
-| `datos/` | `recursos/`, `imagenes/`, `archivos/` (PDF subidos), `_crudo/`, `_papelera/`, `_sincronizacion.json`, desde G-20 `_metacampos.json` (tipos) y `_vistas.json` (vistas guardadas), y desde G-05 `_operaciones/` (anotaciones en curso e historial de las últimas 50 operaciones). Se crean al usarlos |
+| `.gitignore`, `.gitattributes` | Lo que no entra al repositorio (`datos/`, `respaldos/`, `.playwright-cli/` y cualquier `_operaciones/`, `entrada/`, `_entrada-procesada/` o `_semantica.json`, también los del vault) y finales de línea LF, con PDF e imágenes como binarios |
+| `datos/` | `recursos/`, `imagenes/`, `archivos/` (PDF subidos), `_crudo/`, `_papelera/`, `_sincronizacion.json`, desde G-20 `_metacampos.json` (tipos) y `_vistas.json` (vistas guardadas), desde G-05 `_operaciones/` (anotaciones en curso e historial de las últimas 50 operaciones), desde G-23 `entrada/` y `_entrada-procesada/`, y desde G-41 `_semantica.json` (caché de vectores, solo con la búsqueda por significado encendida). Se crean al usarlos |
 | `ejemplos/` | Vault de ejemplo `proyecto-desde-cero/`: esta misma aplicación llevada como proyecto de software (visión, requisitos, ADR, Futuros, iteraciones). Es vivo (D-06): se edita con la aplicación y se versiona en git. `crear-ejemplo.mjs`, que lo creó con la API del servidor, ahora solo hace demostraciones en otra carpeta: se niega a escribir sobre el vault vivo, `datos/` o la raíz (G-12) |
 | `pruebas/` | Pruebas automáticas del servidor y de los scripts; `interfaz/` verifica la aplicación en un navegador |
 
@@ -140,8 +144,8 @@ El cuerpo es Markdown y puede incrustar otros recursos: `![[id|Título]]` (todo)
 
 ## Cómo se prueba
 
-- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 203 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`. `pruebas/ejemplo.test.mjs` genera un vault de demostración completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota (G-02). También comprueba que el script no puede escribir sobre el vault vivo (G-12).
-- **Interfaz:** `node pruebas/interfaz/preparar.mjs` copia los datos y da los pasos para correr 194 comprobaciones en Edge con playwright-cli ([detalle](../pruebas/interfaz/LEEME.md)). Última corrida: 2026-12-02 en la noche, con G-31, dos corridas sobre copias nuevas, 194 de 194 en las dos. Con G-05 y G-06, una corrida se colgó dentro de playwright-cli sin dar resultados, sin causa identificada. Desde G-09 ninguna comprobación espera un tiempo fijo. La copia lleva datos de prueba agregados (relleno en la Bandeja, un tema con recursos «por cercanía», una imagen en la papelera y una operación a medias que el servidor debe revertir al arrancar), así no depende de cómo estén los datos reales.
+- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 279 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`. `pruebas/ejemplo.test.mjs` genera un vault de demostración completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota (G-02). También comprueba que el script no puede escribir sobre el vault vivo (G-12).
+- **Interfaz:** `node pruebas/interfaz/preparar.mjs` copia los datos y da los pasos para correr 282 comprobaciones en Edge con playwright-cli ([detalle](../pruebas/interfaz/LEEME.md)). Última corrida: 2026-12-03, dos corridas sobre copias nuevas, 282 de 282 en las dos. La búsqueda por significado encendida (G-41) se verifica aparte con `significado.js` y un Ollama de prueba: 11 de 11 en dos corridas. Con G-05 y G-06, una corrida se colgó dentro de playwright-cli sin dar resultados, sin causa identificada. Desde G-09 ninguna comprobación espera un tiempo fijo. La copia lleva datos de prueba agregados (relleno en la Bandeja, un tema con recursos «por cercanía», una imagen en la papelera y una operación a medias que el servidor debe revertir al arrancar), así no depende de cómo estén los datos reales.
 - **Vault de ejemplo:** es vivo y no se regenera. Para abrirlo: `$env:TELARANA_DATOS="ejemplos\proyecto-desde-cero"; $env:TELARANA_PUERTO="4174"; node servidor.mjs`. `node ejemplos/crear-ejemplo.mjs` crea una demostración nueva en una carpeta temporal (la ruta y cómo abrirla, en el puerto 4175, salen al final); `--rehacer` solo vuelve a crear una carpeta que el script marcó con `.demo-telarana`.
 
 ### Flujo de una incrustación
@@ -238,7 +242,9 @@ Sin confirmar: si la sintaxis del buscador se descubre sola con el texto de ejem
 - **Vistas guardadas:** «Guardar como vista» guarda la búsqueda con un nombre (en todo, en un tema o dentro de otra vista). Queda en el árbol, en «Vistas», con su cantidad, y se recalcula al abrirla. Desde su lista se edita su nombre o su búsqueda, o se elimina; los recursos no se tocan (G-20, [ADR 0017](adr/0017-metacampos-con-tipo-y-vistas-guardadas.md)).
 - **Metacampos con tipo:** «Tipos de metacampos…», en el detalle, da a cada nombre un tipo (texto, número, fecha o lista) o se lo quita. Un valor que no calza se marca en el detalle, con el motivo, y el diálogo lista cuáles son; nada se reescribe ni se borra. Una lista sugiere sus valores al escribir (G-20).
 - **Selección en lote:** se marcan varios recursos y se agregan a un tema (existente o creado en el momento), se mueven del tema actual a otro, o se eliminan.
-- **Nuevo recurso:** link (avisa si la dirección ya existe y puede traer el título y la descripción de la página), nota, e imagen o PDF eligiendo, arrastrando o pegando el archivo. Se guarda en el tema abierto o en la Bandeja.
+- **Nuevo recurso:** link (avisa si la dirección ya existe y puede traer el título y la descripción de la página), apunte, e imagen o PDF eligiendo, arrastrando o pegando el archivo. Se guarda en el tema abierto o en la Bandeja. Un apunte puede partir de una plantilla: las plantillas son apuntes del tema «Plantillas», y si no hay se ofrecen las de ejemplo (ADR, historia, tarea y retrospectiva) (G-28). En pantalla el tipo `nota` se llama «apunte» y el tipo `texto` (lo de Teams), «mensaje»; «Notas» es siempre el cuerpo (G-21).
+- **Marcador del navegador:** desde la Bandeja (o Ctrl+K) se arrastra «Guardar en Telaraña» a la barra de favoritos. En cualquier página abre una ventana de la aplicación con el título y la dirección; nada se guarda hasta pulsar «Guardar», y va a la Bandeja. Si la dirección ya existe lo dice y lleva al recurso (G-22, [ADR 0008](adr/0008-seguridad-del-servidor-local.md) ampliado).
+- **Búsqueda por significado (experimento):** apagada por defecto. Encendida (`TELARANA_SEMANTICA=1`, con Ollama y `qwen3-embedding:0.6b` en el mismo computador), al buscar aparece «Por significado», que trae lo más parecido aunque no comparta palabras (G-41, [ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md)).
 - **Detalle:** título editable, link, imagen o PDF, vista previa de la página, padres, cómo lo clasificó el programa, metacampos libres y notas. Al pie, la ruta del archivo en la carpeta de datos abierta (`datos/` o la del vault de ejemplo). Queda fijo al desplazar la lista.
 - **Notas en Markdown:** se ven interpretadas (títulos, listas, citas, código, negrita, cursiva y links); «Editar notas» abre el cuadro de texto.
 - **Incrustaciones:** al escribir `![[` se elige un recurso y, si se quiere, una sección o un bloque; lo incrustado se ve en su lugar, de solo lectura, con «Abrir el original». Imágenes con medida y PDF con página y alto. Si el destino no existe o es circular, se ve un aviso. El detalle lista «Incrusta a» e «Incrustado en».
@@ -262,7 +268,7 @@ El detalle está en el [backlog](backlog.md). **Los bloques A, B, C, D y E está
 2. **Telaraña (bloque F):** pospuesta. Quien la retome debe pedir primero qué pregunta responde el grafo que el árbol no resuelva. *Actualización:* la pregunta la dio G-18 (la trazabilidad) y se construyó como G-19 el mismo día.
 3. **Plantillas de metacampos (D-04):** no se hacen; los metacampos siguen libres.
 
-La única decisión abierta de la primera versión (D-05) se tomó el 2026-12-02: `datos/` queda fuera de git. De la versión 2 quedan abiertas D-07 a D-10, más confirmar el alcance de la D-04; ver «Versión 2».
+La única decisión abierta de la primera versión (D-05) se tomó el 2026-12-02: `datos/` queda fuera de git. Las de la versión 2 (D-04, D-07 a D-10, el modelo de G-41 y el remoto de G-03) se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)); ver «Versión 2».
 
 Lo que no depende de decisiones y queda en manos del usuario:
 
@@ -300,84 +306,54 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre de la sesión del 2026-12-02 y 03. El historial está en `git log --oneline`; el último commit es `63d67b4` (G-35 y G-37). El árbol de trabajo queda limpio, en `main`.
+Estado al cierre de la sesión del 2026-12-03. El historial está en `git log --oneline`; el último commit es el que actualiza este plan, después de `3b71214` (G-41). El árbol de trabajo queda limpio, en `main`.
 
-**Ya no quedan historias que se puedan hacer sin una decisión del usuario.** Lo que sigue depende de las decisiones abiertas (D-04, D-07 a D-10 y el modelo de G-41), así que una sesión nueva empieza preguntándolas.
+**No quedan decisiones abiertas ni historias que se puedan construir sin el usuario.** Las decisiones de la versión 2 se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)) y se construyó lo que destrababan. Quedan G-03 y G-38, las dos en manos del usuario (abajo).
 
 **Para arrancar una sesión nueva**, basta con pedir:
 
-> Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md`. Pregúntame, en una sola ronda, las decisiones abiertas que destraban historias (empieza por la D-08, que destraba G-22), anota en el backlog y en un ADR lo que decida, y sigue con las historias que queden destrabadas, en el orden del backlog.
+> Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md`. Pregúntame cómo me fue con lo pendiente del usuario (el marcador, Ollama y el uso diario), anota en el backlog lo que falló y arréglalo, y revisa conmigo las decisiones que se tomaron sin preguntar.
 
-Si el usuario ya trae una decisión tomada, se salta la pregunta y se sigue con la historia que destraba. La sección tiene lo necesario; el detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
+Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
-**Cifras:** 263 pruebas con `node --test`, todas pasan. 257 de 257 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
+**Cifras:** 279 pruebas con `node --test`, todas pasan. 282 de 282 comprobaciones en Edge con `pruebas/interfaz/verificar.js` y 11 de 11 con `significado.js`, cada una en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual.
 
-**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-23 a G-27, G-29 a G-37, G-39 y G-40. G-13 está a medias: falta su criterio 2, que espera la D-07.
+**Hechas en la versión 2:** G-01, G-02, G-04 a G-13, G-15 a G-37, G-39 a G-41. Descartadas: G-14 y G-42. Pendientes: G-03 y G-38.
 
-**Hecho en la última sesión (2026-12-02, en la noche):**
+**Hecho en la última sesión (2026-12-03):**
 
 | Historia | Qué agregó | ADR | Commit |
 |---|---|---|---|
-| G-20 | Tipos de metacampos (texto, número, fecha, lista), filtros `clave:valor`, `>` y `<` en el buscador, y vistas guardadas en el árbol | [0017](adr/0017-metacampos-con-tipo-y-vistas-guardadas.md) | `8625343` |
-| G-05 y G-06 | Diario de operaciones (`operaciones.mjs`, `_operaciones/`): lo que se corta a mitad se revierte al arrancar; «Deshacer» persistente con la vista «Historial», que se niega si algo cambió después | [0018](adr/0018-diario-de-operaciones.md) | `a70fd35` |
-| G-29 | `modificado` en cada guardado; ordenar por «Modificado» y filtro «Sin tocar en más de» | [0004 ampliado](adr/0004-modelo-de-recurso-y-anidacion.md) | `34b7bac` |
-| G-31 | Fecha de revisión, vista «Hoy» (Bandeja, revisiones, 5 recursos sin tocar en 90 días) y repaso con «Revisada», «Sigue vigente» y «Archivar» | [0019](adr/0019-repaso-y-vista-hoy.md) | `900ebe5` |
-| G-24 | El servidor vigila `recursos/` (`fs.watch`) y la página pregunta cada 1,5 s: lo editado con otro editor se ve solo. Con las notas a medio editar, se avisa en vez de pisar | [0020](adr/0020-cambios-hechos-por-fuera.md) | `54a439f` |
-| G-25 | En el detalle de un recurso de la Bandeja, hasta 3 temas sugeridos con el porqué y «Poner aquí». Por reglas: el nombre del tema y sus 5 recursos más parecidos. Acierta el primero en el 59 % de los casos y alguno de los 3 en el 78 % | [0021](adr/0021-temas-sugeridos-por-reglas.md) | `fcecf3a` |
-| G-26 | «Ordenar de a uno» en la Bandeja y en «Hoy»: una tarjeta por recurso con vista previa, notas y temas sugeridos; «Poner aquí», otro tema, «Eliminar» o «Saltar» pasan al siguiente; al final, cuántos se ordenaron y cuántos se saltaron | — (usa la 0021) | `78555e3` |
-| G-33 | Si el servidor rechaza las notas (o no responde), el cuadro sigue abierto con lo escrito, el aviso y un recuadro dicen por qué, y «Reintentar» vuelve a enviarlas | — | `c66daf6` |
-| G-32 | Al eliminar o unir, lo que va a la papelera anota qué colgaba de él; al restaurarlo vuelve a colgar (lo movido mientras tanto conserva su tema nuevo). La papelera muestra «Contenía · N» | [0022](adr/0022-restaurar-con-lo-anidado.md) | `ccc8f74` |
-| G-34 | Al eliminar una opción o consecuencia, se pregunta si las consecuencias a las que solo se llega por ella van a la papelera o quedan «sin conectar» | — | `65c7eee` (con G-39 y G-40) |
-| G-39 | Recuadro «Métricas» en un tema o una vista: suma los metacampos numéricos y cuenta los de pocos valores («horas: 10,5 en total · estado: hecha 2 · pendiente 1») | — | `65c7eee` |
-| G-40 | «Exportar en Markdown» en el detalle de una decisión: notas, futuros, elección y descartes, con las incrustaciones resueltas como texto | — | `65c7eee` |
-| G-27 | Ctrl+K abre una paleta de acciones y recursos; `?` lista los atajos; atajos de una letra (`/ n b h t f o`, y `s` al ordenar) que no actúan dentro de un cuadro de texto | — | `ff60eeb` |
-| G-23 | Lo que se suelta en `datos/entrada/` llega a la Bandeja (imágenes, PDF, `.md` y `.txt`); el original queda en `_entrada-procesada/`; lo rechazado se queda y la Bandeja y «Hoy» dicen por qué | [0023](adr/0023-carpeta-de-entrada.md) | `b1a0e2e` |
-| G-30 | «Revisar enlaces» (en «Todos», la paleta o `node enlaces.mjs`) marca con fecha los links que no responden, sin borrarlos; «Guardar copia del texto» deja el texto de la página en el link, aparte de las notas; con las reglas de C-03 y G-07 | [0024](adr/0024-enlaces-rotos-y-copia-del-texto.md) | `bf2a72b` |
-| G-36 | En el lienzo de diseño, las pantallas 4 a 10 se titulan «Archivado: no refleja la aplicación» | — | `7312a4e` |
-| G-37 | Todos los colores, espacios, tamaños de letra, radios y fuentes salen de tokens en `:root`; modo oscuro que sigue al sistema; «Ver como: Tarjetas» con la imagen o la vista previa de cada recurso | [0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md) | `63d67b4` |
-| G-35 | Contraste WCAG AA medido en los dos temas (prueba de tokens y auditoría en el navegador en 9 pantallas), nombre en cada control, foco siempre visible (se corrigió el del campo de fecha) y el mapa de Futuros recorrido entero con el teclado | [0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md) | ídem |
+| — | Las decisiones D-04, D-07 a D-10, el modelo de G-41 y el remoto de G-03, preguntadas en una ronda. G-13 se cerró con su criterio 1; G-14 y G-42 se descartaron | [0026](adr/0026-decisiones-abiertas-de-la-version-2.md) | `2b82479` |
+| G-21 | El tipo `nota` se llama «apunte» y `texto`, «mensaje»; «Notas» queda para el cuerpo. Los archivos no cambian | [0026](adr/0026-decisiones-abiertas-de-la-version-2.md), [0010](adr/0010-papelera-creacion-y-subidas-desde-la-interfaz.md) | `02eb4e3` |
+| G-22 | Marcador «Guardar en Telaraña»: abre la ventana `/capturar`, que guarda en la Bandeja solo al pulsar «Guardar»; avisa si la dirección existe y lleva a ella (`/?abrir=<id>`) | [0008 ampliado](adr/0008-seguridad-del-servidor-local.md) | `d8712e6` |
+| G-28 | Plantillas de cuerpo: apuntes del tema «Plantillas»; «Plantilla» en «Nuevo apunte»; las cuatro de ejemplo a un clic | [0026](adr/0026-decisiones-abiertas-de-la-version-2.md) | `91de765` |
+| G-41 | Búsqueda por significado con `qwen3-embedding:0.6b` en un Ollama local, apagada por defecto; ficha «Por significado» en el buscador | [0027](adr/0027-busqueda-por-significado-con-ollama.md) | `3b71214` |
 
 **Pendiente del usuario antes de seguir usando la aplicación:**
 
-- **Reiniciar los servidores abiertos y recargar con Ctrl+F5, las dos cosas juntas:** el de `datos/` y el del vault en el 4174. Desde G-06 la respuesta de anidar cambió de forma: una página vieja con un servidor nuevo (o al revés) falla al anidar o mover. G-24 también lo pide: sin reiniciar, el servidor no vigila la carpeta y la página no se entera de nada.
+- **Reiniciar los servidores abiertos y recargar con Ctrl+F5, las dos cosas juntas:** el de `datos/` y el del vault en el 4174. Sin reiniciar, no existen `/capturar` (G-22) ni `/api/semantica`; una página nueva con un servidor viejo sigue funcionando, con la búsqueda por significado apagada.
+- **Probar el marcador de verdad (G-22):** Bandeja → «el marcador «Guardar en Telaraña»» → arrastrarlo a la barra de favoritos de Edge (Ctrl+Mayús+B la muestra) y pulsarlo en una página cualquiera. Se verificó corriendo su código en la página, porque el navegador manejado por script no tiene barra de favoritos. Si el navegador bloquea la ventana emergente, hay que permitirla para esa página.
+- **Probar la búsqueda por significado con el modelo real (G-41), si se quiere:** instalar Ollama, `ollama pull qwen3-embedding:0.6b` (unos 640 MB) y arrancar con `$env:TELARANA_SEMANTICA="1"; node servidor.mjs`. Se verificó con un Ollama de prueba; el modelo real no está instalado en este computador.
 - **Probar G-24 con un editor real:** abrir un `.md` de `datos/recursos/` en VS Code o el Bloc de notas, guardarlo y ver que la aplicación lo muestra sola. Se verificó con un script que escribe el archivo, no con un editor.
-- **Revisar las decisiones que se tomaron sin preguntar** (están en cada ADR):
-  - G-20: entre dos números, `:` es igualdad (`iteracion:3` no trae la 13); las vistas no tienen papelera.
-  - G-29: lo importado de Teams cuenta desde su fecha de origen, no desde la fecha del archivo; los filtros son de 30, 90 y 180 días y 1 año.
-  - G-31: la fecha de revisión vale para cualquier recurso; «Archivar» solo saca de «Hoy» (no oculta de las listas); la aplicación sigue abriendo en la Bandeja.
-  - G-24: la página pregunta cada 1,5 s (no eventos del servidor); solo se vigila `recursos/` (no los JSON de tipos y vistas, ni la papelera); lo editado por fuera no cambia `modificado`.
-  - G-25: un tema suma por su nombre y por sus 5 recursos más parecidos; el plural se quita desde 4 letras («APIs» es «api»), también en las sugerencias de evidencia; no hay «No sirve».
-  - G-26: «Eliminar» pide confirmar con el diálogo de siempre; la ronda se pierde al recargar la página (vuelve a la Bandeja); el buscador de arriba no cambia la ronda.
-  - G-32: también vale al restaurar el tema que se unió con otro; lo que «subió al padre del eliminado» pierde ese padre al volver; eliminar un tema cambia su `modificado`.
-  - G-39: las métricas se ven en cualquier tema o vista y respetan los filtros de la lista.
-  - G-27: cuáles son los atajos de una letra; Ctrl+K no hace nada con otro diálogo abierto.
-  - G-23: la carpeta es `datos/entrada/` y los originales van a `datos/_entrada-procesada/`; una nota toma el nombre del archivo como título; lo traído no va al historial.
-  - G-30: un 401, 403 o 429 no cuenta como roto; revisar no cambia `modificado`; la copia guarda hasta 100 000 caracteres en el mismo archivo.
-  - G-37: el tema oscuro sigue al sistema, sin interruptor propio; las alturas y anchos de los componentes siguen en cada regla.
-  - G-36: se archivaron las pantallas 4 a 10 en vez de redibujarlas; la 3 (Telaraña) todavía dice «pendiente».
+- **Revisar las decisiones que se tomaron sin preguntar** (están en cada ADR o en el backlog):
+  - G-21: las palabras «apunte» y «mensaje»; la telaraña usa A y M.
+  - G-22: la ventana se cierra sola 2,5 s después de guardar; el link va siempre a la Bandeja; la descripción sale de la página (`meta description` u `og:description`), sin que el servidor la consulte.
+  - G-28: una plantilla es un apunte que cuelga directo de un tema llamado «Plantillas»; con algo escrito, la plantilla va debajo; lo creado no hereda tema ni metacampos.
+  - G-41: apagada por defecto y encendida por variable de entorno, no desde la interfaz; hasta 30 resultados; una búsqueda por significado no se guarda como vista; la caché va en `_semantica.json`.
+  - De la sesión anterior siguen sin revisar: G-20 (`:` es igualdad entre números; las vistas no tienen papelera), G-29 (lo de Teams cuenta desde su fecha; filtros de 30, 90 y 180 días y 1 año), G-31 («Archivar» solo saca de «Hoy»), G-24 (pregunta cada 1,5 s; solo se vigila `recursos/`), G-25 (sin «No sirve»), G-26 (la ronda se pierde al recargar), G-32, G-39, G-27 (cuáles son los atajos), G-23 (`datos/entrada/`), G-30 (401, 403 y 429 no cuentan como roto), G-37 (sin interruptor de tema oscuro) y G-36 (la pantalla 3 del lienzo dice «pendiente»).
 
-**Siguiente:** ya no quedan historias sin decisiones pendientes que se puedan hacer solas. Lo que queda:
+**Siguiente:** no queda nada que construir sin el usuario.
 
-1. **G-03 · Integración continua:** necesita primero un repositorio remoto, que no existe. Crearlo y publicar el código es del usuario.
-2. **G-38 · Probar con material real:** un PDF escaneado o pesado, y una decisión real con muchas ramas. Es del usuario; se anota lo que falle.
-3. **G-41 · Búsqueda por significado:** su primer criterio es un ADR que elija el modelo local y cómo convive con el ADR 0007. Elegir el modelo (y aceptar descargarlo) es una decisión del usuario.
-4. Las bloqueadas por decisiones, abajo.
-
-**Decisiones abiertas que se le preguntan al usuario**, en este orden (opciones de la tabla «Decisiones que bloquean» del backlog):
-
-1. **D-08 · Cómo autoriza el servidor al marcador del navegador.** Destraba G-22, la única de prioridad A pendiente. La carpeta de entrada (G-23) ya captura archivos, pero un link todavía se captura a mano. Opciones: un token que solo el marcador conoce · una ventana de la aplicación que pide confirmar · copiar al portapapeles y pegar en la aplicación, sin tocar el ADR 0008.
-2. **D-07 · Hacia dónde va la fuente única entre `docs/` y el vault.** Destraba G-13 (criterio 2) y G-14. Opciones: el vault es la fuente y `docs/` se genera · `docs/` es la fuente y el vault la importa · la carpeta de datos del vault es `docs/`.
-3. **D-09 · Si `texto` y `nota` se unifican.** Destraba G-21. Opciones: unificar con respaldo previo · renombrar solo en la interfaz · dejar como está.
-4. **D-04 · Si «sin plantillas» incluye las plantillas de cuerpo.** Destraba G-28 (texto inicial de un ADR, una historia, una tarea o una retrospectiva).
-5. **D-10 · Si la aplicación acepta recursos desde el celular.** Destraba G-42. Opciones: no (como hoy) · por la red local con autenticación · por un servicio intermedio, que deja de ser solo local.
-6. **G-41 · Qué modelo local usar para buscar por significado**, y si se acepta descargarlo. Sin eso no se puede escribir el ADR que la historia pide primero.
-7. **G-03 · Si se crea un repositorio remoto** (y dónde) para la integración continua.
+1. **G-03 · Integración continua:** el usuario decidió no crear el remoto por ahora. Cuando exista, un pipeline que corra `node --test` sin instalar nada.
+2. **G-38 · Probar con material real:** un PDF escaneado o pesado, una decisión real con muchas ramas, el marcador y, si se instala Ollama, la búsqueda por significado. Se anota lo que falle.
+3. **Si la búsqueda por significado sirve:** decidir si se usa también para los temas sugeridos o la evidencia, lo que revisaría el ADR 0007 (otra decisión).
 
 **Reglas de trabajo que deben respetarse:**
 
-- **D-05:** `datos/` queda fuera de git, igual que `respaldos/`, `.playwright-cli/` y cualquier `_operaciones/`, `entrada/` o `_entrada-procesada/` (también las del vault).
+- **D-05:** `datos/` queda fuera de git, igual que `respaldos/`, `.playwright-cli/` y cualquier `_operaciones/`, `entrada/`, `_entrada-procesada/` o `_semantica.json` (también los del vault).
 - **D-06:** el vault `ejemplos/proyecto-desde-cero` es vivo. Se edita con la API del servidor (puerto 4174) y nunca se regenera; `crear-ejemplo.mjs` solo hace demostraciones en otra carpeta. Si cambia el título de un recurso, se renombra su archivo con `git mv` y después se llama a `/api/recargar`.
-- **Código con barras invertidas:** no se inserta con un script por heredoc de Git Bash (las regex llegaron sin sus barras invertidas); se usa la herramienta de edición, y después `node --check`.
+- **Código con barras invertidas:** no se inserta con un script por heredoc de Git Bash (las regex llegaron sin sus barras invertidas; volvió a pasar el 2026-12-03, aun con el heredoc entre comillas); se usa la herramienta de edición, o un script escrito con ella en un archivo, y después `node --check`.
 - **Texto con tildes por la API:** con `fetch` de Node, no con `curl` de Git Bash, que lo envía sin UTF-8. Al terminar, se comprueba que ningún archivo tenga «�». Hay uno a propósito en `docs/backlog.md`, dentro de la cita del tropiezo con curl, y otro en esta misma regla.
 - **Markdown desde la consola:** no se escribe texto con comillas invertidas dentro de un `node -e "…"` ni de un heredoc de Git Bash: el shell las toma como sustitución de comandos y borra lo que encierran (le pasó al backlog de G-31). Para editar documentos se usa la herramienta de edición, o se escribe el texto en un archivo y un script lo inserta.
 - **Una prueba que ejecuta un script** le pasa el entorno con `{ env: { ...process.env, TELARANA_DATOS, TELARANA_RESPALDOS } }`, las dos en una carpeta temporal. En G-08, un `env` sin envolver hizo correr `clasificar.mjs --aplicar` sobre `datos/`. El respaldo automático lo permitió deshacer.
@@ -411,5 +387,7 @@ Si el usuario ya trae una decisión tomada, se salta la pregunta y se sigue con 
 - **Sin framework puede no alcanzar para lo que viene:** el árbol de Futuros y el grafo se hicieron a mano ([ADR 0002](adr/0002-sin-framework-ni-dependencias.md), [ADR 0016](adr/0016-telarana-grafo-a-mano.md)). La disposición radial del grafo no evita todos los cruces: si con el uso se lee mal un vecindario grande, se reabre la D-03.
 - **El buscador tiene sintaxis desde G-20.** `nombre:valor` filtra solo si el nombre es un metacampo que existe; si no, se busca como texto. Un nombre con espacios no se puede filtrar. Las vistas guardadas no tienen papelera ni «Deshacer»: eliminar una pide confirmación y no toca los recursos ([ADR 0017](adr/0017-metacampos-con-tipo-y-vistas-guardadas.md)).
 - **Las sugerencias comparan palabras, no significados:** no encuentran sinónimos ni traducciones, y una etapa o un recurso con un título genérico traen sugerencias flojas. Los temas sugeridos (G-25) aciertan el primero en el 59 % de los casos medidos; cuando la única palabra en común es «pruebas», las 3 sugerencias pueden ser temas de pruebas parecidos ([ADR 0021](adr/0021-temas-sugeridos-por-reglas.md)). Lo ocultado con «No sirve» vuelve al recargar la página.
-- **Decisiones pendientes del usuario:** si usará la aplicación en más de un computador, y las de la versión 2 (D-07 a D-10).
+- **Decisiones pendientes del usuario:** si usará la aplicación en más de un computador. Las de la versión 2 se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)).
+- **El marcador depende del navegador:** necesita el servidor abierto y que la ventana emergente no se bloquee. Lo guarda la ventana de la aplicación, así que una página no puede crear recursos por su cuenta; si el servidor cambia de puerto, hay que volver a arrastrar el marcador (G-22).
+- **La búsqueda por significado no se probó con el modelo real:** solo con un Ollama de prueba que entiende unos sinónimos. Con unos 700 recursos, la primera vez tarda minutos; si el modelo no ayuda en español, se apaga y nada cambia ([ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md)).
 - **`datos/` está fuera de git (D-05):** sus únicas copias son las de `respaldos/`. Desde G-04, los scripts que escriben las hacen solos; lo que se cambia desde la interfaz no se respalda, solo va a la papelera al eliminar.
