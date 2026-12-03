@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import path from 'node:path';
-import { direccionLocal, textoDe, consultaDe, parecido, MODELO } from '../semantica.mjs';
+import { direccionLocal, textoDe, consultaDe, documentoDe, parecido, MODELO } from '../semantica.mjs';
 import { arrancar, ejemplo } from './ayuda.mjs';
 import { vectorDe } from './interfaz/ollama-de-prueba.mjs';
 
@@ -42,6 +42,10 @@ test('el texto de un recurso y la consulta con la instrucción de Qwen3', () => 
     '¿Dónde guardar?\nTipo: decisión\nOpciones y consecuencias: SQLite; Archivos Markdown');
   assert.match(consultaDe(' coche '), /^Instruct: .+\nQuery: coche$/);
   assert.equal(consultaDe(' coche ', 'bge-m3'), 'coche', 'la instrucción es solo de Qwen3-Embedding');
+  assert.equal(consultaDe('coche', 'snowflake-arctic-embed2'), 'query: coche');
+  assert.equal(consultaDe('coche', 'embeddinggemma:latest'), 'task: search result | query: coche');
+  assert.equal(documentoDe('Título\nTipo: apunte\nNotas', 'embeddinggemma'), 'title: Título | text: Tipo: apunte\nNotas');
+  assert.equal(documentoDe('Título\nNotas', 'qwen3-embedding:4b'), 'Título\nNotas', 'Qwen3 no lleva prefijo en el recurso');
   assert.equal(parecido([1, 0], [1, 0]), 1);
   assert.equal(parecido([1, 0], [0, 1]), 0);
 });

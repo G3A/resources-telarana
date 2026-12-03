@@ -36,8 +36,18 @@ export function textoDe(r) {
   return partes.map(limpio).filter(Boolean).join('\n').slice(0, MAX_TEXTO);
 }
 
-// La instrucción es de Qwen3-Embedding; otros modelos (bge-m3, por ejemplo) reciben la consulta tal cual.
-export const consultaDe = (q, modelo = MODELO) => (/^qwen3-embedding/i.test(modelo) ? INSTRUCCION : '') + String(q).trim();
+// Cada familia de modelos pide su propio prefijo, según su ficha oficial (consultada el 2026-12-03):
+// Qwen3-Embedding, una instrucción solo en la consulta; Arctic Embed 2, «query: » en la consulta; EmbeddingGemma, un
+// prefijo en la consulta y otro con el título en el recurso. Los demás (bge-m3, por ejemplo) reciben el texto tal cual.
+const PREFIJOS = [
+  { modelo: /^qwen3-embedding/i, consulta: INSTRUCCION },
+  { modelo: /arctic-embed2|arctic-embed-[lm]-v2/i, consulta: 'query: ' },
+  { modelo: /^embeddinggemma/i, consulta: 'task: search result | query: ',
+    documento: (texto) => { const [titulo, ...resto] = texto.split('\n'); return `title: ${titulo || 'none'} | text: ${resto.join('\n') || titulo}`; } },
+];
+const prefijosDe = (modelo) => PREFIJOS.find((p) => p.modelo.test(String(modelo))) ?? {};
+export const consultaDe = (q, modelo = MODELO) => (prefijosDe(modelo).consulta ?? '') + String(q).trim();
+export const documentoDe = (texto, modelo = MODELO) => (prefijosDe(modelo).documento ?? ((t) => t))(texto);
 const huella = (texto) => createHash('sha1').update(texto).digest('hex');
 const aBase64 = (v) => Buffer.from(Float32Array.from(v).buffer).toString('base64');
 const deBase64 = (b) => { const buf = Buffer.from(b, 'base64'); return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4); };
@@ -99,7 +109,7 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
         try {
           for (let i = 0; i < faltan.length; i += TANDA) {
             const tanda = faltan.slice(i, i + TANDA);
-            const vectores = await embeber(tanda.map((r) => r.texto));
+            const vectores = await embeber(tanda.map((r) => documentoDe(r.texto, modelo)));
             tanda.forEach((r, j) => cache.set(r.id, { huella: r.huella, vector: Float32Array.from(vectores[j]) }));
             estado.indexados += tanda.length;
             cambio = true;

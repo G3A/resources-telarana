@@ -1158,7 +1158,19 @@ Con el modelo real se probó el 2026-12-03, en Docker (`ollama/ollama:0.40.1`, c
 | Indexar 114 recursos | 142 s | 295 s |
 | Cada consulta | unos 340 ms | entre 0,1 y 10 s |
 
-Se complementan: `bge-m3` acierta las tres abstractas que fallaba Qwen3 (todas en el primer o segundo puesto) y falla en el grafo, la base de datos relacional, la IA y las conversaciones de Microsoft. El valor por defecto sigue siendo Qwen3 hasta probar con `datos/`. 1 prueba nueva y una comprobación más (otro modelo, sin la instrucción; la suite tiene 288). Una de las pruebas de la mejora anterior fallaba a veces con el equipo cargado: esperaba que el contador cuadrara y no que la decisión se recalculara con sus etapas; ahora espera eso (5 corridas seguidas sin fallas).
+Se complementan: `bge-m3` acierta las tres abstractas que fallaba Qwen3 (todas en el primer o segundo puesto) y falla en el grafo, la base de datos relacional, la IA y las conversaciones de Microsoft. El valor por defecto sigue siendo Qwen3 hasta probar con `datos/`.
+
+**Cinco modelos comparados el mismo día**, a pedido del usuario. Cada familia recibe ahora el prefijo de su ficha oficial (ver el [ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md)). Con las mismas 10 consultas:
+
+| Modelo | Tamaño | Entre los 3 primeros | En el primer puesto | Indexar 114 recursos | Cada consulta |
+|---|---|---|---|---|---|
+| `embeddinggemma` | 621 MB | **9 de 10** | **8** | **50 s** | **unos 100 ms** |
+| `qwen3-embedding:4b` | 2,5 GB | 9 de 10 | 5 | 924 s | de 1 a 2,8 s |
+| `snowflake-arctic-embed2` | 1,2 GB | 8 de 10 | 2 | 272 s | de 0,2 a 3,6 s |
+| `qwen3-embedding:0.6b` (por defecto) | 639 MB | 7 de 10 | 3 | 142 s | unos 340 ms |
+| `bge-m3` | 1,2 GB | 6 de 10 | 5 | 295 s | de 0,1 a 10 s |
+
+`embeddinggemma` acierta tanto las consultas abstractas como las técnicas, y es el más rápido. Queda para el usuario decidir si pasa a ser el modelo por defecto. 1 prueba nueva y una comprobación más (otro modelo, sin la instrucción; la suite tiene 288). Una de las pruebas de la mejora anterior fallaba a veces con el equipo cargado: esperaba que el contador cuadrara y no que la decisión se recalculara con sus etapas; ahora espera eso (5 corridas seguidas sin fallas).
 
 **Falta del usuario:** decidir con el uso, sobre `datos/`, si el experimento sirve. La primera indexación de unos 680 recursos tomaría unos 14 minutos en esta GPU.
 
