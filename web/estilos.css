@@ -244,6 +244,12 @@ button.enlace.mencion { vertical-align: baseline; }
 .reemplazo-aviso { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0; padding: 6px 10px; border: 1px solid #E3C56B; border-left: 3px solid #B8860B; border-radius: 8px; background: #FFF4D6; color: #5C4400; font-size: 13px; }
 .historial { padding: 6px 0; border-top: 1px dashed var(--borde2); }
 
+/* G-30: enlaces que no responden y copia del texto de la página. */
+.enlace-roto { align-self: flex-start; padding: 0 6px; border: 1px solid #E0A3A3; border-radius: 6px; background: #FBEAEA; color: #5C1010; font-size: 12px; font-weight: 600; }
+.enlace-roto-detalle { padding: 4px 10px; border-left: 3px solid #8A1C1C; background: #FBEAEA; color: #5C1010; font-size: 13px; overflow-wrap: anywhere; }
+.copia-pagina summary { cursor: pointer; }
+.copia-texto { margin: 6px 0 0; padding: 8px 10px; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--borde); border-radius: 6px; background: var(--fondo); font-family: inherit; font-size: 13px; }
+
 /* G-23: lo que quedó en la carpeta de entrada sin traer. */
 .entrada-rechazados { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; padding: 8px 10px; border: 1px solid #E3C56B; border-left: 3px solid #B8860B; border-radius: 8px; background: #FFF4D6; color: #5C4400; font-size: 13px; overflow-wrap: anywhere; }
 .entrada-rechazados ul { margin: 0; padding-left: 18px; }

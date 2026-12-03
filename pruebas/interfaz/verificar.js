@@ -1823,6 +1823,46 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  await seccion('G-30 · Enlaces rotos y copia del texto', async () => {
+    const parcharRecurso = (id, cuerpo) => page.evaluate(async ([i, c]) => (await fetch(`/api/recursos/${i}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [id, cuerpo]);
+    const roto = await pedir('/api/recursos', { tipo: 'link', url: 'https://ejemplo-g30.invalid/ya-no-esta', titulo: 'Link G30 roto' });
+    const sano = await pedir('/api/recursos', { tipo: 'link', url: 'https://example.com/', titulo: 'Link G30 example' });
+    await recargar();
+    await nodo('Todos').click();
+    ok('G-30.1 «Revisar enlaces» está en «Todos»', await page.locator('#lista [data-revisar-enlaces]').isVisible());
+    // La marca la escribe el «otro editor», como lo haría el script `node enlaces.mjs`: la revisión real consulta internet.
+    const hoy = await page.evaluate(() => new Date().toISOString().slice(0, 10));
+    await parcharRecurso(roto.id, { metacampos: { poner_campo: JSON.stringify({ enlace_revisado: { fecha: hoy, roto: true, motivo: 'respondió 404' } }) } });
+    const ficha = page.locator('#lista .ficha', { hasText: /^No responden · \d+$/ });
+    await ficha.waitFor({ timeout: 8000 });
+    await ficha.click();
+    const fila = page.locator('#lista .fila', { hasText: 'Link G30 roto' });
+    ok('G-30.1 los links que no responden se filtran y se marcan en la lista, sin borrarse', (await fila.count()) === 1 && /No responde/.test(await fila.locator('.enlace-roto').textContent())
+      && (await todos()).some((r) => r.id === roto.id));
+    await fila.locator('.abrir').click();
+    await detalleListo();
+    const marca = await page.locator('#detalle .enlace-roto-detalle').textContent();
+    ok('G-30.1 el detalle dice por qué no responde y la fecha de la revisión', marca.includes('respondió 404') && marca.includes(`revisado el ${hoy}`) && /se conserva/.test(marca), marca);
+    await ficha.click(); // quita el filtro
+
+    // La copia del texto (depende de internet, como C-03.1).
+    await abrirEnTodos('Link G30 example');
+    await page.locator('#detalle').getByRole('button', { name: 'Guardar copia del texto' }).click();
+    const copia = page.locator('#detalle details.copia-pagina');
+    await copia.waitFor({ timeout: 20000 });
+    await copia.locator('summary').click();
+    const texto = await copia.locator('.copia-texto').textContent();
+    const enDisco = await page.evaluate(async (i) => (await (await fetch(`/api/recursos/${i}`)).json()), sano.id);
+    ok('G-30.2 «Guardar copia del texto» guarda el texto de la página aparte de las notas (depende de internet)', /Example Domain/.test(texto) && enDisco.copiaPagina?.texto === texto && enDisco.cuerpo.trim() === '', `${texto.length} caracteres`);
+    ok('G-30.2 el botón pasa a «Actualizar la copia»', await page.locator('#detalle').getByRole('button', { name: 'Actualizar la copia' }).isVisible());
+
+    await buscar('');
+    await pedir('/api/eliminar', { ids: [roto.id, sano.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => /G30/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

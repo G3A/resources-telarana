@@ -101,7 +101,7 @@ let esquema = { tipos: {}, vistas: [], errores: {} }; // tipos de metacampos y v
 let conocidas = new Set(); // nombres de metacampo (en forma plana) que el buscador toma como filtro
 const consultas = new Map(); // texto plano de una búsqueda → su interpretación; se vacía al cambiar los nombres conocidos
 const sugerenciasOcultas = new Map(); // id de una etapa → ids que el usuario marcó «No sirve»; dura hasta recargar la página
-const estado = { nodo: 'bandeja', detalle: null, enPapelera: null, editando: null, texto: '', tipo: '', soloCercania: false, plataforma: '', enTodo: true, modoLote: 'agregar', comoLista: false, vistaFuturos: 'mapa', pagina: 1, porPagina: tamanoGuardado(), orden: ordenGuardado(), sinTocar: 0 };
+const estado = { nodo: 'bandeja', detalle: null, enPapelera: null, editando: null, texto: '', tipo: '', soloCercania: false, soloRotos: false, plataforma: '', enTodo: true, modoLote: 'agregar', comoLista: false, vistaFuturos: 'mapa', pagina: 1, porPagina: tamanoGuardado(), orden: ordenGuardado(), sinTocar: 0 };
 const nombreTipo = (t) => ({ decision: 'decisión', opcion: 'opción' })[t] ?? t;
 const marcados = new Set();
 const marcadosPapelera = new Set(); // nombres de archivo dentro de la papelera
@@ -229,6 +229,7 @@ function irANodo(id) {
   estado.nodo = id;
   estado.pagina = 1;
   estado.soloCercania = false;
+  estado.soloRotos = false;
   estado.sinTocar = 0;
   estado.plataforma = '';
   estado.tipo = '';
@@ -1534,9 +1535,11 @@ function pintarLista() {
   const vieneDe = (r) => (esTema && !r.padres.includes(estado.nodo) ? r.padres.filter((p) => dentro.has(p)).map((p) => porId.get(p).titulo) : []);
   const porCercania = base.filter((r) => r.clasificadoPor === 'cercania').length;
   if (!porCercania) estado.soloCercania = false;
+  const rotos = base.filter((r) => r.enlace?.roto).length; // G-30: links que no respondieron en la última revisión
+  if (!rotos) estado.soloRotos = false;
   if (estado.plataforma && !base.some((r) => plataformaDe(r) === estado.plataforma && coincide(r, q))) estado.plataforma = '';
   const visibles = base
-    .filter((r) => (!estado.tipo || r.tipo === estado.tipo) && (!estado.plataforma || plataformaDe(r) === estado.plataforma) && (!estado.soloCercania || r.clasificadoPor === 'cercania') && enRama(r) && coincide(r, q)
+    .filter((r) => (!estado.tipo || r.tipo === estado.tipo) && (!estado.plataforma || plataformaDe(r) === estado.plataforma) && (!estado.soloCercania || r.clasificadoPor === 'cercania') && (!estado.soloRotos || r.enlace?.roto) && enRama(r) && coincide(r, q)
       && (!estado.sinTocar || tocadoDe(r) < sinTocarDesde(estado.sinTocar)))
     .sort(estado.orden === 'modificado' ? (a, b) => tocadoDe(b).localeCompare(tocadoDe(a)) : (a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
   const tipos = [...new Set(base.map((r) => r.tipo))].sort();
@@ -1549,6 +1552,7 @@ function pintarLista() {
     ficha('Todos', !estado.tipo, () => { estado.tipo = ''; estado.pagina = 1; pintarLista(); }),
     ...tipos.map((t) => ficha(nombreTipo(t), estado.tipo === t, () => { estado.tipo = t; estado.pagina = 1; pintarLista(); })),
     porCercania ? ficha(`Clasificados por cercanía · ${porCercania}`, estado.soloCercania, () => { estado.soloCercania = !estado.soloCercania; estado.pagina = 1; pintarLista(); }) : null,
+    rotos ? ficha(`No responden · ${rotos}`, estado.soloRotos, () => { estado.soloRotos = !estado.soloRotos; estado.pagina = 1; pintarLista(); }) : null,
   );
   const elegirRama = (id) => () => { estado.enSubtema = estado.enSubtema === id ? '' : id; estado.pagina = 1; pintarLista(); };
   const cuantosEn = (cumple) => base.filter((r) => cumple(r) && coincide(r, q)).length;
@@ -1631,6 +1635,7 @@ function pintarLista() {
     h('span', { class: 'tipo', title: nombreTipo(r.tipo) }, nombreTipo(r.tipo)),
     h('button', { class: 'abrir', type: 'button', onclick: () => abrirDetalle(r.id) }, h('span', { class: 'titulo' }, r.titulo || '(sin título)'),
       vieneDe(r).length ? h('span', { class: 'en-subtema' }, `› ${vieneDe(r).join(' · ')}`) : null,
+      r.enlace?.roto ? h('span', { class: 'enlace-roto', title: `${r.enlace.motivo ?? 'No respondió'} · revisado el ${r.enlace.fecha}` }, 'No responde') : null,
       r.extracto && r.extracto !== r.titulo ? h('span', { class: 'nota' }, r.extracto) : null),
     h('span', { class: 'dato' }, r.url ? dominio(r.url) : ''),
     estado.orden === 'modificado'
@@ -1663,6 +1668,7 @@ function pintarLista() {
         vista ? h('button', { type: 'button', onclick: () => pedirEditarVista(vista) }, 'Editar la vista') : null,
         vista ? h('button', { type: 'button', class: 'peligro', onclick: () => pedirEliminarVista(vista) }, 'Eliminar la vista') : null,
         estado.nodo === 'bandeja' && !enTodo && base.length ? h('button', { type: 'button', class: 'principal', onclick: () => empezarOrden() }, 'Ordenar de a uno') : null,
+        estado.nodo === 'todos' && !q ? botonRevisarEnlaces() : null,
         mostrados.length ? h('button', { type: 'button', onclick: () => { for (const r of mostrados) marcados.add(r.id); pintarLista(); } }, 'Seleccionar esta página') : null,
         enTema && decision ? h('button', { type: 'button', onclick: () => { estado.comoLista = false; pintarLista(); } }, 'Ver futuros') : null,
         enTema ? h('button', { type: 'button', onclick: () => abrirDetalle(estado.nodo) }, decision ? 'Ver la decisión' : 'Ver este tema') : null,
@@ -1675,6 +1681,68 @@ function pintarLista() {
     ...(filas.length ? filas : [h('div', { class: 'vacio' }, base.length ? 'Ningún recurso coincide con el filtro.' : 'Aquí no hay recursos todavía.')]),
     paginador,
   );
+}
+
+// ---------- Enlaces rotos y copia del texto (G-30, ADR 0024) ----------
+
+let revisionEnlaces = null; // { hechos, total } mientras dura una revisión pedida desde esta página
+
+function botonRevisarEnlaces() {
+  const r = revisionEnlaces;
+  return h('button', { type: 'button', 'data-revisar-enlaces': '', disabled: Boolean(r), onclick: () => revisarEnlaces() },
+    r ? `Revisando enlaces… ${r.hechos} de ${r.total}` : 'Revisar enlaces');
+}
+
+// Pide la revisión y pregunta cada segundo cómo va. Las marcas llegan solas a la lista (G-24); al final se avisa.
+const revisarEnlaces = intentar(async () => {
+  if (revisionEnlaces) return;
+  const { total } = await api('/api/enlaces/revisar', 'POST', {});
+  revisionEnlaces = { hechos: 0, total };
+  avisar(`Revisando ${total} enlaces. Puede tardar unos minutos; se puede seguir usando la aplicación.`);
+  pintarLista();
+  try {
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const estadoRevision = await api('/api/enlaces/revision');
+      revisionEnlaces = { hechos: estadoRevision.hechos, total: estadoRevision.total };
+      const boton = document.querySelector('[data-revisar-enlaces]');
+      if (boton) boton.textContent = `Revisando enlaces… ${estadoRevision.hechos} de ${estadoRevision.total}`;
+      if (estadoRevision.enCurso) continue;
+      if (estadoRevision.error) throw new Error(`La revisión de enlaces falló: ${estadoRevision.error}`);
+      const otros = estadoRevision.omitidos ? ` ${estadoRevision.omitidos} no se consultaron (internos o con sesión).` : '';
+      avisar(`Revisión terminada: ${estadoRevision.revisados} ${estadoRevision.revisados === 1 ? 'enlace revisado' : 'enlaces revisados'}, ${estadoRevision.rotos} no ${estadoRevision.rotos === 1 ? 'responde' : 'responden'}.${otros}`);
+      break;
+    }
+  } finally {
+    revisionEnlaces = null;
+    recursos = await api('/api/recursos');
+    reindexar();
+    pintar();
+  }
+});
+
+// En el detalle de un link: cómo le fue en la última revisión y la copia de su texto (G-30).
+function seccionDeEnlace(r, alCambiar) {
+  if (r.tipo !== 'link' || !r.url || !/^https?:\/\//i.test(r.url)) return null;
+  const guardarCopia = intentar(async (boton) => {
+    boton.disabled = true;
+    boton.textContent = 'Trayendo la página…';
+    try {
+      const nuevo = await api(`/api/recursos/${encodeURIComponent(r.id)}/copia`, 'POST', {});
+      alCambiar(nuevo);
+      avisar('Copia del texto guardada.', false, deshacer(nuevo.operacion, 'Se quitó la copia del texto.'));
+    } finally { if (boton.isConnected) { boton.disabled = false; boton.textContent = r.copiaPagina ? 'Actualizar la copia' : 'Guardar copia del texto'; } }
+  });
+  const c = r.copiaPagina;
+  return h('section', { class: 'seccion' }, h('h2', {}, 'La página'),
+    r.enlace ? (r.enlace.roto
+      ? h('div', { class: 'enlace-roto-detalle' }, `No responde: ${r.enlace.motivo ?? 'sin motivo'} · revisado el ${r.enlace.fecha}. El link se conserva.`)
+      : h('span', { class: 'tenue' }, `Respondió en la revisión del ${r.enlace.fecha}.`)) : h('span', { class: 'tenue' }, 'Todavía no se revisó si responde: «Revisar enlaces» está en «Todos».'),
+    c ? h('details', { class: 'copia-pagina' },
+      h('summary', {}, `Copia del texto · ${hora(c.fecha)} · ${c.texto.length.toLocaleString('es')} caracteres`),
+      h('pre', { class: 'copia-texto' }, c.texto)) : null,
+    h('div', {}, h('button', { type: 'button', onclick: (e) => guardarCopia(e.currentTarget) }, c ? 'Actualizar la copia' : 'Guardar copia del texto')),
+    h('span', { class: 'tenue' }, 'La copia queda en el recurso, aparte de tus notas. No se consultan direcciones internas ni sitios que piden iniciar sesión.'));
 }
 
 // ---------- Temas sugeridos (G-25, ADR 0021) ----------
@@ -2035,6 +2103,7 @@ async function componerDetalle(caja) {
     r.vistaPrevia && (r.vistaPrevia.descripcion || r.vistaPrevia.titulo) ? seccion(`Vista previa${r.vistaPrevia.sitio ? ` · ${r.vistaPrevia.sitio}` : ''}`,
       r.vistaPrevia.titulo && r.vistaPrevia.titulo !== r.titulo ? h('strong', {}, r.vistaPrevia.titulo) : null,
       r.vistaPrevia.descripcion ? h('div', {}, r.vistaPrevia.descripcion) : null) : null,
+    seccionDeEnlace(r, (nuevo) => { actualizar(nuevo); pintar(); refrescarHistorial().catch(() => {}); }),
     ...seccionesDeFuturos,
     sirveDe.length ? seccion(`Es evidencia de · ${sirveDe.length}`, h('div', { class: 'relaciones' },
       ...sirveDe.map((x) => h('div', { class: 'relacion' }, h('span', { class: 'tenue' }, SENTIDOS[x.sentido]), abrir(x.etapa))))) : null,
@@ -2160,6 +2229,7 @@ const ACCIONES_PALETA = [
   { id: 'ir-historial', nombre: 'Ir a «Historial»', clave: 'deshacer operaciones', hacer: () => irANodo('historial') },
   { id: 'ir-papelera', nombre: 'Ir a la Papelera', clave: 'eliminados restaurar', hacer: () => irANodo('papelera') },
   { id: 'recargar', nombre: 'Recargar datos', clave: 'leer archivos', hacer: () => $('recargar').click() },
+  { id: 'revisar-enlaces', nombre: 'Revisar enlaces', clave: 'rotos links comprobar', hacer: () => { irANodo('todos'); revisarEnlaces(); } },
   { id: 'atajos', nombre: 'Ver los atajos de teclado', clave: 'ayuda teclas', hacer: () => mostrarAtajos() },
 ];
 

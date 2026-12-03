@@ -15,6 +15,7 @@ import { CLASES, SENTIDOS, VINCULOS, esEtapa, relacionesValidas, alcanza, futuro
 import { limpiarDefinicion, plano, comoFecha } from './web/metacampos.js';
 import { crearDiario } from './operaciones.mjs';
 import { exportarDecision } from './web/exportar.js';
+import { comprobarEnlace, copiaDeLaPagina, revisarTodos, marcaDeRevision, MAX_TEXTO } from './enlaces.mjs';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(RAIZ, 'web');
@@ -24,6 +25,8 @@ const MAX_SUBIDA = 20 * 1024 * 1024;
 // Se fijan en iniciar(): así las pruebas arrancan el servidor sobre una carpeta temporal y un puerto libre.
 let DATOS, DIR_RECURSOS, DIR_IMAGENES, DIR_ARCHIVOS, DIR_PAPELERA, DIR_ENTRADA, DIR_PROCESADA, ARCH_TIPOS, ARCH_VISTAS, PUERTO;
 let obtenerVista = obtenerVistaPrevia;
+let comprobar = comprobarEnlace, traerCopia = copiaDeLaPagina; // G-30; las pruebas los reemplazan para no salir a internet
+let encolar = (tarea) => tarea(); // la cola de escrituras de iniciar(), para las rutas que esperan a internet fuera de ella
 let diario; // operaciones de varios archivos: recuperación al arrancar y «Deshacer» persistente (G-05, G-06, ADR 0018)
 let recuperadas = []; // lo que el último arranque encontró a medias y qué hizo con ello
 let fallaSimulada = null; // solo pruebas: (nombre de archivo) → true para simular un error al escribirlo o moverlo
@@ -103,6 +106,7 @@ function resumen(r) {
     archivado: typeof c.archivado === 'string' && c.archivado ? c.archivado : null,
     repasos: repasosDe(c),
     clasificadoPor: typeof c.clasificado_por === 'string' ? c.clasificado_por : null,
+    enlace: enlaceRevisadoDe(c), // G-30: la última revisión del link, si la hubo
     // Destinos de sus ![[...]] tal como están escritos; la interfaz decide a qué recurso apunta cada uno.
     incrusta: [...new Set(incrustacionesDe(r.cuerpo).map((ref) => ref.destino))],
     menciona: [...new Set(mencionesDe(r.cuerpo).map((ref) => ref.destino))], // links simples [[...]] (G-16)
@@ -328,11 +332,12 @@ const rutaMd = (r) => rutaVisible(path.join(DIR_RECURSOS, r.archivoMd));
 
 // Toda escritura de un recurso desde la aplicación pasa por aquí y registra cuándo (G-29). «Deshacer» no pasa por aquí:
 // devuelve el archivo exacto, con la fecha de modificación que tenía.
-async function guardar(r, dir = DIR_RECURSOS) {
+// «tocar: false» conserva la fecha de modificación: lo usa la revisión de enlaces (G-30), que no es un cambio del usuario.
+async function guardar(r, dir = DIR_RECURSOS, { tocar = true } = {}) {
   if (fallaSimulada?.(r.archivoMd)) throw new Error(`Falla simulada al escribir ${r.archivoMd}`);
   const enRecursos = dir === DIR_RECURSOS;
   if (enRecursos) await exigirSinCambiosPorFuera(r); // G-24.2: no pisar lo que otro programa acaba de guardar
-  r.campos.modificado = new Date().toISOString();
+  if (tocar) r.campos.modificado = new Date().toISOString();
   const destino = path.join(dir, r.archivoMd);
   const temporal = `${destino}.${randomBytes(4).toString('hex')}.tmp`;
   const texto = escribirRecurso(r);
@@ -759,6 +764,78 @@ async function prepararSubida(bytes, { nombre, titulo, padre }) {
     archivo: `${real.tipo === 'pdf' ? 'archivos' : 'imagenes'}/${archivo}`, hash, padres, metacampos: {}, creado,
   };
   return { campos, bloques: {}, sueltas: [], cuerpo: `![[${archivo}]]`, archivoMd: `${nombreSeguro(campos.titulo)} (${id.slice(-6)}).md` };
+}
+
+// ---------- Enlaces rotos y copia del texto (G-30, ADR 0024) ----------
+
+// La revisión guardada en el link, tal como se entiende: { fecha, roto, motivo } o null (el archivo se puede editar a mano).
+function enlaceRevisadoDe(c) {
+  const e = c.enlace_revisado;
+  if (!e || typeof e !== 'object' || typeof e.fecha !== 'string' || typeof e.roto !== 'boolean') return null;
+  return { fecha: e.fecha, roto: e.roto, motivo: e.roto && typeof e.motivo === 'string' ? e.motivo : null };
+}
+function copiaPaginaDe(c) {
+  const x = c.copia_pagina;
+  return x && typeof x === 'object' && typeof x.texto === 'string' && typeof x.fecha === 'string' ? { fecha: x.fecha, url: typeof x.url === 'string' ? x.url : null, texto: x.texto } : null;
+}
+
+const revision = { enCurso: false, hechos: 0, total: 0, rotos: null, revisados: null, omitidos: null, terminada: null, error: null };
+
+// Revisa todos los links en segundo plano, fuera de la cola (espera a internet), y al final escribe las marcas en una
+// operación anotada, sin tocar la fecha de modificación. Lo marcado se anota como cambio para que la página lo vea.
+function iniciarRevision() {
+  if (revision.enCurso) throw new Rechazo('Ya hay una revisión de enlaces en curso.', 409);
+  const links = [...indice.values()].filter((r) => r.campos.tipo === 'link' && typeof r.campos.url === 'string' && !r.campos.adjunto)
+    .map((r) => ({ id: r.campos.id, url: r.campos.url }));
+  Object.assign(revision, { enCurso: true, hechos: 0, total: links.length, rotos: null, revisados: null, omitidos: null, error: null });
+  (async () => {
+    const resultados = await revisarTodos(links, { comprobar, porSitio: links.length > 20 ? 300 : 0, alAvanzar: (n) => { revision.hechos = n; } });
+    const fecha = new Date().toISOString().slice(0, 10);
+    await encolar(async () => {
+      const planes = [];
+      let rotos = 0, omitidos = 0;
+      for (const { id, url } of links) {
+        const marca = marcaDeRevision(resultados.get(id), fecha);
+        if (!marca) { omitidos++; continue; }
+        if (marca.roto) rotos++;
+        const r = indice.get(id);
+        if (!r || r.campos.url !== url) continue; // se eliminó o cambió de dirección mientras se revisaba
+        const c = copiaDe(r);
+        c.campos.enlace_revisado = marca;
+        planes.push(c);
+      }
+      if (planes.length) {
+        await enOperacion({ tipo: 'enlaces', descripcion: `Revisar ${planes.length} enlaces` }, planes.map((c) => ({ escribir: enRecursos(c) })), async () => {
+          for (const c of planes) { await guardar(c, DIR_RECURSOS, { tocar: false }); indice.set(c.campos.id, c); }
+        }, { historial: false });
+        anotarPorFuera(new Set(planes.map((c) => c.campos.id)));
+      }
+      Object.assign(revision, { rotos, revisados: links.length - omitidos, omitidos, terminada: new Date().toISOString() });
+    });
+  })().catch((e) => { revision.error = String(e.message).slice(0, 200); console.error('La revisión de enlaces falló:', e); })
+    .finally(() => { revision.enCurso = false; });
+  return { total: links.length };
+}
+
+// «Guardar copia del texto»: se pide la página fuera de la cola y se guarda dentro, en una operación que se deshace.
+async function guardarCopia(id) {
+  const r = indice.get(id);
+  if (!r) throw new Rechazo('Ese recurso no existe.', 404);
+  if (r.campos.tipo !== 'link' || typeof r.campos.url !== 'string') throw new Rechazo('Solo un link tiene una página de la que guardar el texto.');
+  const url = r.campos.url;
+  let texto;
+  try { ({ texto } = await traerCopia(url)); } catch (e) { throw new Rechazo(`No se guardó la copia: ${e.message}.`, 502); }
+  return encolar(async () => {
+    const actual = indice.get(id);
+    if (!actual) throw new Rechazo('Ese recurso se eliminó mientras se traía la página.', 409);
+    const c = copiaDe(actual);
+    c.campos.copia_pagina = { fecha: new Date().toISOString(), url, texto: String(texto).slice(0, MAX_TEXTO + 200) };
+    const operacion = await enOperacion({ tipo: 'editar', descripcion: `Guardar la copia del texto de ${titulado(actual)}` }, [{ escribir: enRecursos(c) }], async () => {
+      await guardar(c);
+      indice.set(id, c);
+    });
+    return { id, operacion };
+  });
 }
 
 // ---------- Carpeta de entrada (G-23, ADR 0023) ----------
@@ -1189,6 +1266,14 @@ async function atender(req, res) {
   if (ruta === '/api/relaciones/quitar' && req.method === 'POST') return json(res, 200, resumen(await quitarRelacion(await leerJson(req))));
   if (ruta === '/api/cambios' && req.method === 'GET') return json(res, 200, cambiosDesde(url.searchParams.get('desde')));
   if (ruta === '/api/entrada' && req.method === 'GET') return json(res, 200, estadoEntrada());
+  if (ruta === '/api/enlaces/revisar' && req.method === 'POST') return json(res, 202, iniciarRevision());
+  if (ruta === '/api/enlaces/revision' && req.method === 'GET') return json(res, 200, revision);
+  const deCopia = ruta.match(/^\/api\/recursos\/([^/]+)\/copia$/);
+  if (deCopia && req.method === 'POST') {
+    const { operacion } = await guardarCopia(deCopia[1]);
+    const actual = indice.get(deCopia[1]);
+    return json(res, 200, { ...resumen(actual), cuerpo: actual.cuerpo, archivoMd: actual.archivoMd, ruta: rutaMd(actual), porFuera: porFuera.get(deCopia[1]) ?? 0, copiaPagina: copiaPaginaDe(actual.campos), operacion });
+  }
   if (ruta === '/api/recargar' && req.method === 'POST') {
     // Para cuando la vigilancia falla (G-24.3): lo que encuentre cambiado se anota, así otras pestañas también se enteran.
     await sincronizar();
@@ -1295,7 +1380,7 @@ async function atender(req, res) {
   if (uno) {
     let r = indice.get(uno[1]);
     if (!r) throw new Rechazo('Ese recurso no existe.', 404);
-    const completo = (x) => ({ ...resumen(x), cuerpo: x.cuerpo, archivoMd: x.archivoMd, ruta: rutaMd(x), porFuera: porFuera.get(x.campos.id) ?? 0 });
+    const completo = (x) => ({ ...resumen(x), cuerpo: x.cuerpo, archivoMd: x.archivoMd, ruta: rutaMd(x), porFuera: porFuera.get(x.campos.id) ?? 0, copiaPagina: copiaPaginaDe(x.campos) });
     if (req.method === 'GET') return json(res, 200, completo(r));
     if (req.method === 'PATCH') {
       const cambios = await leerJson(req);
@@ -1333,9 +1418,13 @@ async function atender(req, res) {
 
 // Arranca el servidor. Las pruebas pasan una carpeta temporal y puerto 0 (uno libre cualquiera).
 // «fallarAlEscribir» es solo para las pruebas: simula un error al escribir o mover ese archivo (G-05.3).
-export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir } = {}) {
+// «enlaces» es solo para las pruebas: { comprobar, copia } reemplazan las consultas a internet de G-30.
+export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, enlaces } = {}) {
   configurar(datos ?? process.env.TELARANA_DATOS ?? path.join(RAIZ, 'datos'));
   obtenerVista = vistaPrevia ?? obtenerVistaPrevia;
+  comprobar = enlaces?.comprobar ?? comprobarEnlace;
+  traerCopia = enlaces?.copia ?? copiaDeLaPagina;
+  Object.assign(revision, { enCurso: false, hechos: 0, total: 0, rotos: null, revisados: null, omitidos: null, terminada: null, error: null });
   fallaSimulada = fallarAlEscribir ?? null;
   // Antes de leer nada: lo que quedó a medias si el servidor se cortó en mitad de una operación (G-05).
   recuperadas = await diario.recuperar([DIR_RECURSOS, DIR_PAPELERA, DATOS]);
@@ -1348,6 +1437,7 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir } =
   // «Traer datos de la página» espera a internet y no escribe, así que no hace esperar a las demás.
   let cola = Promise.resolve();
   const enCola = (tarea) => { const p = cola.then(tarea, tarea); cola = p.catch(() => {}); return p; };
+  encolar = enCola;
   // G-24: vigila recursos/ y, poco después del primer aviso del sistema, lee lo que cambió. Los temporales de las
   // escrituras atómicas (.tmp) se ignoran; sin nombre de archivo, se revisa la carpeta completa.
   let pendientes = new Set(), revisarTodo = false, espera = null, vigilante = null;
@@ -1396,7 +1486,9 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir } =
   }
   programarEntrada(null, 0);
   const servidor = http.createServer((req, res) => {
-    const escribe = req.method !== 'GET' && !req.url.startsWith('/api/vista-previa');
+    // Lo que espera a internet no hace esperar a las demás: «Traer datos de la página», «Revisar enlaces» y «Guardar copia
+    // del texto» (G-30) escriben, si lo hacen, con su propio turno en la cola.
+    const escribe = req.method !== 'GET' && !req.url.startsWith('/api/vista-previa') && !req.url.startsWith('/api/enlaces/revisar') && !/^\/api\/recursos\/[^/?]+\/copia(\?|$)/.test(req.url);
     (escribe ? enCola(() => atender(req, res)) : atender(req, res)).catch((e) => {
       if (!(e instanceof Rechazo)) console.error(e);
       if (!res.headersSent) json(res, e.estado ?? 500, e instanceof Rechazo ? { error: e.message, ...e.extra } : { error: 'Error interno.' });

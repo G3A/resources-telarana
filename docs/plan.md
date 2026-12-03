@@ -300,13 +300,13 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-23 (su commit dice «G-23»). El árbol de trabajo queda limpio, en `main`.
+Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-30 (su commit dice «G-30»). El árbol de trabajo queda limpio, en `main`.
 
 **Para arrancar una sesión nueva**, basta con pedir: «Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md` y sigue con la siguiente historia». La sección tiene lo necesario; el detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
-**Cifras:** 251 pruebas con `node --test`, todas pasan. 241 de 241 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
+**Cifras:** 258 pruebas con `node --test`, todas pasan. 246 de 246 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
 
-**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-23 a G-27, G-29, G-31 a G-34, G-39 y G-40. G-13 está a medias: falta su criterio 2, que espera la D-07.
+**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-23 a G-27, G-29 a G-34, G-39 y G-40. G-13 está a medias: falta su criterio 2, que espera la D-07.
 
 **Hecho en la última sesión (2026-12-02, en la noche):**
 
@@ -325,7 +325,8 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 | G-39 | Recuadro «Métricas» en un tema o una vista: suma los metacampos numéricos y cuenta los de pocos valores («horas: 10,5 en total · estado: hecha 2 · pendiente 1») | — | `65c7eee` |
 | G-40 | «Exportar en Markdown» en el detalle de una decisión: notas, futuros, elección y descartes, con las incrustaciones resueltas como texto | — | `65c7eee` |
 | G-27 | Ctrl+K abre una paleta de acciones y recursos; `?` lista los atajos; atajos de una letra (`/ n b h t f o`, y `s` al ordenar) que no actúan dentro de un cuadro de texto | — | `ff60eeb` |
-| G-23 | Lo que se suelta en `datos/entrada/` llega a la Bandeja (imágenes, PDF, `.md` y `.txt`); el original queda en `_entrada-procesada/`; lo rechazado se queda y la Bandeja y «Hoy» dicen por qué | [0023](adr/0023-carpeta-de-entrada.md) | «G-23» |
+| G-23 | Lo que se suelta en `datos/entrada/` llega a la Bandeja (imágenes, PDF, `.md` y `.txt`); el original queda en `_entrada-procesada/`; lo rechazado se queda y la Bandeja y «Hoy» dicen por qué | [0023](adr/0023-carpeta-de-entrada.md) | `b1a0e2e` |
+| G-30 | «Revisar enlaces» (en «Todos», la paleta o `node enlaces.mjs`) marca con fecha los links que no responden, sin borrarlos; «Guardar copia del texto» deja el texto de la página en el link, aparte de las notas; con las reglas de C-03 y G-07 | [0024](adr/0024-enlaces-rotos-y-copia-del-texto.md) | «G-30» |
 
 **Pendiente del usuario antes de seguir usando la aplicación:**
 
@@ -342,10 +343,11 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
   - G-39: las métricas se ven en cualquier tema o vista y respetan los filtros de la lista.
   - G-27: cuáles son los atajos de una letra; Ctrl+K no hace nada con otro diálogo abierto.
   - G-23: la carpeta es `datos/entrada/` y los originales van a `datos/_entrada-procesada/`; una nota toma el nombre del archivo como título; lo traído no va al historial.
+  - G-30: un 401, 403 o 429 no cuenta como roto; revisar no cambia `modificado`; la copia guarda hasta 100 000 caracteres en el mismo archivo.
 
 **Siguiente, sin decisiones pendientes**, en el orden del backlog:
 
-1. G-30, G-35, G-37 y G-36. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
+1. G-35, G-37 y G-36. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
 
 **Decisiones abiertas que se le pueden preguntar al usuario** (tabla «Decisiones que bloquean» del backlog):
 
@@ -358,6 +360,7 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 
 - **D-05:** `datos/` queda fuera de git, igual que `respaldos/`, `.playwright-cli/` y cualquier `_operaciones/`, `entrada/` o `_entrada-procesada/` (también las del vault).
 - **D-06:** el vault `ejemplos/proyecto-desde-cero` es vivo. Se edita con la API del servidor (puerto 4174) y nunca se regenera; `crear-ejemplo.mjs` solo hace demostraciones en otra carpeta. Si cambia el título de un recurso, se renombra su archivo con `git mv` y después se llama a `/api/recargar`.
+- **Código con barras invertidas:** no se inserta con un script por heredoc de Git Bash (las regex llegaron sin sus barras invertidas); se usa la herramienta de edición, y después `node --check`.
 - **Texto con tildes por la API:** con `fetch` de Node, no con `curl` de Git Bash, que lo envía sin UTF-8. Al terminar, se comprueba que ningún archivo tenga «�». Hay uno a propósito en `docs/backlog.md`, dentro de la cita del tropiezo con curl, y otro en esta misma regla.
 - **Markdown desde la consola:** no se escribe texto con comillas invertidas dentro de un `node -e "…"` ni de un heredoc de Git Bash: el shell las toma como sustitución de comandos y borra lo que encierran (le pasó al backlog de G-31). Para editar documentos se usa la herramienta de edición, o se escribe el texto en un archivo y un script lo inserta.
 - **Una prueba que ejecuta un script** le pasa el entorno con `{ env: { ...process.env, TELARANA_DATOS, TELARANA_RESPALDOS } }`, las dos en una carpeta temporal. En G-08, un `env` sin envolver hizo correr `clasificar.mjs --aplicar` sobre `datos/`. El respaldo automático lo permitió deshacer.

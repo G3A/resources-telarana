@@ -925,11 +925,22 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa 
 - 4 pruebas automáticas en `pruebas/modificado.test.mjs` (la suite tiene 195): lo importado sin fecha; crear y editar la registran, y un guardado sin cambios no; anidar y relacionar marcan solo lo que cambia; deshacer la devuelve.
 - 3 comprobaciones nuevas en Edge (G-29.1 a G-29.3): dos corridas completas sobre copias nuevas, 188 de 188 en las dos. La primera corrida encontró que la fila mostraba el día en UTC y el detalle en hora local; se corrigió.
 
-#### G-30 · Enlaces rotos y copia del texto de la página — `Pendiente` · M · Arquitectura de información
+#### G-30 · Enlaces rotos y copia del texto de la página — `Hecha` · M · Arquitectura de información
 
 1. *Dado* «Revisar enlaces» (en la interfaz o con un script), *cuando* termina, *entonces* cada link que no responde queda marcado con la fecha de la revisión, sin borrarse.
 2. *Dado* un link, *cuando* pulso «Guardar copia del texto», *entonces* el texto legible de la página queda en el recurso, separado de las notas del usuario.
 3. Las reglas de seguridad de C-03 y G-07 aplican a las dos acciones.
+
+**Hecho el 2026-12-02**, con el [ADR 0024](adr/0024-enlaces-rotos-y-copia-del-texto.md). Se tomó sin preguntar: un 401, 403 o 429 no cuenta como roto; revisar no cambia la fecha de modificación; la copia guarda hasta 100 000 caracteres y va en el mismo archivo del link.
+
+- **Módulo y script:** `enlaces.mjs` comprueba un link, saca el texto legible de una página y revisa una lista (un sitio a la vez, cada dirección una vez). `node enlaces.mjs` revisa los links de la carpeta de datos con respaldo previo; `--prueba <url>` dice qué diría de una dirección. Todo pasa por `pedir()` de `enriquecer.mjs` (C-03, G-07).
+- **Servidor:** `POST /api/enlaces/revisar` revisa en segundo plano y escribe las marcas (`enlace_revisado`) al final, en una operación anotada, sin tocar `modificado` y avisando a la página (G-24). `POST /api/recursos/<id>/copia` guarda `copia_pagina`, aparte de las notas, y se deshace. Las dos esperan a internet fuera de la cola de escrituras.
+- **Interfaz:** «Revisar enlaces» en «Todos» y en la paleta, con su avance; la ficha «No responden · N» y la marca en cada fila; en el detalle de un link, la sección «La página» con la última revisión, la copia plegada y «Guardar copia del texto».
+
+**Comprobado:**
+
+- 7 pruebas automáticas en `pruebas/enlaces.test.mjs` (la suite tiene 258), sin salir a internet: qué cuenta como roto, las direcciones internas, con sesión o que resuelven a una red interna, el texto legible (y el título de `<title>`), una consulta por dirección, la revisión en el servidor (marca, fecha, sin tocar `modificado`, una a la vez, aviso a la página), la copia (aparte de las notas, se deshace, error sin escribir, solo links) y el script.
+- 5 comprobaciones nuevas en Edge: el botón, la ficha y la marca en la lista, el motivo con la fecha en el detalle, y la copia de `example.com` (depende de internet). Dos corridas sobre copias nuevas, 246 de 246 en las dos.
 
 #### G-31 · Repaso periódico y vista «Hoy» — `Hecha` · M · Producto
 

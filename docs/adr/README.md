@@ -25,3 +25,4 @@
 | [0021](0021-temas-sugeridos-por-reglas.md) | Temas sugeridos para lo nuevo, por reglas y sin guardar | Aceptada |
 | [0022](0022-restaurar-con-lo-anidado.md) | Restaurar un tema con lo que tenía anidado: anotarlo al eliminar | Aceptada |
 | [0023](0023-carpeta-de-entrada.md) | Carpeta de entrada vigilada: lo que se suelta en ella llega a la Bandeja | Aceptada |
+| [0024](0024-enlaces-rotos-y-copia-del-texto.md) | Enlaces rotos y copia del texto de la página, con las reglas de seguridad de C-03 y G-07 | Aceptada |
