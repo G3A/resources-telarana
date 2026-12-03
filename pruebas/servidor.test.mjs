@@ -390,7 +390,7 @@ test('un «archivo» manipulado no saca nada de sus carpetas', () => con({
 }, async (s) => {
   const { estado } = await s.pedir('/api/eliminar', { metodo: 'POST', cuerpo: { ids: ['malo', 'peor'] } });
   assert.equal(estado, 200);
-  assert.deepEqual((await s.listar('')).sort(), ['_operaciones', '_papelera', 'imagenes', 'recursos']);
+  assert.deepEqual((await s.listar('')).sort(), ['_operaciones', '_papelera', 'entrada', 'imagenes', 'recursos']); // entrada: la carpeta de G-23
   assert.deepEqual((await s.listar('_papelera')).sort(), ['malo.md', 'peor.md']);
 }));
 

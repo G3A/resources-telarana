@@ -21,3 +21,8 @@ Desktop.ini
 
 # Historial y anotaciones de operaciones (G-05, G-06): estado local de cada computador, también en el vault de ejemplo.
 _operaciones/
+
+# Carpeta de entrada (G-23): lo que espera para entrar y los originales ya traídos. Lo traído queda en recursos/,
+# imagenes/ y archivos/; esto son copias locales, también en el vault de ejemplo.
+entrada/
+_entrada-procesada/

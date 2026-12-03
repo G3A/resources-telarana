@@ -814,11 +814,22 @@ La entrada desde Teams está desactivada: sin una forma rápida de capturar, la 
 2. *Dado* que la dirección ya existe, *entonces* el aviso lo dice y ofrece abrir el recurso existente (como C-02).
 3. *Dado* una página ajena que intenta crear recursos sin que el usuario pulse el marcador, *entonces* el servidor la rechaza.
 
-#### G-23 · Carpeta de entrada vigilada — `Pendiente` · M · Producto
+#### G-23 · Carpeta de entrada vigilada — `Hecha` · M · Producto
 
 1. *Dado* un archivo soltado en la carpeta de entrada, *cuando* el servidor está abierto, *entonces* en menos de 5 segundos aparece en la Bandeja como imagen, PDF o nota (`.md` o `.txt`).
 2. *Dado* ese archivo, *entonces* sale de la carpeta de entrada; el original no se pierde.
 3. *Dado* un tipo no admitido o de más de 20 MB, *entonces* se queda en la carpeta y la interfaz avisa por qué.
+
+**Hecho el 2026-12-02**, con el [ADR 0023](adr/0023-carpeta-de-entrada.md). Se tomó sin preguntar: la carpeta es `<datos>/entrada/`, los originales quedan en `<datos>/_entrada-procesada/`, y una nota toma el nombre del archivo como título.
+
+- **Servidor:** vigila la entrada con `fs.watch` y la revisa completa al arrancar; espera a que el archivo deje de crecer. Imágenes y PDF se traen como al subirlos (`prepararSubida`, que ahora comparte con «Subir»); `.md` y `.txt` en UTF-8, como notas. Crear el recurso y mover el original van en una operación anotada, sin historial. Lo rechazado se queda con su motivo, en `/api/cambios` y `GET /api/entrada`. Lo traído se anota como cambio, para que la página lo vea sola (G-24).
+- **Interfaz:** la Bandeja dice dónde está la carpeta; la Bandeja y «Hoy» listan lo que no se trajo y por qué.
+- **git:** `entrada/` y `_entrada-procesada/` en `.gitignore`.
+
+**Comprobado:**
+
+- 4 pruebas automáticas en `pruebas/entrada.test.mjs` (la suite tiene 251): los cuatro tipos en menos de 5 s, el original en `_entrada-procesada` sin pisar uno anterior, los tres rechazos con su motivo (y que el aviso se va al quitar el archivo), y lo que había al arrancar.
+- 5 comprobaciones nuevas en Edge, con el «otro editor» soltando y quitando los archivos: la pista de la carpeta, la nota que llega sin recargar (1,4 s desde el pedido), el rechazo en la Bandeja y en «Hoy» y su desaparición. Dos corridas sobre copias nuevas, 241 de 241 en las dos.
 
 #### G-24 · Ver los cambios hechos por fuera sin «Recargar datos» — `Hecha` · M · Desarrollador senior
 

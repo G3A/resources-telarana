@@ -24,3 +24,4 @@
 | [0020](0020-cambios-hechos-por-fuera.md) | Ver los cambios hechos por fuera sin «Recargar datos»: vigilar la carpeta y que la página pregunte | Aceptada |
 | [0021](0021-temas-sugeridos-por-reglas.md) | Temas sugeridos para lo nuevo, por reglas y sin guardar | Aceptada |
 | [0022](0022-restaurar-con-lo-anidado.md) | Restaurar un tema con lo que tenía anidado: anotarlo al eliminar | Aceptada |
+| [0023](0023-carpeta-de-entrada.md) | Carpeta de entrada vigilada: lo que se suelta en ella llega a la Bandeja | Aceptada |

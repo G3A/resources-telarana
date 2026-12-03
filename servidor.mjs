@@ -22,7 +22,7 @@ const CREABLES = new Set(['link', 'nota', 'tema', 'decision', 'opcion', 'consecu
 const MAX_SUBIDA = 20 * 1024 * 1024;
 
 // Se fijan en iniciar(): así las pruebas arrancan el servidor sobre una carpeta temporal y un puerto libre.
-let DATOS, DIR_RECURSOS, DIR_IMAGENES, DIR_ARCHIVOS, DIR_PAPELERA, ARCH_TIPOS, ARCH_VISTAS, PUERTO;
+let DATOS, DIR_RECURSOS, DIR_IMAGENES, DIR_ARCHIVOS, DIR_PAPELERA, DIR_ENTRADA, DIR_PROCESADA, ARCH_TIPOS, ARCH_VISTAS, PUERTO;
 let obtenerVista = obtenerVistaPrevia;
 let diario; // operaciones de varios archivos: recuperación al arrancar y «Deshacer» persistente (G-05, G-06, ADR 0018)
 let recuperadas = []; // lo que el último arranque encontró a medias y qué hizo con ello
@@ -35,6 +35,8 @@ function configurar(datos) {
   DIR_IMAGENES = path.join(DATOS, 'imagenes');
   DIR_ARCHIVOS = path.join(DATOS, 'archivos');
   DIR_PAPELERA = path.join(DATOS, '_papelera');
+  DIR_ENTRADA = path.join(DATOS, 'entrada'); // G-23: lo que se suelta aquí llega a la Bandeja
+  DIR_PROCESADA = path.join(DATOS, '_entrada-procesada'); // y su original queda aquí
   ARCH_TIPOS = path.join(DATOS, '_metacampos.json');
   ARCH_VISTAS = path.join(DATOS, '_vistas.json');
 }
@@ -213,10 +215,11 @@ async function exigirSinCambiosPorFuera(r) {
 
 function cambiosDesde(texto) {
   const desde = Number(texto);
-  if (texto === null || texto === '' || !Number.isFinite(desde)) return { version, vigila };
-  if (desde < olvidadoHasta) return { version, vigila, todo: true };
+  const entrada = estadoEntrada().rechazados; // G-23: lo que quedó en la carpeta de entrada sin traer
+  if (texto === null || texto === '' || !Number.isFinite(desde)) return { version, vigila, entrada };
+  if (desde < olvidadoHasta) return { version, vigila, entrada, todo: true };
   const ids = [...new Set(registro.filter((x) => x.version > desde).map((x) => x.id))];
-  return { version, vigila, cambiados: ids.filter((id) => indice.has(id)), eliminados: ids.filter((id) => !indice.has(id)) };
+  return { version, vigila, entrada, cambiados: ids.filter((id) => indice.has(id)), eliminados: ids.filter((id) => !indice.has(id)) };
 }
 
 // ---------- Tipos de metacampos y vistas guardadas (G-20, ADR 0017) ----------
@@ -317,11 +320,11 @@ async function eliminarVista(id) {
 
 // Dónde está el archivo, para mostrarlo en el detalle: relativa al proyecto si la carpeta de datos está dentro de él
 // (datos/ o un vault de ejemplo), absoluta si está fuera (TELARANA_DATOS apuntando a otro lugar).
-function rutaMd(r) {
-  const absoluta = path.join(DIR_RECURSOS, r.archivoMd);
+function rutaVisible(absoluta) {
   const relativa = path.relative(RAIZ, absoluta);
   return (relativa.startsWith('..') || path.isAbsolute(relativa) ? absoluta : relativa).split(path.sep).join('/');
 }
+const rutaMd = (r) => rutaVisible(path.join(DIR_RECURSOS, r.archivoMd));
 
 // Toda escritura de un recurso desde la aplicación pasa por aquí y registra cuándo (G-29). «Deshacer» no pasa por aquí:
 // devuelve el archivo exacto, con la fecha de modificación que tenía.
@@ -728,7 +731,16 @@ export function tipoReal(b) {
   return null;
 }
 
-async function subir(bytes, { nombre, titulo, padre }) {
+async function subir(bytes, opciones) {
+  const r = await prepararSubida(bytes, opciones);
+  await guardar(r);
+  indice.set(r.campos.id, r);
+  return r;
+}
+
+// Arma el recurso de una imagen o un PDF y deja el archivo en su carpeta, sin guardar todavía el .md. Lo usan «Subir»
+// y la carpeta de entrada (G-23), que guarda dentro de una operación anotada.
+async function prepararSubida(bytes, { nombre, titulo, padre }) {
   const real = tipoReal(bytes);
   if (!real) throw new Rechazo('Solo se aceptan imágenes (PNG, JPG, GIF, WebP, BMP) y PDF.', 415);
   const id = idNuevo();
@@ -746,11 +758,83 @@ async function subir(bytes, { nombre, titulo, padre }) {
     titulo: textoCorto(titulo, 200) || (generico ? `${real.tipo === 'pdf' ? 'PDF' : 'Imagen'} del ${creado.slice(0, 10)}` : sinExtension),
     archivo: `${real.tipo === 'pdf' ? 'archivos' : 'imagenes'}/${archivo}`, hash, padres, metacampos: {}, creado,
   };
-  const r = { campos, bloques: {}, sueltas: [], cuerpo: `![[${archivo}]]`, archivoMd: `${nombreSeguro(campos.titulo)} (${id.slice(-6)}).md` };
-  await guardar(r);
-  indice.set(id, r);
-  return r;
+  return { campos, bloques: {}, sueltas: [], cuerpo: `![[${archivo}]]`, archivoMd: `${nombreSeguro(campos.titulo)} (${id.slice(-6)}).md` };
 }
+
+// ---------- Carpeta de entrada (G-23, ADR 0023) ----------
+
+// Lo que se suelta en <datos>/entrada/ llega a la Bandeja: imágenes y PDF como al subirlos, .md y .txt como notas.
+// El original pasa a <datos>/_entrada-procesada/: sale de la entrada y no se pierde. Lo que no se admite se queda, con
+// su motivo, que la página muestra.
+const ENTRADA_TEXTO = new Set(['.md', '.txt']);
+const rechazadosEntrada = new Map(); // nombre del archivo en la entrada → motivo
+const seIgnora = (nombre) => /^[.~]|\.(tmp|part|crdownload|download)$/i.test(nombre) || nombre === 'desktop.ini' || nombre === 'Thumbs.db';
+
+// Un nombre libre en _entrada-procesada: «nombre», o «nombre (2)» si ya hay uno.
+async function destinoProcesado(nombre) {
+  await mkdir(DIR_PROCESADA, { recursive: true });
+  const ext = path.extname(nombre);
+  let hasta = path.join(DIR_PROCESADA, nombre);
+  for (let n = 2; await existe(hasta); n++) hasta = path.join(DIR_PROCESADA, `${path.basename(nombre, ext)} (${n})${ext}`);
+  return hasta;
+}
+
+// Trae un archivo de la entrada. Devuelve 'traido', 'rechazado', 'esperar' (se está copiando o está bloqueado) o null
+// (ya no está, es una carpeta o se ignora). Corre en la cola de escrituras.
+async function traerDeEntrada(nombre) {
+  const desde = path.join(DIR_ENTRADA, nombre);
+  if (seIgnora(nombre)) return null;
+  let st;
+  try { st = await stat(desde); } catch { rechazadosEntrada.delete(nombre); return null; }
+  if (!st.isFile()) return null;
+  const rechazar = (motivo) => { rechazadosEntrada.set(nombre, motivo); return 'rechazado'; };
+  if (st.size > MAX_SUBIDA) return rechazar('pesa más de 20 MB');
+  if (st.size === 0) return 'esperar'; // recién creado: todavía se está copiando
+  // Un archivo que todavía crece (se está copiando) se deja para la próxima pasada.
+  await new Promise((r) => setTimeout(r, 300));
+  const st2 = await stat(desde).catch(() => null);
+  if (!st2) return null;
+  if (st2.size !== st.size || st2.mtimeMs !== st.mtimeMs) return 'esperar';
+  let bytes;
+  try { bytes = await readFile(desde); } catch (e) { if (['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) return 'esperar'; throw e; }
+  const ext = path.extname(nombre).toLowerCase();
+  let r;
+  if (ENTRADA_TEXTO.has(ext)) {
+    const texto = bytes.toString('utf8');
+    if (texto.includes('�')) return rechazar('no es texto en UTF-8');
+    const id = idNuevo();
+    const titulo = textoCorto(path.basename(nombre, path.extname(nombre)), 200) || 'Nota de la carpeta de entrada';
+    r = { campos: { id, tipo: 'nota', titulo, padres: [], metacampos: {}, creado: new Date().toISOString() }, bloques: {}, sueltas: [],
+      cuerpo: texto.replace(/^﻿/, ''), archivoMd: `${nombreSeguro(titulo)} (${id.slice(-6)}).md` };
+  } else {
+    if (!tipoReal(bytes)) return rechazar('no es una imagen (PNG, JPG, GIF, WebP, BMP), un PDF ni una nota .md o .txt');
+    r = await prepararSubida(bytes, { nombre });
+  }
+  const hasta = await destinoProcesado(nombre);
+  await enOperacion({ tipo: 'entrada', descripcion: `Traer «${nombre}» de la carpeta de entrada` }, [{ escribir: enRecursos(r) }, { desde, hasta }], async () => {
+    await guardar(r);
+    indice.set(r.campos.id, r);
+    await mover(desde, hasta);
+  }, { historial: false }); // deshacerlo lo devolvería a la entrada, y se traería otra vez: se elimina como cualquier recurso
+  rechazadosEntrada.delete(nombre);
+  anotarPorFuera(new Set([r.campos.id])); // la página lo ve sin recargar (G-24)
+  return 'traido';
+}
+
+// Revisa la entrada completa o los nombres dados. Lo que se está copiando se vuelve a intentar.
+async function revisarEntrada(nombres = null) {
+  await mkdir(DIR_ENTRADA, { recursive: true });
+  const enCarpeta = await readdir(DIR_ENTRADA).catch(() => []);
+  for (const n of [...rechazadosEntrada.keys()]) if (!enCarpeta.includes(n)) rechazadosEntrada.delete(n);
+  const pendientes = [];
+  for (const nombre of nombres ?? enCarpeta) {
+    if (await traerDeEntrada(nombre).catch((e) => { console.error(`No se pudo traer «${nombre}» de la carpeta de entrada:`, e.message); rechazadosEntrada.set(nombre, `no se pudo leer (${e.message})`); return 'rechazado'; }) === 'esperar') pendientes.push(nombre);
+  }
+  return pendientes;
+}
+
+const estadoEntrada = () => ({ carpeta: rutaVisible(DIR_ENTRADA), procesada: rutaVisible(DIR_PROCESADA),
+  rechazados: [...rechazadosEntrada].map(([nombre, motivo]) => ({ nombre, motivo })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')) });
 
 // ---------- Papelera ----------
 
@@ -1104,6 +1188,7 @@ async function atender(req, res) {
   if (Object.hasOwn(deFuturos, ruta) && req.method === 'POST') return json(res, 200, resumen(await deFuturos[ruta](await leerJson(req))));
   if (ruta === '/api/relaciones/quitar' && req.method === 'POST') return json(res, 200, resumen(await quitarRelacion(await leerJson(req))));
   if (ruta === '/api/cambios' && req.method === 'GET') return json(res, 200, cambiosDesde(url.searchParams.get('desde')));
+  if (ruta === '/api/entrada' && req.method === 'GET') return json(res, 200, estadoEntrada());
   if (ruta === '/api/recargar' && req.method === 'POST') {
     // Para cuando la vigilancia falla (G-24.3): lo que encuentre cambiado se anota, así otras pestañas también se enteran.
     await sincronizar();
@@ -1254,6 +1339,7 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir } =
   fallaSimulada = fallarAlEscribir ?? null;
   // Antes de leer nada: lo que quedó a medias si el servidor se cortó en mitad de una operación (G-05).
   recuperadas = await diario.recuperar([DIR_RECURSOS, DIR_PAPELERA, DATOS]);
+  rechazadosEntrada.clear();
   const omitidos = await cargar();
   version = olvidadoHasta = Date.now();
   registro = [];
@@ -1285,6 +1371,30 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir } =
     vigila = false;
     console.error('No se pudo vigilar la carpeta de recursos; los cambios hechos por fuera se ven con «Recargar datos»:', e.message);
   }
+  // G-23: la carpeta de entrada. Al arrancar se trae lo que haya; después, lo que avise el sistema. Lo que se está
+  // copiando se vuelve a mirar al segundo.
+  await mkdir(DIR_ENTRADA, { recursive: true });
+  let enEntrada = new Set(), entradaCompleta = true, esperaEntrada = null, vigilanteEntrada = null, cerrado = false;
+  const programarEntrada = (nombre, ms = 400) => {
+    if (cerrado) return;
+    if (nombre === null) entradaCompleta = true; else enEntrada.add(nombre);
+    esperaEntrada ??= setTimeout(() => {
+      esperaEntrada = null;
+      const nombres = entradaCompleta ? null : [...enEntrada];
+      enEntrada = new Set();
+      entradaCompleta = false;
+      enCola(() => revisarEntrada(nombres))
+        .then((pendientes) => { for (const n of pendientes) programarEntrada(n, 1000); })
+        .catch((e) => console.error('No se pudo revisar la carpeta de entrada:', e.message));
+    }, ms);
+  };
+  try {
+    vigilanteEntrada = watch(DIR_ENTRADA, (_tipo, nombre) => programarEntrada(nombre ? String(nombre) : null));
+    vigilanteEntrada.on('error', (e) => console.error('Se dejó de vigilar la carpeta de entrada:', e.message));
+  } catch (e) {
+    console.error('No se pudo vigilar la carpeta de entrada:', e.message);
+  }
+  programarEntrada(null, 0);
   const servidor = http.createServer((req, res) => {
     const escribe = req.method !== 'GET' && !req.url.startsWith('/api/vista-previa');
     (escribe ? enCola(() => atender(req, res)) : atender(req, res)).catch((e) => {
@@ -1298,7 +1408,7 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir } =
     servidor.listen(puerto ?? (Number(process.env.TELARANA_PUERTO) || 4173), '127.0.0.1', resolver);
   });
   PUERTO = servidor.address().port;
-  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, cerrar: () => new Promise((r) => { clearTimeout(espera); vigilante?.close(); servidor.closeAllConnections(); servidor.close(r); }) };
+  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, cerrar: () => new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

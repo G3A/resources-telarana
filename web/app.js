@@ -497,6 +497,16 @@ function pintarHistorial() {
 // ---------- Hoy (G-31) ----------
 
 // Lo que pide atención hoy: la Bandeja, las revisiones que vencen y una selección de lo que lleva 90 días sin tocar.
+// G-23: lo que quedó en la carpeta de entrada sin traer, con el motivo; sin rechazos, solo dónde está la carpeta.
+function avisoDeEntrada({ pista = true } = {}) {
+  const { carpeta, rechazados } = entrada;
+  if (!rechazados.length) return pista && carpeta ? h('p', { class: 'tenue pista-entrada' }, `También llega aquí lo que sueltes en la carpeta ${carpeta}: imágenes, PDF y notas .md o .txt.`) : null;
+  return h('div', { class: 'entrada-rechazados', role: 'status' },
+    h('strong', {}, rechazados.length === 1 ? 'En la carpeta de entrada hay 1 archivo que no se trajo' : `En la carpeta de entrada hay ${rechazados.length} archivos que no se trajeron`),
+    h('ul', {}, ...rechazados.map((x) => h('li', {}, `«${x.nombre}»: ${x.motivo}.`))),
+    h('span', {}, `Se quedan en ${carpeta ?? 'la carpeta de entrada'}. Se traen las imágenes, los PDF y las notas .md o .txt de hasta 20 MB: quítalos o cámbialos y se vuelven a mirar.`));
+}
+
 function paraHoy() {
   const hoy = fechaLocal();
   const bandeja = recursos.filter(enBandeja);
@@ -525,6 +535,7 @@ function pintarHoy() {
     h('h2', {}, titulo), h('p', { class: 'tenue' }, explicacion), ...(filas.length ? filas : [h('div', { class: 'vacio' }, vacio)]));
   poner($('lista'),
     h('div', { class: 'cabecera' }, h('h1', {}, 'Hoy'), h('span', { class: 'tenue' }, hoy)),
+    avisoDeEntrada({ pista: false }),
     grupo(`En la Bandeja · ${bandeja.length}`, 'Lo que entró y aún no tiene tema.',
       [...bandeja.slice(0, 5).map((r) => fila(r, h('span', { class: 'dato' }, dia(r.fecha)))),
         bandeja.length ? h('div', { class: 'linea' },
@@ -1659,6 +1670,7 @@ function pintarLista() {
     vista ? h('div', { class: 'tenue', 'data-consulta': '' }, 'Vista guardada · busca ', h('code', {}, vista.consulta),
       vista.tema ? (temaDeVista ? ` dentro de «${temaDeVista}»` : ' en todos los recursos: su tema ya no existe') : ' en todos los recursos',
       '. Se recalcula al abrirla.') : null,
+    estado.nodo === 'bandeja' && !q ? avisoDeEntrada() : null,
     metricas, alcance, filtros, filtroRama, filtroPlataforma, filtroTiempo, lote,
     ...(filas.length ? filas : [h('div', { class: 'vacio' }, base.length ? 'Ningún recurso coincide con el filtro.' : 'Aquí no hay recursos todavía.')]),
     paginador,
@@ -2088,6 +2100,7 @@ $('nuevo-tema').addEventListener('click', intentar(async () => {
 // notas tienen algo sin guardar, no se repinta: se avisa y el usuario decide.
 const CADA_CUANTO = 1500;
 let versionDatos = null; // la versión del servidor con que se cargaron los datos; null si el servidor no vigila
+let entrada = { carpeta: null, rechazados: [] }; // G-23: la carpeta de entrada y lo que quedó en ella sin traer
 let notasEnEdicion = null; // { id, cuadro, original, porFuera, aviso, guardarNotas } mientras el detalle muestra el cuadro de las notas
 const notasSinGuardar = () => Boolean(notasEnEdicion && notasEnEdicion.id === estado.detalle && notasEnEdicion.cuadro.isConnected && notasEnEdicion.cuadro.value !== notasEnEdicion.original);
 
@@ -2254,7 +2267,10 @@ async function vigilarCambios() {
   try {
     if (versionDatos !== null && !document.hidden) {
       const c = await api(`/api/cambios?desde=${versionDatos}`);
+      const cambioEntrada = Array.isArray(c.entrada) && JSON.stringify(c.entrada) !== JSON.stringify(entrada.rechazados);
+      if (cambioEntrada) entrada.rechazados = c.entrada;
       if (c.todo || c.cambiados?.length || c.eliminados?.length) await alCambiarPorFuera(c);
+      else if (cambioEntrada && ['bandeja', 'hoy'].includes(estado.nodo)) pintarLista();
       else if (typeof c.version === 'number') versionDatos = Math.max(versionDatos, c.version);
     }
   } catch { /* servidor detenido o reiniciándose: se vuelve a intentar */ }
@@ -2264,7 +2280,9 @@ async function vigilarCambios() {
 async function cargarTodo() {
   // La versión se pide antes que los datos: un cambio que llegue entre medio se vuelve a ver en la próxima consulta.
   // Un servidor sin G-24 (sin reiniciar) no conoce /api/cambios: la página sigue sin vigilar, como antes.
-  versionDatos = (await api('/api/cambios').catch(() => ({}))).version ?? null;
+  const cambios = await api('/api/cambios').catch(() => ({}));
+  versionDatos = cambios.version ?? null;
+  if (Array.isArray(cambios.entrada)) entrada = { carpeta: entrada.carpeta ?? (await api('/api/entrada').catch(() => ({}))).carpeta ?? null, rechazados: cambios.entrada };
   // Un servidor que aún no tiene G-20 (sin reiniciar) no conoce /api/esquema: se sigue sin tipos ni vistas.
   [recursos, papelera, esquema, historial] = await Promise.all([api('/api/recursos'), api('/api/papelera'),
     api('/api/esquema').catch(() => ({ tipos: {}, vistas: [], errores: { vistas: 'Reinicia el servidor para ver las vistas guardadas y los tipos de metacampos.' } })),

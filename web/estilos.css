@@ -244,6 +244,11 @@ button.enlace.mencion { vertical-align: baseline; }
 .reemplazo-aviso { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0; padding: 6px 10px; border: 1px solid #E3C56B; border-left: 3px solid #B8860B; border-radius: 8px; background: #FFF4D6; color: #5C4400; font-size: 13px; }
 .historial { padding: 6px 0; border-top: 1px dashed var(--borde2); }
 
+/* G-23: lo que quedó en la carpeta de entrada sin traer. */
+.entrada-rechazados { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; padding: 8px 10px; border: 1px solid #E3C56B; border-left: 3px solid #B8860B; border-radius: 8px; background: #FFF4D6; color: #5C4400; font-size: 13px; overflow-wrap: anywhere; }
+.entrada-rechazados ul { margin: 0; padding-left: 18px; }
+.pista-entrada { margin: 2px 0 6px; font-size: 13px; overflow-wrap: anywhere; }
+
 /* G-27: paleta de comandos y lista de atajos. */
 .paleta-opciones { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; margin-top: 6px; }
 .paleta-opcion { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }

@@ -1792,6 +1792,37 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  await seccion('G-23 · Carpeta de entrada vigilada', async () => {
+    // El «otro editor» suelta y quita los archivos (ver otro-editor.mjs): el navegador no escribe en el disco.
+    const parcharRecurso = (id, cuerpo) => page.evaluate(async ([i, c]) => (await fetch(`/api/recursos/${i}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [id, cuerpo]);
+    const mensajero = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Mensajero G23', cuerpo: 'Lleva los pedidos al otro editor.', padres: ['tema-cercania-ui'] });
+    await recargar();
+    await nodo('Bandeja').click();
+    ok('G-23 la Bandeja dice dónde está la carpeta de entrada', /También llega aquí lo que sueltes en la carpeta .*entrada/.test(await page.locator('#lista .pista-entrada').textContent()));
+    const pedido = Date.now();
+    await parcharRecurso(mensajero.id, { metacampos: { soltar_en_entrada: JSON.stringify([
+      { nombre: 'Nota desde la entrada G23.md', texto: 'Llegó por la carpeta de entrada.' },
+      { nombre: 'no-admitido-g23.docx', texto: 'PK no soy una imagen ni un PDF' }]) } });
+    const fila = page.locator('#lista .fila', { hasText: 'Nota desde la entrada G23' });
+    await fila.first().waitFor({ timeout: 8000 });
+    const llego = Date.now() - pedido;
+    ok('G-23.1 un archivo soltado en la carpeta aparece en la Bandeja sin recargar', /nota/.test(await fila.first().locator('.tipo').textContent()), `${llego} ms desde el pedido al otro editor`);
+    const avisoEntrada = page.locator('#lista .entrada-rechazados');
+    await avisoEntrada.waitFor({ timeout: 8000 });
+    ok('G-23.3 un tipo no admitido se queda y la interfaz dice por qué', /«no-admitido-g23\.docx»: no es una imagen/.test(await avisoEntrada.textContent()));
+    await nodo('Hoy').click();
+    ok('G-23.3 «Hoy» también lo avisa', /no-admitido-g23\.docx/.test(await page.locator('#lista .entrada-rechazados').textContent()));
+    await parcharRecurso(mensajero.id, { metacampos: { quitar_de_entrada: 'no-admitido-g23.docx' } });
+    await page.locator('#lista .entrada-rechazados').waitFor({ state: 'detached', timeout: 8000 });
+    ok('G-23.3 al quitar el archivo de la carpeta, el aviso desaparece', true);
+
+    const nueva = (await todos()).find((r) => r.titulo === 'Nota desde la entrada G23');
+    await pedir('/api/eliminar', { ids: [mensajero.id, nueva.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => /G23/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();
