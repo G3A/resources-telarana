@@ -5,7 +5,7 @@
 import { cp, mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { crearDiario } from '../../operaciones.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -53,8 +53,15 @@ const original = await readFile(relleno, 'utf8');
 await crearDiario(datos).iniciar({ tipo: 'mover', descripcion: 'Mover «Relleno de Bandeja 01» a «Tema de cercanía UI»' }, [{ escribir: 'recursos/relleno-bandeja-01.md' }]);
 await writeFile(relleno, original.replace('padres: []', 'padres: ["tema-cercania-ui"]'));
 
+// por-fuera.mjs crea esos dos archivos y se queda abierto como «otro editor» para G-24 (ver otro-editor.mjs).
 const crearPorFuera = path.join(base, 'por-fuera.mjs');
-await writeFile(crearPorFuera, `import { writeFileSync } from 'node:fs';\nfor (const [n, t] of Object.entries(${JSON.stringify(porFuera)})) writeFileSync(${JSON.stringify(path.join(datos, 'recursos') + path.sep)} + n, t);\n`);
+await writeFile(crearPorFuera, [
+  "import { writeFileSync } from 'node:fs';",
+  `import { vigilar } from ${JSON.stringify(pathToFileURL(path.join(AQUI, 'otro-editor.mjs')).href)};`,
+  `for (const [n, t] of Object.entries(${JSON.stringify(porFuera)})) writeFileSync(${JSON.stringify(path.join(datos, 'recursos') + path.sep)} + n, t);`,
+  `await vigilar({ datos: ${JSON.stringify(datos)}, url: 'http://127.0.0.1:4188' });`,
+  '',
+].join('\n'));
 
 const guion = (await readFile(path.join(AQUI, 'verificar.js'), 'utf8')).replace('RUTA_DE_LOS_ARCHIVOS_DE_PRUEBA', base.replaceAll('\\', '/'));
 await writeFile(path.join(base, 'verificar.js'), guion);
@@ -62,7 +69,9 @@ await writeFile(path.join(base, 'verificar.js'), guion);
 console.log(`Copia de datos en ${datos}\n`);
 console.log('1) En una terminal (PowerShell), arranca el servidor sobre la copia:');
 console.log(`   $env:TELARANA_DATOS="${datos}"; $env:TELARANA_PUERTO="4188"; node servidor.mjs\n`);
-console.log('2) En otra, con el servidor ya arriba, crea los archivos «por fuera» y corre la verificación:');
-console.log(`   node "${crearPorFuera}"`);
+console.log('2) En otra, con el servidor ya arriba, crea los archivos «por fuera». Queda abierta como «otro editor» (G-24)');
+console.log('   y se cierra sola al detener el servidor:');
+console.log(`   node "${crearPorFuera}"\n`);
+console.log('3) En una tercera, corre la verificación:');
 console.log(`   cd "${base}"; playwright-cli open --browser=msedge about:blank; playwright-cli --raw run-code --filename=verificar.js; playwright-cli close\n`);
 console.log('Cada línea del resultado empieza por OK, FALLA o ERROR. La copia se puede borrar al terminar.');

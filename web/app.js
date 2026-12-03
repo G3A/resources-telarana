@@ -46,7 +46,7 @@ async function api(ruta, metodo = 'GET', cuerpo) {
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
   });
   const datos = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(datos.error ?? `Error ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(datos.error ?? `Error ${r.status}`), { datos }); // «datos» lleva, por ejemplo, el conflicto de G-24
   return datos;
 }
 
@@ -1660,14 +1660,18 @@ async function componerDetalle(caja) {
   const pedido = estado.detalle;
   const r = await api(`/api/recursos/${encodeURIComponent(pedido)}`);
   if (estado.detalle !== pedido) return; // mientras llegaba la respuesta se abrió otro recurso
-  const guardar = async (cambios, mensaje = 'Guardado.') => {
+  // «alConflicto» (las notas, G-24.2): si el archivo cambió por fuera, el servidor no guarda y aquí no se repinta, para
+  // no perder lo escrito.
+  const guardar = async (cambios, mensaje = 'Guardado.', alConflicto = null) => {
     try {
       const nuevo = await api(`/api/recursos/${encodeURIComponent(r.id)}`, 'PATCH', cambios);
+      if ('cuerpo' in cambios) estado.editando = null;
       actualizar(nuevo);
       avisar(mensaje, false, deshacer(nuevo.operacion, 'El recurso volvió a como estaba.'));
       pintar();
       if (nuevo.operacion) refrescarHistorial().catch(() => {});
     } catch (e) {
+      if (alConflicto && e.datos?.conflicto === 'por_fuera') { alConflicto(e.datos); return; }
       avisar(e.message, true);
       intentar(pintarDetalle)(); // un cambio rechazado no se queda escrito en pantalla
     }
@@ -1714,11 +1718,16 @@ async function componerDetalle(caja) {
   // Las notas se ven interpretadas; el cuadro de texto aparece al pulsar «Editar notas» o si aún no hay nada escrito.
   const editando = estado.editando === r.id || !r.cuerpo.trim();
   const cuerpo = h('textarea', { rows: 8, value: r.cuerpo, 'aria-label': 'Notas' });
+  // G-24.2: guardar manda la versión con que se abrieron las notas; si el archivo cambió por fuera, se avisa aquí.
+  const avisoPorFuera = h('div', { class: 'por-fuera-aviso', role: 'alert', hidden: true });
+  const guardarNotas = (base) => guardar({ cuerpo: cuerpo.value, porFuera: base }, 'Notas guardadas.', (datos) => { estado.editando = r.id; mostrarConflicto(datos); });
+  const edicion = { id: r.id, cuadro: cuerpo, original: r.cuerpo, porFuera: r.porFuera ?? 0, aviso: avisoPorFuera, guardarNotas };
+  notasEnEdicion = editando ? edicion : null;
   const notas = editando
-    ? [cuerpo, autocompletarIncrustaciones(cuerpo, r.id),
+    ? [avisoPorFuera, cuerpo, autocompletarIncrustaciones(cuerpo, r.id),
       h('span', { class: 'tenue' }, 'Admite Markdown. Escribe ![[ para incrustar otro recurso o [[ para enlazarlo.'),
       h('div', { class: 'linea' },
-        h('button', { class: 'principal', type: 'button', onclick: () => { estado.editando = null; guardar({ cuerpo: cuerpo.value }, 'Notas guardadas.'); } }, 'Guardar notas'),
+        h('button', { class: 'principal', type: 'button', onclick: () => guardarNotas(edicion.porFuera) }, 'Guardar notas'),
         r.cuerpo.trim() ? h('button', { type: 'button', onclick: () => { estado.editando = null; intentar(pintarDetalle)(); } }, 'Cancelar') : null)]
     : [h('div', { class: 'md' }, ...pintarMarkdown(r.cuerpo, contextoDe(r))),
       h('div', {}, h('button', { type: 'button', onclick: () => { estado.editando = r.id; intentar(pintarDetalle)(); } }, 'Editar notas'))];
@@ -1930,7 +1939,74 @@ $('nuevo-tema').addEventListener('click', intentar(async () => {
   pintar();
 }));
 
+// ---------- Cambios hechos por fuera (G-24, ADR 0020) ----------
+
+// La página pregunta al servidor cada 1,5 s si otro programa cambió algún archivo. Si cambió el recurso abierto y sus
+// notas tienen algo sin guardar, no se repinta: se avisa y el usuario decide.
+const CADA_CUANTO = 1500;
+let versionDatos = null; // la versión del servidor con que se cargaron los datos; null si el servidor no vigila
+let notasEnEdicion = null; // { id, cuadro, original, porFuera, aviso, guardarNotas } mientras el detalle muestra el cuadro de las notas
+const notasSinGuardar = () => Boolean(notasEnEdicion && notasEnEdicion.id === estado.detalle && notasEnEdicion.cuadro.isConnected && notasEnEdicion.cuadro.value !== notasEnEdicion.original);
+
+// «datos» viene del rechazo del servidor ({ porFuera, cuerpo }) o de leer el recurso de nuevo; sin cuerpo, se eliminó.
+function mostrarConflicto(datos) {
+  const n = notasEnEdicion;
+  if (!n?.cuadro.isConnected) return;
+  const eliminado = datos.eliminado || typeof datos.cuerpo !== 'string';
+  poner(n.aviso,
+    h('strong', {}, eliminado ? 'Este recurso se eliminó por fuera de la aplicación mientras editabas las notas.' : 'Las notas cambiaron por fuera de la aplicación mientras las editabas.'),
+    h('span', {}, eliminado ? 'Lo que escribiste sigue en el cuadro, pero ya no se puede guardar aquí: cópialo antes de cerrar.' : 'Lo que escribiste sigue en el cuadro, sin guardar.'),
+    eliminado ? null : h('details', {}, h('summary', {}, 'Ver cómo quedaron en el archivo'), h('pre', { class: 'por-fuera-texto' }, datos.cuerpo || '(vacías)')),
+    eliminado ? null : h('div', { class: 'linea' },
+      h('button', { type: 'button', onclick: () => n.guardarNotas(datos.porFuera) }, 'Guardar lo mío encima'),
+      h('button', { type: 'button', onclick: () => { estado.editando = null; intentar(pintarDetalle)(); } }, 'Descartar lo mío y ver el archivo')));
+  n.aviso.hidden = false;
+}
+
+async function alCambiarPorFuera(c) {
+  const abierto = estado.detalle;
+  const sinGuardar = notasSinGuardar();
+  recursos = await api('/api/recursos');
+  versionDatos = c.version;
+  reindexar();
+  if (c.todo) { // el servidor se reinició: también pueden haber cambiado la papelera, los tipos o las vistas
+    [papelera, esquema] = await Promise.all([api('/api/papelera'), api('/api/esquema')]);
+    reindexar();
+  }
+  for (const id of [...marcados]) if (!porId.has(id)) marcados.delete(id);
+  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana', 'historial', 'hoy'].includes(estado.nodo) && !porId.has(estado.nodo) && !vistaDe(estado.nodo)) estado.nodo = 'bandeja';
+  if (estado.nodo === 'telarana' && !porId.has(estado.grafo?.centro)) estado.nodo = 'bandeja';
+  $('contador').textContent = `${recursos.length} recursos`;
+  pintarArbol();
+  pintarLista();
+  if (!abierto || estado.nodo === 'papelera' || !(c.todo || c.cambiados.includes(abierto) || c.eliminados.includes(abierto))) return;
+  if (sinGuardar) {
+    const n = notasEnEdicion;
+    const actual = porId.has(abierto) ? await api(`/api/recursos/${encodeURIComponent(abierto)}`).catch(() => ({ eliminado: true })) : { eliminado: true };
+    // Si por fuera cambió otra cosa y no las notas, lo escrito se puede guardar sin pisar nada: se sigue editando.
+    if (!actual.eliminado && actual.cuerpo === n.original) { n.porFuera = actual.porFuera; return; }
+    mostrarConflicto(actual);
+    return;
+  }
+  if (!porId.has(abierto)) estado.detalle = null;
+  await intentar(pintarDetalle)();
+}
+
+async function vigilarCambios() {
+  try {
+    if (versionDatos !== null && !document.hidden) {
+      const c = await api(`/api/cambios?desde=${versionDatos}`);
+      if (c.todo || c.cambiados?.length || c.eliminados?.length) await alCambiarPorFuera(c);
+      else if (typeof c.version === 'number') versionDatos = Math.max(versionDatos, c.version);
+    }
+  } catch { /* servidor detenido o reiniciándose: se vuelve a intentar */ }
+  setTimeout(vigilarCambios, CADA_CUANTO);
+}
+
 async function cargarTodo() {
+  // La versión se pide antes que los datos: un cambio que llegue entre medio se vuelve a ver en la próxima consulta.
+  // Un servidor sin G-24 (sin reiniciar) no conoce /api/cambios: la página sigue sin vigilar, como antes.
+  versionDatos = (await api('/api/cambios').catch(() => ({}))).version ?? null;
   // Un servidor que aún no tiene G-20 (sin reiniciar) no conoce /api/esquema: se sigue sin tipos ni vistas.
   [recursos, papelera, esquema, historial] = await Promise.all([api('/api/recursos'), api('/api/papelera'),
     api('/api/esquema').catch(() => ({ tipos: {}, vistas: [], errores: { vistas: 'Reinicia el servidor para ver las vistas guardadas y los tipos de metacampos.' } })),
@@ -1963,3 +2039,4 @@ $('recargar').addEventListener('click', intentar(async () => {
 }));
 
 intentar(cargarTodo)();
+setTimeout(vigilarCambios, CADA_CUANTO);

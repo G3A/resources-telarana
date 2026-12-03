@@ -21,3 +21,4 @@
 | [0017](0017-metacampos-con-tipo-y-vistas-guardadas.md) | Metacampos con tipo y vistas guardadas, como configuración de la carpeta de datos | Aceptada |
 | [0018](0018-diario-de-operaciones.md) | Diario de operaciones: recuperar lo que se corta y «Deshacer» que sobrevive al reinicio | Aceptada |
 | [0019](0019-repaso-y-vista-hoy.md) | Repaso periódico y vista «Hoy» | Aceptada |
+| [0020](0020-cambios-hechos-por-fuera.md) | Ver los cambios hechos por fuera sin «Recargar datos»: vigilar la carpeta y que la página pregunte | Aceptada |

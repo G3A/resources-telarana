@@ -820,11 +820,21 @@ La entrada desde Teams está desactivada: sin una forma rápida de capturar, la 
 2. *Dado* ese archivo, *entonces* sale de la carpeta de entrada; el original no se pierde.
 3. *Dado* un tipo no admitido o de más de 20 MB, *entonces* se queda en la carpeta y la interfaz avisa por qué.
 
-#### G-24 · Ver los cambios hechos por fuera sin «Recargar datos» — `Pendiente` · M · Desarrollador senior
+#### G-24 · Ver los cambios hechos por fuera sin «Recargar datos» — `Hecha` · M · Desarrollador senior
 
 1. *Dado* que edito un `.md` de la carpeta de datos con otro editor, *cuando* guardo, *entonces* en menos de 3 segundos la lista y el detalle muestran el cambio.
 2. *Dado* que estoy editando las notas de ese mismo recurso en la aplicación, *entonces* se me avisa del cambio externo en vez de pisarlo.
 3. «Recargar datos» sigue existiendo para el caso en que la vigilancia falle.
+
+**Hecho el 2026-12-02**, con el [ADR 0020](adr/0020-cambios-hechos-por-fuera.md). Se tomó sin preguntar: la página pregunta cada 1,5 s (no eventos del servidor) y solo se vigila `recursos/`.
+
+- **Servidor:** `fs.watch` sobre `recursos/`; lo que cambió se lee en la cola de escrituras. Una huella por archivo (texto, fecha y tamaño) separa lo que escribe la aplicación de lo que escribe otro programa. `GET /api/cambios?desde=` dice qué ids cambiaron; `guardar()` no escribe sobre un cambio externo sin leer.
+- **Interfaz:** con un cambio externo se repintan el árbol y la lista, y el detalle si es el recurso abierto. Con las notas a medio editar no se repinta: aparece un aviso con el texto del archivo, «Guardar lo mío encima» y «Descartar lo mío y ver el archivo». «Guardar notas» manda la versión con que se abrieron, y el servidor la rechaza (409) si el archivo cambió después.
+
+**Comprobado:**
+
+- 8 pruebas automáticas en `pruebas/por-fuera.test.mjs` (la suite tiene 211): editar, crear, renombrar y borrar por fuera; id repetido y sin id; que lo propio (editar, anidar, crear, eliminar, deshacer, relacionar) no cuente; el rechazo de las notas con el texto nuevo; otro campo que conserva lo externo; una operación que llega antes que el vigilante, y «Recargar datos» y el reinicio.
+- 7 comprobaciones nuevas en Edge (G-24.1 ×2, G-24.2 ×4 y G-24.3), con `pruebas/interfaz/otro-editor.mjs` como «otro editor»: dos corridas sobre copias nuevas, 201 de 201 en las dos. La pantalla se puso al día entre 0,6 y 1 s después de que el servidor leyó el archivo. A-05 cambió: el archivo creado por fuera ya entra sin «Recargar datos».
 
 #### G-25 · Sugerir el tema de lo nuevo — `Pendiente` · M · Innovación
 

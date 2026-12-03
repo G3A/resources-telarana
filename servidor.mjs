@@ -3,7 +3,8 @@
 // Solo escucha en este computador y rechaza peticiones que no vengan de su propia página.
 
 import http from 'node:http';
-import { readdir, readFile, writeFile, rename, mkdir, access, unlink } from 'node:fs/promises';
+import { watch } from 'node:fs';
+import { readdir, readFile, writeFile, rename, mkdir, access, unlink, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
@@ -113,17 +114,108 @@ function resumen(r) {
 async function cargar() {
   await mkdir(DIR_RECURSOS, { recursive: true });
   const nuevo = new Map(); // se arma aparte y se cambia de una vez, para no servir un índice a medias
+  const vistas = new Map();
   let omitidos = 0;
   for (const f of await readdir(DIR_RECURSOS)) {
     if (!f.endsWith('.md')) continue;
-    const r = leerRecurso(await readFile(path.join(DIR_RECURSOS, f), 'utf8'));
+    const leido = await leerConHuella(f, null);
+    if (!leido) continue; // se borró mientras se leía la carpeta
+    vistas.set(f, huellaDe(leido));
+    const r = leerRecurso(leido.texto);
     if (typeof r.campos.id !== 'string' || nuevo.has(r.campos.id)) { omitidos++; continue; }
     nuevo.set(r.campos.id, { ...r, archivoMd: f });
   }
   indice.clear();
   for (const [id, r] of nuevo) indice.set(id, r);
+  huellas.clear();
+  for (const [f, h] of vistas) huellas.set(f, h);
   await cargarEsquema();
   return omitidos;
+}
+
+// ---------- Cambios hechos por fuera (G-24, ADR 0020) ----------
+
+// Lo último que la aplicación leyó o escribió de cada archivo de recursos/. Un archivo cuyo texto ya no es ese lo
+// cambió otro programa: así las escrituras propias (incluidas las del diario de operaciones) no cuentan como externas.
+const huellas = new Map(); // archivoMd → { mtimeMs, size, texto }
+const huellaDe = ({ mtimeMs, size, texto }) => ({ mtimeMs, size, texto });
+// Cada cambio externo sube «version» y queda en «registro», que la página consulta con /api/cambios?desde=…
+// La versión parte de la hora de arranque: una página abierta antes de reiniciar el servidor pide «todo».
+let version = 0, olvidadoHasta = 0, vigila = false;
+let registro = []; // [{ version, id }]
+const porFuera = new Map(); // id → versión de su último cambio externo
+const MAX_REGISTRO = 1000;
+
+// Lee un archivo de recursos/ con su fecha y tamaño. Si coinciden con la huella previa, no lo vuelve a leer.
+// Devuelve null si el archivo no existe.
+async function leerConHuella(nombre, previa = huellas.get(nombre)) {
+  const ruta = path.join(DIR_RECURSOS, nombre);
+  try {
+    const st = await stat(ruta);
+    if (previa && previa.mtimeMs === st.mtimeMs && previa.size === st.size) return { ...previa, igual: true };
+    return { mtimeMs: st.mtimeMs, size: st.size, texto: await readFile(ruta, 'utf8') };
+  } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+}
+
+function anotarPorFuera(ids) {
+  if (!ids.size) return;
+  version = Math.max(version + 1, Date.now());
+  for (const id of ids) { porFuera.set(id, version); registro.push({ version, id }); }
+  if (registro.length > MAX_REGISTRO) olvidadoHasta = registro.splice(0, registro.length - MAX_REGISTRO).at(-1).version;
+}
+
+// Pone el índice al día con lo que otro programa cambió en recursos/: solo los archivos nombrados o, sin nombres, toda
+// la carpeta. Corre en la cola de escrituras, así que nunca se intercala con una operación de la aplicación.
+// Un id repetido se omite, como al cargar: gana el archivo que ya estaba. Devuelve los ids que cambiaron.
+async function sincronizar(nombres = null) {
+  const lista = nombres
+    ? [...new Set(nombres)].filter((n) => n.endsWith('.md') && !/[\\/]/.test(n))
+    : [...new Set([...(await readdir(DIR_RECURSOS).catch(() => [])).filter((f) => f.endsWith('.md')), ...huellas.keys()])];
+  const idDeArchivo = new Map([...indice].map(([id, r]) => [r.archivoMd, id]));
+  const tocados = new Set(), leidos = [];
+  for (const nombre of lista) {
+    const leido = await leerConHuella(nombre);
+    if (leido?.igual) continue;
+    if (!leido) { // se borró o se renombró por fuera
+      huellas.delete(nombre);
+      const id = idDeArchivo.get(nombre);
+      if (id) { indice.delete(id); tocados.add(id); }
+      continue;
+    }
+    if (huellas.get(nombre)?.texto === leido.texto) { huellas.set(nombre, huellaDe(leido)); continue; } // solo cambió la fecha
+    leidos.push({ nombre, leido });
+  }
+  for (const { nombre, leido } of leidos) {
+    const r = { ...leerRecurso(leido.texto), archivoMd: nombre };
+    const id = typeof r.campos.id === 'string' ? r.campos.id : null;
+    const antes = idDeArchivo.get(nombre);
+    if (antes && antes !== id && indice.get(antes)?.archivoMd === nombre) { indice.delete(antes); tocados.add(antes); } // le cambiaron el id
+    const actual = id ? indice.get(id) : null;
+    if (!id || (actual && actual.archivoMd !== nombre && await existe(path.join(DIR_RECURSOS, actual.archivoMd)))) continue; // sin id o repetido: no entra
+    huellas.set(nombre, huellaDe(leido));
+    if (actual && actual.archivoMd === nombre && escribirRecurso(actual) === escribirRecurso(r)) continue; // es lo que ya tenía la aplicación
+    indice.set(id, r);
+    tocados.add(id);
+  }
+  anotarPorFuera(tocados);
+  return tocados;
+}
+
+// Antes de escribir un recurso: si otro programa lo cambió y el índice todavía no lo sabe, no se escribe encima.
+async function exigirSinCambiosPorFuera(r) {
+  const previa = huellas.get(r.archivoMd);
+  if (!previa) return; // archivo nuevo
+  const leido = await leerConHuella(r.archivoMd, previa);
+  if (leido && (leido.igual || leido.texto === previa.texto)) return;
+  throw new Rechazo(`${titulado(r)} cambió por fuera de la aplicación hace un momento: no se escribió nada encima. Espera a que la pantalla se actualice y vuelve a intentarlo.`, 409, { conflicto: 'por_fuera' });
+}
+
+function cambiosDesde(texto) {
+  const desde = Number(texto);
+  if (texto === null || texto === '' || !Number.isFinite(desde)) return { version, vigila };
+  if (desde < olvidadoHasta) return { version, vigila, todo: true };
+  const ids = [...new Set(registro.filter((x) => x.version > desde).map((x) => x.id))];
+  return { version, vigila, cambiados: ids.filter((id) => indice.has(id)), eliminados: ids.filter((id) => !indice.has(id)) };
 }
 
 // ---------- Tipos de metacampos y vistas guardadas (G-20, ADR 0017) ----------
@@ -234,11 +326,15 @@ function rutaMd(r) {
 // devuelve el archivo exacto, con la fecha de modificación que tenía.
 async function guardar(r, dir = DIR_RECURSOS) {
   if (fallaSimulada?.(r.archivoMd)) throw new Error(`Falla simulada al escribir ${r.archivoMd}`);
+  const enRecursos = dir === DIR_RECURSOS;
+  if (enRecursos) await exigirSinCambiosPorFuera(r); // G-24.2: no pisar lo que otro programa acaba de guardar
   r.campos.modificado = new Date().toISOString();
   const destino = path.join(dir, r.archivoMd);
   const temporal = `${destino}.${randomBytes(4).toString('hex')}.tmp`;
-  await writeFile(temporal, escribirRecurso(r), 'utf8');
+  const texto = escribirRecurso(r);
+  await writeFile(temporal, texto, 'utf8');
   await rename(temporal, destino); // reemplazo atómico: nunca queda un archivo a medias
+  if (enRecursos) { const st = await stat(destino); huellas.set(r.archivoMd, { mtimeMs: st.mtimeMs, size: st.size, texto }); }
 }
 
 async function mover(desde, hasta) {
@@ -309,8 +405,9 @@ async function listarOperaciones() {
 
 // ---------- Reglas ----------
 
+// «extra» va en la respuesta junto al mensaje; por ejemplo, { conflicto: 'por_fuera' } para que la página no pise las notas.
 class Rechazo extends Error {
-  constructor(mensaje, estado = 400) { super(mensaje); this.estado = estado; }
+  constructor(mensaje, estado = 400, extra = null) { super(mensaje); this.estado = estado; this.extra = extra; }
 }
 
 function validarPadres(id, padres) {
@@ -927,7 +1024,10 @@ async function atender(req, res) {
   const deFuturos = { '/api/futuros/descartar': descartar, '/api/futuros/reabrir': reabrir, '/api/futuros/elegir': elegir, '/api/futuros/quitar-eleccion': quitarEleccion };
   if (Object.hasOwn(deFuturos, ruta) && req.method === 'POST') return json(res, 200, resumen(await deFuturos[ruta](await leerJson(req))));
   if (ruta === '/api/relaciones/quitar' && req.method === 'POST') return json(res, 200, resumen(await quitarRelacion(await leerJson(req))));
+  if (ruta === '/api/cambios' && req.method === 'GET') return json(res, 200, cambiosDesde(url.searchParams.get('desde')));
   if (ruta === '/api/recargar' && req.method === 'POST') {
+    // Para cuando la vigilancia falla (G-24.3): lo que encuentre cambiado se anota, así otras pestañas también se enteran.
+    await sincronizar();
     const omitidos = await cargar(); // vuelve a leer datos/recursos, por si los archivos cambiaron por fuera de la aplicación
     return json(res, 200, { recursos: indice.size, omitidos });
   }
@@ -1016,11 +1116,21 @@ async function atender(req, res) {
   }
   const uno = ruta.match(/^\/api\/recursos\/([^/]+)$/);
   if (uno) {
-    const r = indice.get(uno[1]);
+    let r = indice.get(uno[1]);
     if (!r) throw new Rechazo('Ese recurso no existe.', 404);
-    if (req.method === 'GET') return json(res, 200, { ...resumen(r), cuerpo: r.cuerpo, archivoMd: r.archivoMd, ruta: rutaMd(r) });
+    const completo = (x) => ({ ...resumen(x), cuerpo: x.cuerpo, archivoMd: x.archivoMd, ruta: rutaMd(x), porFuera: porFuera.get(x.campos.id) ?? 0 });
+    if (req.method === 'GET') return json(res, 200, completo(r));
     if (req.method === 'PATCH') {
       const cambios = await leerJson(req);
+      // G-24.2: primero se lee lo que otro programa haya guardado. Quien edita las notas manda «porFuera», la versión que
+      // tenía al abrirlas: si el archivo cambió por fuera después, se rechaza con el texto nuevo en vez de pisarlo.
+      await sincronizar([r.archivoMd]);
+      r = indice.get(uno[1]);
+      if (!r) throw new Rechazo('Ese recurso se eliminó por fuera de la aplicación.', 409, { conflicto: 'por_fuera', eliminado: true });
+      if (typeof cambios.porFuera === 'number' && (porFuera.get(uno[1]) ?? 0) > cambios.porFuera) {
+        throw new Rechazo(`${titulado(r)} cambió por fuera de la aplicación mientras lo editabas: no se guardó nada.`, 409,
+          { conflicto: 'por_fuera', porFuera: porFuera.get(uno[1]), cuerpo: r.cuerpo });
+      }
       const copia = { ...r, campos: structuredClone(r.campos), cuerpo: r.cuerpo };
       aplicarCambios(copia, cambios);
       // Cada edición queda en el historial para poder deshacerla (G-06). Si no cambió nada, no se escribe.
@@ -1032,7 +1142,7 @@ async function atender(req, res) {
           [{ escribir: enRecursos(r) }], async () => { await guardar(copia); indice.set(uno[1], copia); });
       }
       const actual = indice.get(uno[1]);
-      return json(res, 200, { ...resumen(actual), cuerpo: actual.cuerpo, archivoMd: actual.archivoMd, ruta: rutaMd(actual), operacion });
+      return json(res, 200, { ...completo(actual), operacion });
     }
   }
   if (req.method !== 'GET') throw new Rechazo('No encontrado.', 404);
@@ -1053,15 +1163,41 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir } =
   // Antes de leer nada: lo que quedó a medias si el servidor se cortó en mitad de una operación (G-05).
   recuperadas = await diario.recuperar([DIR_RECURSOS, DIR_PAPELERA, DATOS]);
   const omitidos = await cargar();
+  version = olvidadoHasta = Date.now();
+  registro = [];
+  porFuera.clear();
   // Las escrituras van de a una: dos operaciones no se intercalan sobre los mismos archivos ni sobre su anotación.
   // «Traer datos de la página» espera a internet y no escribe, así que no hace esperar a las demás.
   let cola = Promise.resolve();
   const enCola = (tarea) => { const p = cola.then(tarea, tarea); cola = p.catch(() => {}); return p; };
+  // G-24: vigila recursos/ y, poco después del primer aviso del sistema, lee lo que cambió. Los temporales de las
+  // escrituras atómicas (.tmp) se ignoran; sin nombre de archivo, se revisa la carpeta completa.
+  let pendientes = new Set(), revisarTodo = false, espera = null, vigilante = null;
+  const revisar = () => {
+    espera = null;
+    const nombres = revisarTodo ? null : [...pendientes];
+    pendientes = new Set();
+    revisarTodo = false;
+    enCola(() => sincronizar(nombres)).catch((e) => console.error('No se pudieron leer los cambios hechos por fuera:', e.message));
+  };
+  try {
+    vigilante = watch(DIR_RECURSOS, (_tipo, nombre) => {
+      if (!nombre) revisarTodo = true;
+      else if (String(nombre).endsWith('.md')) pendientes.add(String(nombre));
+      else return;
+      espera ??= setTimeout(revisar, 150);
+    });
+    vigilante.on('error', (e) => { vigila = false; console.error('Se dejó de vigilar la carpeta de recursos; usa «Recargar datos»:', e.message); });
+    vigila = true;
+  } catch (e) {
+    vigila = false;
+    console.error('No se pudo vigilar la carpeta de recursos; los cambios hechos por fuera se ven con «Recargar datos»:', e.message);
+  }
   const servidor = http.createServer((req, res) => {
     const escribe = req.method !== 'GET' && !req.url.startsWith('/api/vista-previa');
     (escribe ? enCola(() => atender(req, res)) : atender(req, res)).catch((e) => {
       if (!(e instanceof Rechazo)) console.error(e);
-      if (!res.headersSent) json(res, e.estado ?? 500, { error: e instanceof Rechazo ? e.message : 'Error interno.' });
+      if (!res.headersSent) json(res, e.estado ?? 500, e instanceof Rechazo ? { error: e.message, ...e.extra } : { error: 'Error interno.' });
       else res.end();
     });
   });
@@ -1070,7 +1206,7 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir } =
     servidor.listen(puerto ?? (Number(process.env.TELARANA_PUERTO) || 4173), '127.0.0.1', resolver);
   });
   PUERTO = servidor.address().port;
-  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, cerrar:() => new Promise((r) => { servidor.closeAllConnections(); servidor.close(r); }) };
+  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, cerrar: () => new Promise((r) => { clearTimeout(espera); vigilante?.close(); servidor.closeAllConnections(); servidor.close(r); }) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

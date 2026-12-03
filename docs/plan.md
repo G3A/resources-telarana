@@ -300,13 +300,13 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-31 (`900ebe5`). El árbol de trabajo queda limpio, en `main`.
+Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-24 (su commit dice «G-24»). El árbol de trabajo queda limpio, en `main`.
 
 **Para arrancar una sesión nueva**, basta con pedir: «Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md` y sigue con la siguiente historia». La sección tiene lo necesario; el detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
-**Cifras:** 203 pruebas con `node --test`, todas pasan. 194 de 194 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
+**Cifras:** 211 pruebas con `node --test`, todas pasan. 201 de 201 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
 
-**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-29 y G-31. G-13 está a medias: falta su criterio 2, que espera la D-07.
+**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-24, G-29 y G-31. G-13 está a medias: falta su criterio 2, que espera la D-07.
 
 **Hecho en la última sesión (2026-12-02, en la noche):**
 
@@ -316,24 +316,24 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 | G-05 y G-06 | Diario de operaciones (`operaciones.mjs`, `_operaciones/`): lo que se corta a mitad se revierte al arrancar; «Deshacer» persistente con la vista «Historial», que se niega si algo cambió después | [0018](adr/0018-diario-de-operaciones.md) | `a70fd35` |
 | G-29 | `modificado` en cada guardado; ordenar por «Modificado» y filtro «Sin tocar en más de» | [0004 ampliado](adr/0004-modelo-de-recurso-y-anidacion.md) | `34b7bac` |
 | G-31 | Fecha de revisión, vista «Hoy» (Bandeja, revisiones, 5 recursos sin tocar en 90 días) y repaso con «Revisada», «Sigue vigente» y «Archivar» | [0019](adr/0019-repaso-y-vista-hoy.md) | `900ebe5` |
+| G-24 | El servidor vigila `recursos/` (`fs.watch`) y la página pregunta cada 1,5 s: lo editado con otro editor se ve solo. Con las notas a medio editar, se avisa en vez de pisar | [0020](adr/0020-cambios-hechos-por-fuera.md) | «G-24» |
 
 **Pendiente del usuario antes de seguir usando la aplicación:**
 
-- **Reiniciar los servidores abiertos y recargar con Ctrl+F5, las dos cosas juntas:** el de `datos/` y el del vault en el 4174. Desde G-06 la respuesta de anidar cambió de forma: una página vieja con un servidor nuevo (o al revés) falla al anidar o mover.
+- **Reiniciar los servidores abiertos y recargar con Ctrl+F5, las dos cosas juntas:** el de `datos/` y el del vault en el 4174. Desde G-06 la respuesta de anidar cambió de forma: una página vieja con un servidor nuevo (o al revés) falla al anidar o mover. G-24 también lo pide: sin reiniciar, el servidor no vigila la carpeta y la página no se entera de nada.
+- **Probar G-24 con un editor real:** abrir un `.md` de `datos/recursos/` en VS Code o el Bloc de notas, guardarlo y ver que la aplicación lo muestra sola. Se verificó con un script que escribe el archivo, no con un editor.
 - **Revisar las decisiones que se tomaron sin preguntar** (están en cada ADR):
   - G-20: entre dos números, `:` es igualdad (`iteracion:3` no trae la 13); las vistas no tienen papelera.
   - G-29: lo importado de Teams cuenta desde su fecha de origen, no desde la fecha del archivo; los filtros son de 30, 90 y 180 días y 1 año.
   - G-31: la fecha de revisión vale para cualquier recurso; «Archivar» solo saca de «Hoy» (no oculta de las listas); la aplicación sigue abriendo en la Bandeja.
+  - G-24: la página pregunta cada 1,5 s (no eventos del servidor); solo se vigila `recursos/` (no los JSON de tipos y vistas, ni la papelera); lo editado por fuera no cambia `modificado`.
 
 **Siguiente, sin decisiones pendientes**, en el orden del backlog:
 
-1. **G-24 · Ver los cambios hechos por fuera sin «Recargar datos»:** en menos de 3 s, la lista y el detalle muestran un `.md` editado con otro editor; si se están editando sus notas en la aplicación, se avisa en vez de pisar.
-   - Probablemente pide un ADR: cómo se vigila la carpeta (`fs.watch` en Windows) y cómo se entera la página (consultas periódicas o eventos del servidor), sin dependencias (ADR 0002).
-   - Cuidado: las escrituras de la propia aplicación, incluidas las del diario de operaciones (G-05), no deben contarse como cambios externos.
-2. **G-25 · Sugerir el tema de lo nuevo:** hasta 3 temas con el porqué, con las reglas de las sugerencias de evidencia (ADR 0013), sin modelo de lenguaje.
-3. **G-26 · Ordenar la Bandeja de a uno**, mejor después de G-25.
-4. G-33 (no perder las notas si el servidor las rechaza), G-32 (restaurar un tema con lo que tenía anidado) y G-35 (accesibilidad).
-5. G-39 (métricas desde los metacampos) ya puede apoyarse en G-20. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
+1. **G-25 · Sugerir el tema de lo nuevo:** hasta 3 temas con el porqué, con las reglas de las sugerencias de evidencia (ADR 0013), sin modelo de lenguaje.
+2. **G-26 · Ordenar la Bandeja de a uno**, mejor después de G-25.
+3. G-33 (no perder las notas si el servidor las rechaza), G-32 (restaurar un tema con lo que tenía anidado) y G-35 (accesibilidad).
+4. G-39 (métricas desde los metacampos) ya puede apoyarse en G-20. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
 
 **Decisiones abiertas que se le pueden preguntar al usuario** (tabla «Decisiones que bloquean» del backlog):
 
@@ -350,7 +350,7 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 - **Markdown desde la consola:** no se escribe texto con comillas invertidas dentro de un `node -e "…"` ni de un heredoc de Git Bash: el shell las toma como sustitución de comandos y borra lo que encierran (le pasó al backlog de G-31). Para editar documentos se usa la herramienta de edición, o se escribe el texto en un archivo y un script lo inserta.
 - **Una prueba que ejecuta un script** le pasa el entorno con `{ env: { ...process.env, TELARANA_DATOS, TELARANA_RESPALDOS } }`, las dos en una carpeta temporal. En G-08, un `env` sin envolver hizo correr `clasificar.mjs --aplicar` sobre `datos/`. El respaldo automático lo permitió deshacer.
 - **Escrituras en el servidor:**
-  - toda escritura de un recurso pasa por `guardar()`, que pone `modificado` (G-29);
+  - toda escritura de un recurso pasa por `guardar()`, que pone `modificado` (G-29), se niega a pisar un cambio externo sin leer y deja la huella del archivo (G-24). Lo que escriba en `recursos/` por otro camino debe terminar con `cargar()`, como deshacer, o el vigilante lo tomará como cambio externo;
   - una operación nueva que toque más de un archivo, o que deba poder deshacerse, va dentro de `enOperacion(meta, pasos, hacer)` con sus pasos anotados (`{ escribir }` o `{ desde, hasta }`), como `retirar`, el `PATCH` o `repasar` (ADR 0018);
   - las peticiones que escriben ya van en cola; una que espere a internet se deja fuera, como «Traer datos de la página».
 - **Pruebas que reinician el servidor:** `s.reiniciar(opciones, entre)` de `pruebas/ayuda.mjs`. `entre` corre con el servidor cerrado, por ejemplo para dejar una operación a medias. `fallarAlEscribir` en las opciones simula un error al escribir o mover un archivo.
@@ -358,7 +358,7 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 - **Commits:** un commit por historia (G-05 y G-06 fueron uno, porque comparten el diario), con autor G3A y el correo vacío, configurado solo en el repositorio local (ya está así).
 - **«Hecho»** según el backlog:
   - pruebas automáticas en `pruebas/`, sobre carpetas temporales;
-  - lo que cambia en pantalla se verifica en Edge con `node pruebas/interfaz/preparar.mjs`, el servidor sobre la copia en el puerto 4188, `por-fuera.mjs` y playwright-cli, con una copia nueva en cada corrida completa y al menos dos corridas con el código final. Si playwright-cli se cuelga sin dar resultados (pasó una vez), se anota y se corre de nuevo sobre otra copia;
+  - lo que cambia en pantalla se verifica en Edge con `node pruebas/interfaz/preparar.mjs`, el servidor sobre la copia en el puerto 4188, `por-fuera.mjs` (desde G-24 queda abierto como «otro editor» y se cierra solo al detener el servidor) y playwright-cli, con una copia nueva en cada corrida completa y al menos dos corridas con el código final. Si playwright-cli se cuelga sin dar resultados (pasó una vez), se anota y se corre de nuevo sobre otra copia;
   - un paso nuevo de `verificar.js` espera con `aviso`, `detalleListo` o `hasta`, nunca con `waitForTimeout` (ver `pruebas/interfaz/LEEME.md`);
   - un ADR nuevo o ampliado si cambia una decisión de arquitectura;
   - al cerrar, se actualizan el plan, el backlog y `pruebas/interfaz/LEEME.md` con las cifras.
@@ -367,6 +367,7 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 
 - **La interfaz se verificó con script, no con uso real.** Los PDF se vieron bien en Edge el 2026-12-02, en el vault de ejemplo: uno de 3 páginas incrustado abre en la página pedida (`#page=2`) y «Abrir el PDF en otra pestaña» lo muestra en el visor («1 de 3»). Eran PDF generados con texto simple; falta uno escaneado o pesado, de los que el usuario sube de verdad. La vista de una entrada de la papelera (C-08) el usuario la confirmó en su servidor el 2026-12-02, después de reiniciarlo.
 - **Un cambio en `servidor.mjs` exige reiniciar el servidor** (Ctrl+C y `node servidor.mjs`); un cambio en `web/` basta con recargar la página con Ctrl+F5. «Recargar datos» solo vuelve a leer `datos/`, no el código.
+- **Cambios hechos por fuera (G-24):** se ven solos los de `recursos/`; los de `_metacampos.json`, `_vistas.json`, la papelera y los adjuntos siguen pidiendo «Recargar datos». `fs.watch` puede no avisar en una carpeta de red o sincronizada (OneDrive): para eso queda «Recargar datos». Falta probarlo con un editor real ([ADR 0020](adr/0020-cambios-hechos-por-fuera.md)).
 - **Las notas ahora se interpretan como Markdown.** Las notas importadas de Teams no se escribieron pensando en eso: alguna puede verse distinta (por ejemplo, una línea que empieza por `- ` o `1. ` pasa a ser lista). El texto guardado no cambia; solo cómo se muestra.
 - **El intérprete de Markdown es propio y parcial:** no hay tablas, y las imágenes de otros sitios se muestran como enlace.
 - **«Deshacer» es estricto desde G-06:** sobrevive al reinicio y cubre editar, anidar, mover, eliminar, unir y restaurar, pero se niega si un archivo de la operación cambió después. Para deshacer algo viejo hay que deshacer antes lo posterior que tocó esos archivos. No cubre relaciones con tipo, evidencia, ni descartar, elegir o reabrir en Futuros. El historial guarda el texto completo de lo que toca: eliminar un tema enorme ocupa del orden de un megabyte, y se guardan 50 operaciones ([ADR 0018](adr/0018-diario-de-operaciones.md)).

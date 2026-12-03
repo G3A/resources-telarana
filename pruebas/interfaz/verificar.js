@@ -257,10 +257,12 @@ async (page) => {
   });
 
   await seccion('A-05', async () => {
+    // Desde G-24 el archivo creado por fuera entra solo, sin «Recargar datos»; recargar sigue diciendo cuántos omitió.
+    const solo = await hasta(async () => (await todos()).some((r) => r.id === 'raro-ui'));
     const antes = (await todos()).length;
     await page.getByRole('button', { name: 'Recargar datos' }).click();
     const dicho = await aviso('1 archivos omitidos');
-    ok('A-05.1 y .3 recargar trae el archivo creado por fuera y dice cuántos omitió', dicho && (await todos()).length === antes + 1, await page.locator('#aviso').textContent());
+    ok('A-05.1 y .3 el archivo creado por fuera entra, y recargar dice cuántos omitió', solo && dicho && (await todos()).length === antes, await page.locator('#aviso').textContent());
     await buscar('Direccion rara UI');
     await filas().first().locator('.abrir').click();
     await page.locator('#detalle .titulo-edit').waitFor();
@@ -1385,6 +1387,71 @@ async (page) => {
     await pedir('/api/repaso', { id: idArchivado, accion: 'desarchivado' });
     await pedir('/api/eliminar', { ids: [n.id] });
     await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => e.titulo === 'Decisión G31 de prueba').map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
+  await seccion('G-24 · Cambios hechos por fuera', async () => {
+    // El navegador no escribe archivos: se le pide al «otro editor» (otro-editor.mjs, lo arranca por-fuera.mjs) con un
+    // metacampo, y él reescribe el .md directamente. Pedirlo es una escritura de la aplicación; lo que él hace, no.
+    const parchar = (id, cuerpo) => page.evaluate(async ([i, c]) => (await fetch(`/api/recursos/${i}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [id, cuerpo]);
+    const detalleDe = (id) => page.evaluate(async (i) => (await fetch(`/api/recursos/${i}`)).json(), id);
+    const pedirAlOtroEditor = async (id, texto) => {
+      await parchar(id, { metacampos: { editar_por_fuera: texto } });
+      // Cuando el servidor ya lo leyó: desde ahí corre el plazo de la pantalla.
+      return hasta(async () => ((await detalleDe(id)).cuerpo.includes(texto) ? Date.now() : null));
+    };
+    const n = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Nota G24 de prueba', cuerpo: 'Texto original G24.' });
+    await recargar();
+    await nodo('Todos').click();
+    await buscar('Nota G24 de prueba');
+    await page.locator('#lista .fila .abrir', { hasText: /^Nota G24 de prueba/ }).first().click();
+    await detalleListo();
+
+    // G-24.1: la lista y el detalle muestran el cambio sin «Recargar datos».
+    const leido = await pedirAlOtroEditor(n.id, 'Texto cambiado por fuera G24.');
+    const enDetalle = await hasta(async () => ((await page.locator('#detalle .md').first().textContent()).includes('Texto cambiado por fuera G24.') ? Date.now() : null));
+    const enLista = await hasta(async () => ((await page.locator('#lista .fila', { hasText: 'Nota G24 de prueba' }).first().textContent()).includes('Texto cambiado por fuera G24.') ? Date.now() : null));
+    ok('G-24.1 un .md editado por fuera se ve en la lista y en el detalle en menos de 3 s, sin recargar',
+      leido && enDetalle && enLista && Math.max(enDetalle, enLista) - leido < 3000, leido && enDetalle && enLista ? `${Math.max(enDetalle, enLista) - leido} ms` : 'no llegó');
+
+    // G-24.2: con las notas a medio editar, el cambio externo se avisa y lo escrito no se pierde.
+    await page.getByRole('button', { name: 'Editar notas' }).click();
+    await page.locator('#detalle textarea[aria-label="Notas"]').fill('Lo que escribo en la aplicación G24.');
+    await pedirAlOtroEditor(n.id, 'Segundo cambio por fuera G24.');
+    const avisoNotas = page.locator('#detalle .por-fuera-aviso:not([hidden])');
+    await avisoNotas.waitFor({ timeout: 4000 });
+    ok('G-24.2 editando las notas, el cambio externo se avisa sin pisar lo escrito',
+      /cambiaron por fuera/.test(await avisoNotas.textContent()) && (await page.locator('#detalle textarea[aria-label="Notas"]').inputValue()) === 'Lo que escribo en la aplicación G24.'
+      && (await avisoNotas.locator('.por-fuera-texto').textContent()).includes('Segundo cambio por fuera G24.'));
+    await page.getByRole('button', { name: 'Guardar notas' }).click();
+    await avisoNotas.waitFor({ timeout: 4000 });
+    await page.waitForFunction(() => !document.querySelector('#detalle')?.hasAttribute('aria-busy'));
+    ok('G-24.2 «Guardar notas» sobre el cambio externo no lo pisa: sigue el aviso',
+      (await detalleDe(n.id)).cuerpo.includes('Segundo cambio por fuera G24.') && (await page.locator('#detalle textarea[aria-label="Notas"]').inputValue()) === 'Lo que escribo en la aplicación G24.');
+    await page.getByRole('button', { name: 'Guardar lo mío encima' }).click();
+    await aviso('Notas guardadas');
+    ok('G-24.2 «Guardar lo mío encima» guarda lo escrito en la aplicación', (await detalleDe(n.id)).cuerpo.trim() === 'Lo que escribo en la aplicación G24.');
+
+    await detalleListo();
+    await page.getByRole('button', { name: 'Editar notas' }).click();
+    await page.locator('#detalle textarea[aria-label="Notas"]').fill('Esto lo voy a descartar G24.');
+    await pedirAlOtroEditor(n.id, 'Tercer cambio por fuera G24.');
+    await avisoNotas.waitFor({ timeout: 4000 });
+    await page.getByRole('button', { name: 'Descartar lo mío y ver el archivo' }).click();
+    await detalleListo();
+    await page.locator('#detalle .md', { hasText: 'Tercer cambio por fuera G24.' }).waitFor({ timeout: 4000 });
+    ok('G-24.2 «Descartar lo mío» muestra las notas del archivo', (await page.locator('#detalle textarea[aria-label="Notas"]').count()) === 0);
+
+    // Sin notas a medio editar, el detalle simplemente se pone al día.
+    await pedirAlOtroEditor(n.id, 'Cuarto cambio por fuera G24.');
+    await page.locator('#detalle .md', { hasText: 'Cuarto cambio por fuera G24.' }).waitFor({ timeout: 4000 });
+    ok('G-24.1 sin edición en curso el detalle se pone al día solo y sin aviso', (await page.locator('#detalle .por-fuera-aviso:not([hidden])').count()) === 0);
+    ok('G-24.3 «Recargar datos» sigue a la vista', await page.getByRole('button', { name: 'Recargar datos' }).isVisible());
+
+    await buscar('');
+    await pedir('/api/eliminar', { ids: [n.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => e.titulo === 'Nota G24 de prueba').map((e) => e.archivo) });
     await recargar();
     await nodo('Bandeja').click();
   });
