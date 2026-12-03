@@ -68,6 +68,11 @@ a { color: var(--acento); }
 .meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 6px; }
 .meta input[aria-invalid="true"] { border-color: #B8860B; background: #FFF4D6; }
 .no-calza { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px; border-left: 3px solid #B8860B; background: #FFF4D6; color: #5C4400; font-size: 13px; }
+.grupo-hoy { margin: 0 0 18px; }
+.grupo-hoy h2 { margin: 8px 0 2px; font-size: 15px; }
+.grupo-hoy p { margin: 0 0 6px; }
+.fila.hoy { flex-wrap: wrap; }
+.fila.hoy .abrir { flex: 1 1 200px; }
 .fila.operacion { flex-wrap: wrap; }
 .fila.operacion .descripcion { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
 .fila.operacion .nota { display: block; color: var(--tenue); font-size: 12px; white-space: normal; }

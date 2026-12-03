@@ -20,3 +20,4 @@
 | [0016](0016-telarana-grafo-a-mano.md) | La telaraña: el vecindario de un recurso, dibujado a mano en SVG | Aceptada |
 | [0017](0017-metacampos-con-tipo-y-vistas-guardadas.md) | Metacampos con tipo y vistas guardadas, como configuración de la carpeta de datos | Aceptada |
 | [0018](0018-diario-de-operaciones.md) | Diario de operaciones: recuperar lo que se corta y «Deshacer» que sobrevive al reinicio | Aceptada |
+| [0019](0019-repaso-y-vista-hoy.md) | Repaso periódico y vista «Hoy» | Aceptada |

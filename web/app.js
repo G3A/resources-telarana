@@ -6,6 +6,7 @@ import { CLASES, NIVELES, SENTIDOS, VINCULOS, esEtapa, futurosDe, sugerenciasDe 
 import { trazabilidad, REGLAS, codigoDeHistoria } from './trazabilidad.js';
 import { TIPOS_ARISTA, LETRA, CON_ETIQUETA, aristasDe, vecindario, disposicion } from './grafo.js';
 import { TIPOS as TIPOS_META, calza, definicionDe, noCalzan, interpretarConsulta, cumpleConsulta } from './metacampos.js';
+import { ACCIONES, DIAS_SIN_TOCAR, revisionesVencidas, seleccionSinTocar, fechaLocal } from './hoy.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -188,7 +189,7 @@ function recursosDelNodo() {
   if (estado.nodo === 'bandeja') return recursos.filter(enBandeja);
   if (estado.nodo === 'todos') return recursos;
   if (estado.nodo === 'futuros') return recursos.filter((r) => r.tipo === 'decision');
-  if (['papelera', 'huecos', 'telarana', 'historial'].includes(estado.nodo)) return [];
+  if (['papelera', 'huecos', 'telarana', 'historial', 'hoy'].includes(estado.nodo)) return [];
   if (vistaDe(estado.nodo)) return resultadosDe(vistaDe(estado.nodo));
   if (porId.get(estado.nodo)?.tipo === 'decision') return hijosDe.get(estado.nodo) ?? []; // «Ver como lista»: sus opciones y consecuencias
   return contenidoDe(estado.nodo);
@@ -216,6 +217,7 @@ function tituloDelNodo() {
   if (estado.nodo === 'huecos') return 'Huecos';
   if (estado.nodo === 'telarana') return 'Telaraña';
   if (estado.nodo === 'historial') return 'Historial';
+  if (estado.nodo === 'hoy') return 'Hoy';
   if (vistaDe(estado.nodo)) return vistaDe(estado.nodo).nombre;
   return porId.get(estado.nodo)?.titulo ?? '';
 }
@@ -488,6 +490,52 @@ function pintarHistorial() {
     ...(filas.length ? filas : [h('div', { class: 'vacio' }, 'Todavía no hay operaciones guardadas.')]));
 }
 
+// ---------- Hoy (G-31) ----------
+
+// Lo que pide atención hoy: la Bandeja, las revisiones que vencen y una selección de lo que lleva 90 días sin tocar.
+function paraHoy() {
+  const hoy = fechaLocal();
+  const bandeja = recursos.filter(enBandeja);
+  const vencidas = revisionesVencidas(recursos, hoy);
+  const sinTocar = seleccionSinTocar(recursos, hoy);
+  return { hoy, bandeja, vencidas, sinTocar, total: bandeja.length + vencidas.length + sinTocar.elegidos.length };
+}
+
+const MENSAJES_REPASO = { revisado: 'Revisión hecha: ya no vence.', vigente: 'Sigue vigente: no vuelve a «sin tocar» hasta dentro de 90 días.', archivado: 'Archivado: ya no aparece en «Hoy».', desarchivado: 'Desarchivado.' };
+const repasar = (id, accion) => intentar(async () => {
+  const nuevo = await api('/api/repaso', 'POST', { id, accion });
+  actualizar(nuevo);
+  avisar(MENSAJES_REPASO[accion], false, deshacer(nuevo.operacion, 'El recurso volvió a como estaba.'));
+  pintar();
+  refrescarHistorial().catch(() => {});
+});
+
+function pintarHoy() {
+  const { hoy, bandeja, vencidas, sinTocar } = paraHoy();
+  const abrir = (r) => h('button', { class: 'abrir', type: 'button', onclick: () => abrirDetalle(r.id) },
+    h('span', { class: 'titulo' }, r.titulo || '(sin título)'),
+    r.extracto && r.extracto !== r.titulo ? h('span', { class: 'nota' }, r.extracto) : null);
+  const fila = (r, ...acciones) => h('div', { class: 'fila hoy', 'aria-current': String(estado.detalle === r.id) },
+    h('span', { class: 'tipo', title: nombreTipo(r.tipo) }, nombreTipo(r.tipo)), abrir(r), ...acciones);
+  const grupo = (titulo, explicacion, filas, vacio) => h('section', { class: 'grupo-hoy' },
+    h('h2', {}, titulo), h('p', { class: 'tenue' }, explicacion), ...(filas.length ? filas : [h('div', { class: 'vacio' }, vacio)]));
+  poner($('lista'),
+    h('div', { class: 'cabecera' }, h('h1', {}, 'Hoy'), h('span', { class: 'tenue' }, hoy)),
+    grupo(`En la Bandeja · ${bandeja.length}`, 'Lo que entró y aún no tiene tema.',
+      [...bandeja.slice(0, 5).map((r) => fila(r, h('span', { class: 'dato' }, dia(r.fecha)))),
+        bandeja.length > 5 ? h('div', {}, h('button', { type: 'button', class: 'enlace', onclick: () => irANodo('bandeja') }, `Ver las ${bandeja.length} en la Bandeja`)) : null].filter(Boolean),
+      'La Bandeja está vacía.'),
+    grupo(`Revisiones que vencen · ${vencidas.length}`, 'Recursos con fecha de revisión de hoy o anterior. La fecha se pone en el detalle, en «Repaso».',
+      vencidas.map((r) => fila(r, h('span', { class: 'dato' }, r.revisar < hoy ? `vencía el ${r.revisar}` : 'vence hoy'),
+        h('button', { type: 'button', 'aria-label': `Revisada: ${r.titulo}`, onclick: repasar(r.id, 'revisado') }, 'Revisada'))),
+      'Nada vence hoy.'),
+    grupo(`Sin tocar en ${DIAS_SIN_TOCAR} días · ${sinTocar.elegidos.length} de ${sinTocar.total}`, `Una selección del día entre lo que no se guarda desde hace más de ${DIAS_SIN_TOCAR} días. «Sigue vigente» lo da por repasado; «Archivar» lo saca de aquí. Las dos quedan registradas y se pueden deshacer.`,
+      sinTocar.elegidos.map((r) => fila(r, h('span', { class: 'dato' }, dia(r.modificado || r.fecha)),
+        h('button', { type: 'button', 'aria-label': `Sigue vigente: ${r.titulo}`, onclick: repasar(r.id, 'vigente') }, 'Sigue vigente'),
+        h('button', { type: 'button', 'aria-label': `Archivar: ${r.titulo}`, onclick: repasar(r.id, 'archivado') }, 'Archivar'))),
+      'No hay nada sin tocar hace tanto.'));
+}
+
 // ---------- Eliminar y unir ----------
 
 function pedirEliminar(pedidos) {
@@ -711,6 +759,7 @@ function pintarArbol() {
   };
   const raices = recursos.filter((r) => esContenedor(r) && r.padres.length === 0 && r.tipo !== 'decision').sort((a, b) => a.titulo.localeCompare(b.titulo, 'es'));
   poner(nav,
+    boton('hoy', 'Hoy', paraHoy().total),
     boton('bandeja', 'Bandeja', recursos.filter(enBandeja).length),
     boton('todos', 'Todos', recursos.length),
     boton('futuros', 'Futuros', recursos.filter((r) => r.tipo === 'decision').length),
@@ -1428,6 +1477,7 @@ function pintarLista() {
   if (estado.nodo === 'papelera') return pintarPapelera();
   const q = plano(estado.texto.trim());
   if (estado.nodo === 'historial' && !q) return pintarHistorial();
+  if (estado.nodo === 'hoy' && !q) return pintarHoy();
   const decision = porId.get(estado.nodo)?.tipo === 'decision' ? porId.get(estado.nodo) : null;
   if (estado.nodo === 'futuros' && !q) return pintarInicioFuturos();
   if (estado.nodo === 'huecos' && !q) return pintarHuecos();
@@ -1830,6 +1880,16 @@ async function componerDetalle(caja) {
       buscadorDeRecurso({ etiqueta: 'Unir con… (escribe un tema)', soloTemas: true, crear: false, excluir: new Set([r.id, ...descendientes(r.id)]), alElegir: (destino) => pedirUnir(r.id, destino) })) : null,
     seccionTraza,
     seccionVinculos,
+    seccion('Repaso',
+      r.archivado ? h('div', { class: 'linea' }, h('span', { class: 'aviso-papelera' }, `Archivado el ${hora(r.archivado)}`),
+        h('button', { type: 'button', onclick: repasar(r.id, 'desarchivado') }, 'Desarchivar')) : null,
+      h('label', { class: 'campo' }, h('span', {}, 'Fecha de revisión'),
+        h('div', { class: 'linea' },
+          h('input', { type: 'date', value: r.revisar ?? '', 'aria-label': 'Fecha de revisión', onchange: (e) => guardar({ revisar: e.target.value }, e.target.value ? 'Fecha de revisión guardada.' : 'Fecha de revisión quitada.') }),
+          r.revisar ? h('button', { type: 'button', onclick: () => guardar({ revisar: '' }, 'Fecha de revisión quitada.') }, 'Quitar') : null)),
+      h('span', { class: 'tenue' }, 'Ese día aparece en «Hoy».'),
+      r.repasos?.length ? h('div', { class: 'relaciones' }, h('span', { class: 'tenue' }, `Registro · ${r.repasos.length}`),
+        ...[...r.repasos].reverse().map((x) => h('div', {}, `${hora(x.fecha)} · ${ACCIONES[x.accion]}${x.revisar ? ` (vencía el ${x.revisar})` : ''}`))) : null),
     seccion('Metacampos', ...filasMeta,
       h('div', { class: 'meta' }, nuevaClave, nuevoValor, h('button', { type: 'button', onclick: agregarMeta }, 'Agregar')),
       h('datalist', { id: 'claves-usadas' }, ...clavesUsadas.map((k) => h('option', { value: k }))),
@@ -1885,7 +1945,7 @@ async function cargarTodo() {
   for (const a of [...marcadosPapelera]) if (!enPapelera.has(a)) marcadosPapelera.delete(a);
   if (estado.detalle && !porId.has(estado.detalle)) estado.detalle = null;
   if (estado.editando && estado.editando !== estado.detalle) estado.editando = null;
-  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana', 'historial'].includes(estado.nodo) && !porId.has(estado.nodo) && !vistaDe(estado.nodo)) estado.nodo = 'bandeja';
+  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana', 'historial', 'hoy'].includes(estado.nodo) && !porId.has(estado.nodo) && !vistaDe(estado.nodo)) estado.nodo = 'bandeja';
   if (esquema.errores.tipos) avisar(esquema.errores.tipos, true);
   if (estado.nodo === 'telarana' && !porId.has(estado.grafo?.centro)) estado.nodo = 'bandeja';
   for (const id of [...marcados]) if (!porId.has(id)) marcados.delete(id);

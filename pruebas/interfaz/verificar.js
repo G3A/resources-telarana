@@ -1330,6 +1330,65 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  await seccion('G-31 · Repaso y vista «Hoy»', async () => {
+    const parchar = (id, cuerpo) => page.evaluate(async ([i, c]) => (await fetch(`/api/recursos/${i}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [id, cuerpo]);
+    const hoy = await page.evaluate(() => { const d = new Date(); const dos = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`; });
+    const n = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Decisión G31 de prueba', cuerpo: 'Revisar esto.' });
+    await recargar();
+    // La fecha de revisión se pone desde el detalle.
+    await nodo('Todos').click();
+    await buscar('Decisión G31 de prueba');
+    await page.locator('#lista .fila .abrir', { hasText: /^Decisión G31 de prueba/ }).first().click();
+    await detalleListo();
+    await page.locator('#detalle input[type="date"]').fill(hoy);
+    await aviso('Fecha de revisión guardada');
+    ok('G-31.1 la fecha de revisión se pone desde el detalle', (await uno(n.id)).revisar === hoy);
+    await buscar('');
+
+    const grupo = (inicio) => page.locator('#lista .grupo-hoy').filter({ has: page.locator('h2', { hasText: new RegExp(`^${inicio}`) }) });
+    await nodo('Hoy').click();
+    const vencen = grupo('Revisiones que vencen');
+    await vencen.locator('.fila', { hasText: 'Decisión G31 de prueba' }).waitFor({ timeout: 4000 });
+    ok('G-31.1 el día que vence, la revisión aparece en «Hoy»', /vence hoy/.test(await vencen.locator('.fila', { hasText: 'Decisión G31 de prueba' }).textContent()));
+    const enBandeja = (await todos()).filter((r) => !r.padres.length && r.tipo !== 'tema' && r.tipo !== 'decision').length;
+    const titulo = await grupo('En la Bandeja').locator('h2').textContent();
+    const candidatos = await page.evaluate(async () => {
+      const d = new Date(); const limite = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 90).toISOString();
+      return (await (await fetch('/api/recursos')).json()).filter((r) => !['tema', 'opcion', 'consecuencia'].includes(r.tipo) && !r.archivado && (r.modificado || r.fecha) && (r.modificado || r.fecha) < limite).length;
+    });
+    const tituloSinTocar = await grupo('Sin tocar').locator('h2').textContent();
+    ok('G-31.2 «Hoy» muestra la Bandeja, las revisiones y una selección de lo que lleva 90 días sin tocar', titulo === `En la Bandeja · ${enBandeja}` && tituloSinTocar === `Sin tocar en 90 días · ${Math.min(5, candidatos)} de ${candidatos}` && (await grupo('Sin tocar').locator('.fila').count()) === Math.min(5, candidatos), `${titulo} | ${tituloSinTocar}`);
+    await vencen.getByRole('button', { name: 'Revisada: Decisión G31 de prueba' }).click();
+    await aviso('Revisión hecha');
+    const revisada = await uno(n.id);
+    ok('G-31.1 «Revisada» la saca de «Hoy» y queda registrada', (await vencen.locator('.fila', { hasText: 'Decisión G31 de prueba' }).count()) === 0 && revisada.revisar === null && revisada.repasos.map((x) => x.accion).join() === 'revisado');
+
+    // «Sigue vigente» y «Archivar» desde la selección.
+    const primero = async () => (await grupo('Sin tocar').locator('.fila .titulo').first().textContent());
+    const vigente = await primero();
+    const idVigente = (await todos()).find((r) => r.titulo === vigente && !r.archivado)?.id;
+    await grupo('Sin tocar').locator('.fila').first().getByRole('button', { name: /^Sigue vigente/ }).click();
+    await aviso('Sigue vigente');
+    const archivar = await hasta(async () => { const t = await primero(); return t !== vigente ? t : null; });
+    const idArchivado = (await todos()).find((r) => r.titulo === archivar && !r.archivado)?.id;
+    await grupo('Sin tocar').locator('.fila').first().getByRole('button', { name: /^Archivar/ }).click();
+    await aviso('Archivado');
+    const [rv, ra] = [await uno(idVigente), await uno(idArchivado)];
+    const quedan = await grupo('Sin tocar').locator('.fila .titulo').allTextContents();
+    ok('G-31.3 «Sigue vigente» y «Archivar» los sacan de «Hoy» y quedan registradas',
+      !quedan.includes(vigente) && !quedan.includes(archivar) && Boolean(rv.modificado) && rv.repasos.at(-1).accion === 'vigente' && Boolean(ra.archivado) && ra.repasos.at(-1).accion === 'archivado', `${vigente} · ${archivar}`);
+    await page.setViewportSize({ width: 420, height: 800 });
+    const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
+    ok('Hoy en 420 px: sin desplazamiento horizontal', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
+    await page.setViewportSize({ width: 1366, height: 900 });
+
+    await pedir('/api/repaso', { id: idArchivado, accion: 'desarchivado' });
+    await pedir('/api/eliminar', { ids: [n.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => e.titulo === 'Decisión G31 de prueba').map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

@@ -11,7 +11,7 @@ import { nombreSeguro, tituloDeUrl } from './extraer.mjs';
 import { obtenerVistaPrevia, esDireccionPublica, exigeSesion } from './enriquecer.mjs';
 import { incrustacionesDe, mencionesDe, marcarBloque, textoPlano } from './web/markdown.js';
 import { CLASES, SENTIDOS, VINCULOS, esEtapa, relacionesValidas, alcanza, futurosDe, descarteDe, eleccionDe, historialDe, mismoCamino } from './web/futuros.js';
-import { limpiarDefinicion, plano } from './web/metacampos.js';
+import { limpiarDefinicion, plano, comoFecha } from './web/metacampos.js';
 import { crearDiario } from './operaciones.mjs';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
@@ -94,6 +94,10 @@ function resumen(r) {
     fecha: fechaDe(r), tieneNota: nota.length > 0,
     // Última vez que la aplicación lo guardó (G-29). Lo importado o editado por fuera no la tiene: cuenta su fecha.
     modificado: typeof c.modificado === 'string' && c.modificado ? c.modificado : null,
+    // Repaso (G-31): cuándo revisarlo, si está archivado y lo que se hizo al repasarlo.
+    revisar: typeof c.revisar === 'string' && comoFecha(c.revisar) === c.revisar ? c.revisar : null,
+    archivado: typeof c.archivado === 'string' && c.archivado ? c.archivado : null,
+    repasos: repasosDe(c),
     clasificadoPor: typeof c.clasificado_por === 'string' ? c.clasificado_por : null,
     // Destinos de sus ![[...]] tal como están escritos; la interfaz decide a qué recurso apunta cada uno.
     incrusta: [...new Set(incrustacionesDe(r.cuerpo).map((ref) => ref.destino))],
@@ -504,6 +508,37 @@ function aplicarCambios(r, cambios) {
     if (typeof cambios.cuerpo !== 'string') throw new Rechazo('«cuerpo» debe ser texto.');
     r.cuerpo = cambios.cuerpo;
   }
+  // Fecha de revisión (G-31): «aaaa-mm-dd», o vacía para quitarla.
+  if ('revisar' in cambios) {
+    if (cambios.revisar === null || cambios.revisar === '') delete r.campos.revisar;
+    else if (typeof cambios.revisar === 'string' && comoFecha(cambios.revisar) === cambios.revisar.trim()) r.campos.revisar = cambios.revisar.trim();
+    else throw new Rechazo('La fecha de revisión debe ser una fecha aaaa-mm-dd que exista.');
+  }
+}
+
+// ---------- Repaso (G-31, ADR 0019) ----------
+
+const REPASOS = { revisado: 'Marcar como revisada', vigente: 'Marcar como vigente', archivado: 'Archivar', desarchivado: 'Desarchivar' };
+const repasosDe = (c) => (Array.isArray(c.repasos) ? c.repasos.filter((x) => x && typeof x.fecha === 'string' && Object.hasOwn(REPASOS, x.accion)) : []);
+
+// Cada acción queda registrada en el recurso («repasos») y en el historial, así que se puede deshacer (G-06).
+// «Revisada» quita la fecha de revisión; «Sigue vigente» lo guarda, y con eso deja de estar «sin tocar» (G-29);
+// «Archivar» lo marca y lo saca de «Hoy».
+async function repasar({ id, accion }) {
+  const r = typeof id === 'string' ? indice.get(id) : null;
+  if (!r) throw new Rechazo('Ese recurso no existe.', 404);
+  if (!Object.hasOwn(REPASOS, accion)) throw new Rechazo(`La acción debe ser una de: ${Object.keys(REPASOS).join(', ')}.`);
+  if (accion === 'revisado' && !r.campos.revisar) throw new Rechazo('Ese recurso no tiene una fecha de revisión.', 409);
+  if (accion === 'archivado' && r.campos.archivado) throw new Rechazo('Ese recurso ya está archivado.', 409);
+  if (accion === 'desarchivado' && !r.campos.archivado) throw new Rechazo('Ese recurso no está archivado.', 409);
+  const fecha = new Date().toISOString();
+  const c = copiaDe(r);
+  c.campos.repasos = [...repasosDe(r.campos), { fecha, accion, ...(accion === 'revisado' ? { revisar: r.campos.revisar } : {}) }];
+  if (accion === 'revisado') delete c.campos.revisar;
+  if (accion === 'archivado') c.campos.archivado = fecha;
+  if (accion === 'desarchivado') delete c.campos.archivado;
+  const operacion = await enOperacion({ tipo: 'repaso', descripcion: `${REPASOS[accion]} ${titulado(r)}` }, [{ escribir: enRecursos(r) }], async () => { await guardar(c); indice.set(id, c); });
+  return { ...resumen(indice.get(id)), operacion };
 }
 
 // Un cambio de padres hecho a mano deja de contar como clasificación del programa.
@@ -926,6 +961,7 @@ async function atender(req, res) {
     return json(res, 200, await deshacerOperacion(lote ?? id));
   }
   if (ruta === '/api/operaciones' && req.method === 'GET') return json(res, 200, await listarOperaciones());
+  if (ruta === '/api/repaso' && req.method === 'POST') return json(res, 200, await repasar(await leerJson(req)));
   if (ruta === '/api/papelera' && req.method === 'GET') {
     return json(res, 200, (await leerPapelera()).map(({ archivo, recurso: { campos: c } }) => ({
       archivo, tipo: typeof c.tipo === 'string' ? c.tipo : '', titulo: typeof c.titulo === 'string' && c.titulo ? c.titulo : archivo.replace(/\.md$/, ''),
@@ -990,7 +1026,7 @@ async function atender(req, res) {
       // Cada edición queda en el historial para poder deshacerla (G-06). Si no cambió nada, no se escribe.
       let operacion = null;
       if (escribirRecurso(copia) !== escribirRecurso(r)) {
-        const QUE = { titulo: 'el título', padres: 'los temas', metacampos: 'los metacampos', criterios: 'los criterios', cuerpo: 'las notas' };
+        const QUE = { titulo: 'el título', padres: 'los temas', metacampos: 'los metacampos', criterios: 'los criterios', cuerpo: 'las notas', revisar: 'la fecha de revisión' };
         const partes = Object.keys(QUE).filter((k) => k in cambios).map((k) => QUE[k]);
         operacion = await enOperacion({ tipo: 'editar', descripcion: `Cambiar ${enumerar(partes) || 'el recurso'} de ${titulado(r)}` },
           [{ escribir: enRecursos(r) }], async () => { await guardar(copia); indice.set(uno[1], copia); });

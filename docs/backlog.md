@@ -883,11 +883,35 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa 
 2. *Dado* un link, *cuando* pulso «Guardar copia del texto», *entonces* el texto legible de la página queda en el recurso, separado de las notas del usuario.
 3. Las reglas de seguridad de C-03 y G-07 aplican a las dos acciones.
 
-#### G-31 · Repaso periódico y vista «Hoy» — `Pendiente` (depende de G-29) · M · Producto
+#### G-31 · Repaso periódico y vista «Hoy» — `Hecha` · M · Producto
 
 1. *Dado* una decisión con fecha de revisión, *cuando* llega la fecha, *entonces* aparece en «Hoy».
 2. *Dado* «Hoy», *entonces* muestra lo que hay en la Bandeja, las revisiones que vencen y una selección de recursos sin tocar en 90 días.
 3. *Dado* un recurso en esa selección, *cuando* pulso «Sigue vigente» o «Archivar», *entonces* deja de aparecer y la acción queda registrada.
+
+**Hecho el 2026-12-02**, con el [ADR 0019](adr/0019-repaso-y-vista-hoy.md).
+
+- **Reglas:** `web/hoy.js`, sin DOM, con el día local como entrada: revisiones vencidas y una selección de 5 de lo que lleva 90 días sin tocar. La selección es estable durante el día y cambia al siguiente.
+- **Servidor:**
+  - `revisar` (`aaaa-mm-dd`) se pone con `PATCH` y queda en el historial;
+  - `POST /api/repaso` hace «Revisada», «Sigue vigente», «Archivar» y «Desarchivar». Cada una se registra en `repasos` del recurso y en el historial, así que se deshace.
+- **Interfaz:**
+  - la entrada «Hoy», primera del árbol, con tres grupos: la Bandeja, las revisiones que vencen y la selección «sin tocar»;
+  - en el detalle, la sección «Repaso»: fecha de revisión, «Desarchivar» si está archivado y el registro de lo que se hizo.
+- **Decidido sin preguntar:**
+  - la fecha de revisión vale para cualquier recurso, no solo para las decisiones;
+  - «Archivar» solo marca y saca de «Hoy»: no oculta de las listas;
+  - la aplicación sigue abriendo en la Bandeja.
+
+**Comprobado:**
+
+- 8 pruebas automáticas en `pruebas/hoy.test.mjs` (la suite tiene 203):
+  - cuándo vence una revisión;
+  - qué entra en la selección y que sea estable;
+  - la fecha de revisión y su validación;
+  - «Sigue vigente», «Archivar» con «Deshacer» y «Desarchivar», y «Revisada»;
+  - la validación del repaso.
+- 6 comprobaciones nuevas en Edge (G-31.1 ×3, G-31.2, G-31.3 y 420 px): dos corridas completas sobre copias nuevas, 194 de 194 en las dos.
 
 ### G6 · Pulir la experiencia
 
