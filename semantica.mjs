@@ -36,7 +36,8 @@ export function textoDe(r) {
   return partes.map(limpio).filter(Boolean).join('\n').slice(0, MAX_TEXTO);
 }
 
-export const consultaDe = (q) => INSTRUCCION + String(q).trim();
+// La instrucción es de Qwen3-Embedding; otros modelos (bge-m3, por ejemplo) reciben la consulta tal cual.
+export const consultaDe = (q, modelo = MODELO) => (/^qwen3-embedding/i.test(modelo) ? INSTRUCCION : '') + String(q).trim();
 const huella = (texto) => createHash('sha1').update(texto).digest('hex');
 const aBase64 = (v) => Buffer.from(Float32Array.from(v).buffer).toString('base64');
 const deBase64 = (b) => { const buf = Buffer.from(b, 'base64'); return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4); };
@@ -120,7 +121,7 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
     const texto = String(q ?? '').trim();
     if (!texto) return { ...informe(), resultados: [] };
     let consulta;
-    try { [consulta] = await embeber([consultaDe(texto)]); } catch (e) {
+    try { [consulta] = await embeber([consultaDe(texto, modelo)]); } catch (e) {
       return { ...informe(), resultados: [], error: `No se pudo buscar: ${e.cause?.code === 'ECONNREFUSED' ? `Ollama no responde en ${estado.ollama}` : e.message}.` };
     }
     const vivos = new Set(recursos().map((r) => r.id));

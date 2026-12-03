@@ -39,7 +39,7 @@ docker exec telarana-ollama ollama pull qwen3-embedding:0.6b
 $env:TELARANA_SEMANTICA="1"; $env:TELARANA_OLLAMA="http://127.0.0.1:11436"; node servidor.mjs
 ```
 
-Sin GPU, quita `--gpus all`. La primera vez calcula todos los recursos; después, solo lo que cambia.
+Sin GPU, quita `--gpus all`. Otro modelo de Ollama: `$env:TELARANA_MODELO="bge-m3"` (antes, `ollama pull bge-m3`); al cambiarlo se recalcula todo. La primera vez calcula todos los recursos; después, solo lo que cambia.
 
 ## Ver el vault de ejemplo
 

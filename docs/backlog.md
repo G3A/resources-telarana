@@ -1147,7 +1147,18 @@ Con el modelo real se probó el 2026-12-03, en Docker (`ollama/ollama:0.40.1`, c
 
 - Mejoró en las preguntas concretas: «base de datos relacional» trae el ADR 0001 primero (antes, ni entre los 3), y «proteger la app de sitios web maliciosos», el ADR 0008 primero (antes, segundo).
 - Siguen fallando las tres abstractas: «lecciones aprendidas», «qué falta por hacer» y «vocabulario del proyecto». Parece un límite del modelo pequeño, no del texto.
-- 1 prueba nueva en `pruebas/semantica.test.mjs` (la suite tiene 287), y `significado.js` cuenta solo lo que tiene vector: con el Ollama de prueba, 11 de 11 en dos corridas.
+- 1 prueba nueva en `pruebas/semantica.test.mjs`, y `significado.js` cuenta solo lo que tiene vector: con el Ollama de prueba, 11 de 11 en dos corridas.
+
+**Comparado con `bge-m3` el mismo día**, a pedido del usuario. `TELARANA_MODELO` elige el modelo, y la instrucción de Qwen3 solo va con Qwen3. Con las mismas 10 consultas:
+
+| | `qwen3-embedding:0.6b` | `bge-m3` |
+|---|---|---|
+| Entre los 3 primeros | 7 de 10 | 6 de 10 |
+| En el primer puesto | 3 | 5 |
+| Indexar 114 recursos | 142 s | 295 s |
+| Cada consulta | unos 340 ms | entre 0,1 y 10 s |
+
+Se complementan: `bge-m3` acierta las tres abstractas que fallaba Qwen3 (todas en el primer o segundo puesto) y falla en el grafo, la base de datos relacional, la IA y las conversaciones de Microsoft. El valor por defecto sigue siendo Qwen3 hasta probar con `datos/`. 1 prueba nueva y una comprobación más (otro modelo, sin la instrucción; la suite tiene 288). Una de las pruebas de la mejora anterior fallaba a veces con el equipo cargado: esperaba que el contador cuadrara y no que la decisión se recalculara con sus etapas; ahora espera eso (5 corridas seguidas sin fallas).
 
 **Falta del usuario:** decidir con el uso, sobre `datos/`, si el experimento sirve. La primera indexación de unos 680 recursos tomaría unos 14 minutos en esta GPU.
 
