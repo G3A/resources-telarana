@@ -300,13 +300,13 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-33 (su commit dice «G-33»). El árbol de trabajo queda limpio, en `main`.
+Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-32 (su commit dice «G-32»). El árbol de trabajo queda limpio, en `main`.
 
 **Para arrancar una sesión nueva**, basta con pedir: «Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md` y sigue con la siguiente historia». La sección tiene lo necesario; el detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
-**Cifras:** 227 pruebas con `node --test`, todas pasan. 220 de 220 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
+**Cifras:** 235 pruebas con `node --test`, todas pasan. 223 de 223 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
 
-**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-24 a G-26, G-29, G-31 y G-33. G-13 está a medias: falta su criterio 2, que espera la D-07.
+**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-24 a G-26, G-29, G-31, G-32 y G-33. G-13 está a medias: falta su criterio 2, que espera la D-07.
 
 **Hecho en la última sesión (2026-12-02, en la noche):**
 
@@ -319,7 +319,8 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 | G-24 | El servidor vigila `recursos/` (`fs.watch`) y la página pregunta cada 1,5 s: lo editado con otro editor se ve solo. Con las notas a medio editar, se avisa en vez de pisar | [0020](adr/0020-cambios-hechos-por-fuera.md) | `54a439f` |
 | G-25 | En el detalle de un recurso de la Bandeja, hasta 3 temas sugeridos con el porqué y «Poner aquí». Por reglas: el nombre del tema y sus 5 recursos más parecidos. Acierta el primero en el 59 % de los casos y alguno de los 3 en el 78 % | [0021](adr/0021-temas-sugeridos-por-reglas.md) | `fcecf3a` |
 | G-26 | «Ordenar de a uno» en la Bandeja y en «Hoy»: una tarjeta por recurso con vista previa, notas y temas sugeridos; «Poner aquí», otro tema, «Eliminar» o «Saltar» pasan al siguiente; al final, cuántos se ordenaron y cuántos se saltaron | — (usa la 0021) | `78555e3` |
-| G-33 | Si el servidor rechaza las notas (o no responde), el cuadro sigue abierto con lo escrito, el aviso y un recuadro dicen por qué, y «Reintentar» vuelve a enviarlas | — | «G-33» |
+| G-33 | Si el servidor rechaza las notas (o no responde), el cuadro sigue abierto con lo escrito, el aviso y un recuadro dicen por qué, y «Reintentar» vuelve a enviarlas | — | `c66daf6` |
+| G-32 | Al eliminar o unir, lo que va a la papelera anota qué colgaba de él; al restaurarlo vuelve a colgar (lo movido mientras tanto conserva su tema nuevo). La papelera muestra «Contenía · N» | [0022](adr/0022-restaurar-con-lo-anidado.md) | «G-32» |
 
 **Pendiente del usuario antes de seguir usando la aplicación:**
 
@@ -332,11 +333,12 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
   - G-24: la página pregunta cada 1,5 s (no eventos del servidor); solo se vigila `recursos/` (no los JSON de tipos y vistas, ni la papelera); lo editado por fuera no cambia `modificado`.
   - G-25: un tema suma por su nombre y por sus 5 recursos más parecidos; el plural se quita desde 4 letras («APIs» es «api»), también en las sugerencias de evidencia; no hay «No sirve».
   - G-26: «Eliminar» pide confirmar con el diálogo de siempre; la ronda se pierde al recargar la página (vuelve a la Bandeja); el buscador de arriba no cambia la ronda.
+  - G-32: también vale al restaurar el tema que se unió con otro; lo que «subió al padre del eliminado» pierde ese padre al volver; eliminar un tema cambia su `modificado`.
 
 **Siguiente, sin decisiones pendientes**, en el orden del backlog:
 
-1. **G-32 · Restaurar un tema con lo que tenía anidado:** al restaurar, lo que colgaba de él vuelve a colgar, sin quitar un tema nuevo. Probablemente pide anotar en la papelera qué colgaba al eliminar.
-2. **G-27 · Paleta de comandos (Ctrl+K) y atajos**, que también serviría para G-26 («Saltar» con una tecla); G-23 (carpeta de entrada vigilada) puede apoyarse en el vigilante de G-24; G-35 (accesibilidad).
+1. **G-27 · Paleta de comandos (Ctrl+K) y atajos**, que también serviría para G-26 («Saltar» con una tecla); G-23 (carpeta de entrada vigilada) puede apoyarse en el vigilante de G-24; G-35 (accesibilidad).
+2. G-34 (qué hacer con lo que salía de una opción eliminada) podría apoyarse en la anotación `contenia` de G-32.
 3. G-39 (métricas desde los metacampos) ya puede apoyarse en G-20. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
 
 **Decisiones abiertas que se le pueden preguntar al usuario** (tabla «Decisiones que bloquean» del backlog):

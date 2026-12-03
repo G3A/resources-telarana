@@ -1617,6 +1617,42 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  await seccion('G-32 · Restaurar un tema con lo que tenía anidado', async () => {
+    const titulo = 'Tema G32 de prueba';
+    const tema = await pedir('/api/recursos', { tipo: 'tema', titulo });
+    const uno1 = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Hija G32 uno', cuerpo: 'Uno.', padres: [tema.id] });
+    const dos = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Hija G32 dos', cuerpo: 'Dos.', padres: [tema.id] });
+    await recargar();
+    await nodo(titulo).click();
+    await page.getByRole('button', { name: 'Eliminar este tema' }).click();
+    await page.locator('#dialogo input[value=bandeja]').check();
+    await page.locator('#dialogo button[type=submit]').click();
+    await aviso('papelera');
+    // Mientras está en la papelera, una de las dos se mueve a otro tema.
+    await pedir('/api/anidar', { ids: [dos.id], padre: 'tema-cercania-ui' });
+    await recargar();
+
+    await nodo('Papelera').click();
+    await buscar(titulo);
+    await filas().first().locator('.abrir').click();
+    await page.locator('#detalle .aviso-papelera').waitFor();
+    const contenia = page.locator('#detalle .seccion', { has: page.locator('h2', { hasText: /^Contenía · / }) });
+    ok('G-32 la entrada de la papelera dice qué volverá a colgar del tema', (await contenia.locator('h2').textContent()) === 'Contenía · 2'
+      && /Hija G32 uno/.test(await contenia.textContent()) && /Hija G32 dos/.test(await contenia.textContent()));
+    await page.locator('#detalle').getByRole('button', { name: 'Restaurar' }).click();
+    const dicho = await aviso('2 recursos volvieron a colgar de lo restaurado');
+    const vuelto = await todos();
+    const padresDe = (id) => vuelto.find((r) => r.id === id)?.padres ?? [];
+    ok('G-32.1 al restaurar el tema, lo que colgaba de él vuelve a colgar de él', dicho && JSON.stringify(padresDe(uno1.id)) === JSON.stringify([tema.id]) && (await cuentaNodo(titulo)) === 2);
+    ok('G-32.2 lo que se movió mientras tanto conserva su tema nuevo y suma el restaurado', JSON.stringify(padresDe(dos.id)) === JSON.stringify(['tema-cercania-ui', tema.id]));
+
+    await buscar('');
+    await pedir('/api/eliminar', { ids: [tema.id, uno1.id, dos.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => [titulo, 'Hija G32 uno', 'Hija G32 dos'].includes(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

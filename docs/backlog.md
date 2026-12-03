@@ -945,10 +945,20 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa 
 
 ### G6 · Pulir la experiencia
 
-#### G-32 · Restaurar un tema con lo que tenía anidado — `Pendiente` · M · Desarrollador senior
+#### G-32 · Restaurar un tema con lo que tenía anidado — `Hecha` · M · Desarrollador senior
 
 1. *Dado* un tema restaurado desde la papelera, *entonces* los recursos que colgaban de él al eliminarlo y que siguen existiendo vuelven a colgar de él.
 2. *Dado* un recurso que mientras tanto se movió a otro tema, *entonces* se agrega el tema restaurado como padre sin quitar el nuevo.
+
+**Hecho el 2026-12-02**, con el [ADR 0022](adr/0022-restaurar-con-lo-anidado.md). Se tomó sin preguntar: también vale al restaurar el tema que se unió con otro, y lo que «subió al padre del eliminado» pierde ese padre al volver.
+
+- **Servidor:** al eliminar o unir, lo que va a la papelera anota en su archivo (`contenia`) qué colgaba de él, con los padres de cada uno antes y después. Al restaurar, si un anidado sigue como lo dejó la eliminación, vuelve a sus padres de antes; si cambió, conserva los suyos y suma el restaurado; sin ciclos. Todo en la misma operación anotada: se revierte si se corta y se deshace.
+- **Interfaz:** la entrada de la papelera muestra «Contenía · N»; el aviso al restaurar dice cuántos volvieron a colgar.
+
+**Comprobado:**
+
+- 8 pruebas automáticas en `pruebas/restaurar-anidados.test.mjs` (la suite tiene 235): volver a colgar, volver de «subir», lo movido mientras tanto, lo que ya no existe, restaurar junto con un anidado eliminado después, deshacer la restauración, el tema unido y el ciclo.
+- 3 comprobaciones nuevas en Edge: la entrada dice qué contenía, al restaurar vuelve a colgar y lo movido conserva su tema. Dos corridas sobre copias nuevas, 223 de 223 en las dos.
 
 #### G-33 · No perder las notas cuando el servidor las rechaza — `Hecha` · M · UX
 

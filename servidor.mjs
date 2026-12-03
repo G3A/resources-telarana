@@ -793,6 +793,26 @@ async function retirar(fuera, planes, meta) {
   });
 }
 
+// G-32 (ADR 0022): lo que se va a la papelera anota en su propio archivo, antes de moverlo, qué colgaba de él y cómo
+// quedaron los padres de cada uno («antes» y «despues»). Al restaurarlo, con eso vuelven a colgar de él.
+// Devuelve las copias que hay que escribir antes de moverlas, junto a los demás planes.
+function anotarAnidados(fuera, planes) {
+  const anotados = [];
+  for (const id of fuera) {
+    const contenia = planes.filter((c) => (indice.get(c.campos.id)?.campos.padres ?? []).includes(id))
+      .map((c) => ({ id: c.campos.id, antes: [...(indice.get(c.campos.id).campos.padres ?? [])], despues: [...c.campos.padres] }));
+    if (!contenia.length) continue;
+    const r = copiaDe(indice.get(id));
+    r.campos.contenia = contenia;
+    anotados.push(r);
+  }
+  return anotados;
+}
+
+// Lo anotado por anotarAnidados, sin lo que vino mal formado (el archivo se puede editar a mano).
+const anidadosDe = (campos) => (Array.isArray(campos.contenia) ? campos.contenia : []).filter((x) => x && typeof x.id === 'string'
+  && Array.isArray(x.antes) && Array.isArray(x.despues) && [...x.antes, ...x.despues].every((p) => typeof p === 'string'));
+
 async function eliminar(ids, hijos) {
   if (!Array.isArray(ids) || !ids.length || ids.some((x) => typeof x !== 'string')) throw new Rechazo('Se esperaba { ids } con al menos un recurso.');
   const fuera = new Set(ids);
@@ -815,7 +835,7 @@ async function eliminar(ids, hijos) {
     return c;
   });
   const descripcion = fuera.size === 1 ? `Eliminar ${titulado(indice.get(ids[0]))}` : `Eliminar ${fuera.size} recursos`;
-  const lote = await retirar(fuera, planes, { tipo: 'eliminar', descripcion });
+  const lote = await retirar(fuera, [...planes, ...anotarAnidados(fuera, planes)], { tipo: 'eliminar', descripcion });
   return { lote, eliminados: [...fuera], reubicados: planes.length };
 }
 
@@ -829,7 +849,7 @@ async function unirTemas(origen, destino) {
     fijarPadres(c, [...new Set(r.campos.padres.map((p) => (p === origen ? destino : p)))]);
     return c;
   });
-  const lote = await retirar(new Set([origen]), planes, { tipo: 'unir', descripcion: `Unir ${titulado(indice.get(origen))} con ${titulado(indice.get(destino))}` });
+  const lote = await retirar(new Set([origen]), [...planes, ...anotarAnidados(new Set([origen]), planes)], { tipo: 'unir', descripcion: `Unir ${titulado(indice.get(origen))} con ${titulado(indice.get(destino))}` });
   return { lote, movidos: planes.length };
 }
 
@@ -866,7 +886,9 @@ async function entradaDePapelera(archivo) {
   let rutaAdjunto = null;
   if (adjunto && await existe(path.join(DIR_PAPELERA, adjunto.sub, adjunto.nombre))) rutaAdjunto = `/papelera/${adjunto.sub}/${encodeURIComponent(adjunto.nombre)}`;
   else if (adjunto && await existe(path.join(adjunto.dir, adjunto.nombre))) rutaAdjunto = `/${adjunto.sub}/${encodeURIComponent(adjunto.nombre)}`;
-  return { ...resumen(recurso), cuerpo: recurso.cuerpo, archivoMd: archivo, rutaAdjunto };
+  // G-32: lo que colgaba de él al eliminarlo y sigue existiendo, que vuelve a colgar al restaurarlo.
+  const contenia = anidadosDe(recurso.campos).map((x) => x.id).filter((id) => indice.has(id));
+  return { ...resumen(recurso), cuerpo: recurso.cuerpo, archivoMd: archivo, rutaAdjunto, contenia };
 }
 
 // El adjunto de una entrada, si también está en la papelera.
@@ -890,12 +912,21 @@ async function restaurarDePapelera(archivos) {
   // Se planea todo antes de mover (G-05). Los padres que ya no existen no vuelven como referencia colgando: se quitan en
   // la papelera, antes de mover el archivo, para que la anotación pueda devolverlo tal como estaba.
   const pasos = [], acciones = [], vueltos = [], adjuntosQueVuelven = new Set();
+  const anotados = new Map(); // id del restaurado → lo que colgaba de él al eliminarlo (G-32)
   for (const { archivo, recurso } of elegidos) {
     const r = { ...recurso, campos: structuredClone(recurso.campos), archivoMd: archivo };
     const antes = Array.isArray(r.campos.padres) ? r.campos.padres : [];
     const padres = antes.filter((p) => typeof p === 'string' && (indice.has(p) || ids.has(p)) && p !== r.campos.id);
-    if (padres.length !== antes.length) {
-      r.campos.padres = padres;
+    if ('contenia' in r.campos) { anotados.set(r.campos.id, anidadosDe(r.campos)); delete r.campos.contenia; } // ya cumplió: no vuelve con él
+    r.campos.padres = padres;
+    vueltos.push({ r, archivo, recurso, antes });
+  }
+  // G-32: lo que colgaba de los restaurados vuelve a colgar de ellos; a lo que vuelve en esta misma tanda se le cambian
+  // los padres en su copia, antes de armar los pasos.
+  const reanidados = planReanidar(anotados, new Map(vueltos.map(({ r }) => [r.campos.id, r])));
+  for (const { r, archivo, recurso, antes } of vueltos) {
+    const mismos = antes.length === r.campos.padres.length && antes.every((p, i) => p === r.campos.padres[i]);
+    if (!mismos || 'contenia' in recurso.campos) {
       pasos.push({ escribir: path.join(DIR_PAPELERA, archivo) });
       acciones.push(() => guardar(r, DIR_PAPELERA));
     }
@@ -908,14 +939,61 @@ async function restaurarDePapelera(archivos) {
     }
     pasos.push({ desde: path.join(DIR_PAPELERA, archivo), hasta: path.join(DIR_RECURSOS, archivo) });
     acciones.push(() => mover(path.join(DIR_PAPELERA, archivo), path.join(DIR_RECURSOS, archivo)));
-    vueltos.push(r);
   }
-  const descripcion = vueltos.length === 1 ? `Restaurar ${titulado(vueltos[0])} de la papelera` : `Restaurar ${vueltos.length} recursos de la papelera`;
+  for (const c of reanidados.cambios) {
+    pasos.push({ escribir: enRecursos(c) });
+    acciones.push(async () => { await guardar(c); indice.set(c.campos.id, c); });
+  }
+  const descripcion = vueltos.length === 1 ? `Restaurar ${titulado(vueltos[0].r)} de la papelera` : `Restaurar ${vueltos.length} recursos de la papelera`;
   await enOperacion({ tipo: 'restaurar', descripcion }, pasos, async () => {
     for (const hacer of acciones) await hacer();
-    for (const r of vueltos) indice.set(r.campos.id, r);
+    for (const { r } of vueltos) indice.set(r.campos.id, r);
   });
-  return { restaurados: vueltos.map((r) => r.campos.id) };
+  return { restaurados: vueltos.map(({ r }) => r.campos.id), reanidados: reanidados.cuantos };
+}
+
+// G-32: cómo quedan los padres de lo que colgaba de los restaurados: los que siguen existiendo y los que vuelven en la
+// misma restauración (a estos se les cambia la copia que se va a mover, en «vuelven»).
+// - Si sus padres siguen como los dejó la eliminación, vuelven a ser los de antes (sin los que ya no existen).
+// - Si cambiaron después (se movió a otro tema), se conservan y se agrega el restaurado.
+// Un restaurado que quedaría como descendiente de su propio anidado no se agrega: formaría un ciclo.
+// Devuelve { cambios: copias de los que existen, para escribir; cuantos: cuántos recursos vuelven a colgar }.
+function planReanidar(anotados, vuelven) {
+  const existe = (id) => indice.has(id) || vuelven.has(id);
+  const actualDe = (id) => vuelven.get(id) ?? indice.get(id);
+  const porHijo = new Map(); // id del anidado → { base, suyos: ids de los restaurados que lo contenían }
+  for (const [padre, lista] of anotados) {
+    for (const x of lista) {
+      const hijo = actualDe(x.id);
+      if (!hijo) continue;
+      const actuales = hijo.campos.padres ?? [];
+      const igual = actuales.length === x.despues.length && actuales.every((p) => x.despues.includes(p));
+      if (!porHijo.has(x.id)) porHijo.set(x.id, { base: igual ? x.antes : actuales, suyos: [] });
+      porHijo.get(x.id).suyos.push(padre);
+    }
+  }
+  // Padres de un id con lo que ya se decidió: lo que vuelve trae los suyos; lo que se reanida, los planeados.
+  const planeados = new Map();
+  const padresDe = (id) => planeados.get(id) ?? vuelven.get(id)?.campos.padres ?? indice.get(id)?.campos.padres ?? [];
+  const desciendeDe = (desde, meta) => { // ¿«meta» es ancestro de «desde»?
+    const vistos = new Set(), pila = [desde];
+    while (pila.length) { const a = pila.pop(); if (a === meta) return true; if (vistos.has(a)) continue; vistos.add(a); pila.push(...padresDe(a)); }
+    return false;
+  };
+  const cambios = [];
+  let cuantos = 0;
+  for (const [id, { base, suyos }] of porHijo) {
+    const padres = [...new Set([...base, ...suyos])].filter((p) => p !== id && existe(p) && !(suyos.includes(p) && desciendeDe(p, id)));
+    const actuales = actualDe(id).campos.padres ?? [];
+    if (padres.length === actuales.length && padres.every((p, i) => p === actuales[i])) continue;
+    cuantos++;
+    planeados.set(id, padres);
+    if (vuelven.has(id)) { vuelven.get(id).campos.padres = padres; continue; }
+    const c = copiaDe(indice.get(id));
+    c.campos.padres = padres;
+    cambios.push(c);
+  }
+  return { cambios, cuantos };
 }
 
 // Único borrado definitivo de la aplicación: solo sobre lo que ya está en la papelera.

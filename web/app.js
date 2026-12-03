@@ -826,6 +826,10 @@ async function pintarDetalleDePapelera(caja) {
       ? h('div', { class: 'chips' }, ...r.padres.map((p) => h('span', { class: 'chip' }, porId.get(p)?.titulo ?? '(tema que ya no existe)')))
       : h('span', { class: 'tenue' }, 'La Bandeja.'),
       h('span', { class: 'tenue' }, 'Al restaurar vuelve a los que aún existen.')),
+    // G-32: lo que colgaba de él al eliminarlo y sigue existiendo vuelve a colgar de él al restaurarlo.
+    r.contenia?.length ? seccion(`Contenía · ${r.contenia.length}`,
+      h('div', { class: 'relaciones' }, ...r.contenia.map((id) => h('span', {}, porId.get(id)?.titulo || '(sin título)'))),
+      h('span', { class: 'tenue' }, 'Al restaurarlo vuelven a colgar de él. Si alguno se movió a otro tema mientras tanto, conserva ese tema.')) : null,
     r.vistaPrevia && (r.vistaPrevia.descripcion || r.vistaPrevia.titulo) ? seccion(`Vista previa${r.vistaPrevia.sitio ? ` · ${r.vistaPrevia.sitio}` : ''}`,
       r.vistaPrevia.titulo && r.vistaPrevia.titulo !== r.titulo ? h('strong', {}, r.vistaPrevia.titulo) : null,
       r.vistaPrevia.descripcion ? h('div', {}, r.vistaPrevia.descripcion) : null) : null,
@@ -836,15 +840,18 @@ async function pintarDetalleDePapelera(caja) {
         h('button', { class: 'enlace', type: 'button', onclick: cerrar }, 'Cerrar'),
         h('span', { style: 'flex:1' }),
         h('button', { type: 'button', onclick: intentar(async () => {
-          await api('/api/papelera/restaurar', 'POST', { archivos: [r.archivoMd] });
+          const hecho = await api('/api/papelera/restaurar', 'POST', { archivos: [r.archivoMd] });
           marcadosPapelera.delete(r.archivoMd);
           estado.enPapelera = null;
           await cargarTodo();
-          avisar('1 recurso restaurado.');
+          avisar(`1 recurso restaurado.${textoDeReanidados(hecho.reanidados)}`);
         }) }, 'Restaurar'),
         h('button', { class: 'peligro', type: 'button', onclick: () => pedirBorrarDefinitivo([r.archivoMd]) }, 'Borrar definitivamente'))),
   );
 }
+
+// G-32: cuántos recursos volvieron a colgar de lo restaurado. Un servidor sin G-32 no lo dice: no se agrega nada.
+const textoDeReanidados = (n) => (n ? ` ${n === 1 ? '1 recurso volvió' : `${n} recursos volvieron`} a colgar de lo restaurado.` : '');
 
 function pintarPapelera() {
   const q = plano(estado.texto.trim());
@@ -864,7 +871,7 @@ function pintarPapelera() {
     const r = await api('/api/papelera/restaurar', 'POST', { archivos: [...marcadosPapelera] });
     marcadosPapelera.clear();
     await cargarTodo();
-    avisar(r.restaurados.length === 1 ? '1 recurso restaurado.' : `${r.restaurados.length} recursos restaurados.`);
+    avisar(`${r.restaurados.length === 1 ? '1 recurso restaurado.' : `${r.restaurados.length} recursos restaurados.`}${textoDeReanidados(r.reanidados)}`);
   });
   const lote = marcadosPapelera.size ? h('div', { class: 'lote' },
     h('strong', {}, `${marcadosPapelera.size} ${marcadosPapelera.size === 1 ? 'seleccionada' : 'seleccionadas'}`),
