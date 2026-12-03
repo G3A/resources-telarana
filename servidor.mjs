@@ -884,7 +884,7 @@ async function traerDeEntrada(nombre) {
     r = { campos: { id, tipo: 'nota', titulo, padres: [], metacampos: {}, creado: new Date().toISOString() }, bloques: {}, sueltas: [],
       cuerpo: texto.replace(/^﻿/, ''), archivoMd: `${nombreSeguro(titulo)} (${id.slice(-6)}).md` };
   } else {
-    if (!tipoReal(bytes)) return rechazar('no es una imagen (PNG, JPG, GIF, WebP, BMP), un PDF ni una nota .md o .txt');
+    if (!tipoReal(bytes)) return rechazar('no es una imagen (PNG, JPG, GIF, WebP, BMP), un PDF ni un apunte .md o .txt');
     r = await prepararSubida(bytes, { nombre });
   }
   const hasta = await destinoProcesado(nombre);

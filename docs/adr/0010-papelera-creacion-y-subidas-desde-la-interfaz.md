@@ -17,7 +17,7 @@ Hasta ahora la aplicación solo organizaba lo importado de Teams: no se podía b
 - **Unir temas** pasa todo lo que cuelga del primero al segundo y manda el primero a la papelera. Se rechaza unir un tema con uno de sus propios subtemas.
 - **Un cambio manual de padres borra `clasificado_por`**: el recurso deja de contar como clasificado por el programa. Si los padres no cambian (por ejemplo, anidar en un tema donde ya estaba), el campo se conserva.
 - **Las subidas se validan por contenido.** Se aceptan PNG, JPG, GIF, WebP, BMP y PDF, reconocidos por sus primeros bytes y no por el nombre; máximo 20 MB. SVG queda fuera porque puede llevar scripts. El archivo se guarda con el inicio de su SHA-256 como nombre, de modo que uno idéntico no se duplica. Los PDF van a `datos/archivos/`.
-- **«texto» y «nota» siguen siendo dos tipos.** «texto» es lo que vino de Teams; «nota», lo creado a mano. Unificarlos obligaría a reescribir los archivos existentes sin ganar nada hoy.
+- **«texto» y «nota» siguen siendo dos tipos.** «texto» es lo que vino de Teams; «nota», lo creado a mano. Unificarlos obligaría a reescribir los archivos existentes sin ganar nada hoy. Desde el 2026-12-03 (G-21, [ADR 0026](0026-decisiones-abiertas-de-la-version-2.md)) en pantalla se llaman «mensaje» y «apunte», para no confundirse con «las notas», el cuerpo de cualquier recurso; los archivos no cambiaron.
 - **El servidor consulta internet solo por una acción explícita**: el botón «Traer datos de la página» del formulario de link. Reutiliza las reglas de `enriquecer.mjs` ([ADR 0005](0005-vista-previa-desde-la-pagina.md)): no consulta direcciones internas ni sitios que exigen sesión.
 
 ## Consecuencias

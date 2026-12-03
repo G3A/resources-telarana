@@ -803,10 +803,18 @@ Es el bloque F (F-A a F-C), con la pregunta que pedía su posposición ya defini
 - 13 pruebas automáticas en `pruebas/metacampos.test.mjs` (la suite tiene 176): las reglas (números, fechas, calzar, limpiar definiciones, interpretar y cumplir consultas) y el servidor (tipos, vistas, lectura al arrancar y al recargar, archivo dañado y cabecera propia).
 - 8 comprobaciones nuevas en Edge (G-20.1 ×3, G-20.2 ×2 y G-20.3 ×3): tres corridas completas sobre copias nuevas, 179 de 179 en las tres.
 
-#### G-21 · Que `texto` y `nota` no confundan — `Pendiente` (D-09: renombrar solo en la interfaz) · B · UX, Arquitectura de información
+#### G-21 · Que `texto` y `nota` no confundan — `Hecha` · B · UX, Arquitectura de información
 
 1. *Dado* la interfaz, *entonces* el tipo de recurso y «las notas» (el cuerpo) no se llaman igual en ningún lugar.
 2. *Dado* lo que decida la D-09, *entonces* los archivos existentes siguen abriéndose sin reescribirlos, o se reescriben con respaldo previo (G-04).
+
+**Hecho el 2026-12-03** (D-09: renombrar solo en la interfaz, [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)). Se eligió sin preguntar qué palabras: el tipo `nota` se llama **«apunte»** y el tipo `texto` (lo que vino de Teams) **«mensaje»**. «Notas» queda solo para el cuerpo de cualquier recurso.
+
+- **Interfaz:** `web/tipos.js` tiene el nombre en pantalla de cada tipo; lo usan la lista, el detalle, los filtros, las tarjetas, la paleta y la telaraña (las letras pasan a A y M). «Nuevo recurso» ofrece «Apunte» («Guardar apunte», «Apunte guardado.»); la paleta dice «Nuevo apunte» y también lo encuentra escribiendo «nota». El campo del link es «Notas (opcional)». El buscador encuentra también por el nombre en pantalla («mensaje», «apunte»).
+- **Archivos:** no cambian. El tipo interno sigue siendo `nota` o `texto` y la API lo devuelve igual.
+- **Servidor:** el motivo de la carpeta de entrada dice «un apunte .md o .txt».
+
+**Comprobado:** 2 pruebas automáticas en `pruebas/tipos.test.mjs` (la suite tiene 265): ningún tipo se llama «nota», nombres y letras únicos, y la interfaz no conserva los textos viejos. 5 comprobaciones nuevas en Edge (G-21.1 ×4 y G-21.2), y G-23 y G-27 ajustadas a «apunte». Dos corridas sobre copias nuevas, 262 de 262 en las dos.
 
 ### G4 · Capturar y ordenar
 

@@ -18,7 +18,7 @@ export const TIPOS_ARISTA = {
 export const CON_ETIQUETA = new Set(['evidencia', 'relacion', 'futuro']);
 
 // Una letra por tipo de recurso: el nodo se reconoce sin depender del color.
-export const LETRA = { tema: 'T', link: 'L', nota: 'N', texto: 'X', imagen: 'I', pdf: 'P', decision: 'D', opcion: 'O', consecuencia: 'C' };
+export const LETRA = { tema: 'T', link: 'L', nota: 'A', texto: 'M', imagen: 'I', pdf: 'P', decision: 'D', opcion: 'O', consecuencia: 'C' };
 
 // Todas las conexiones entre recursos que existen, con su tipo. Van del origen al destino.
 export function aristasDe(recursos) {

@@ -370,14 +370,14 @@ async (page) => {
 
   await seccion('C-04', async () => {
     await nodo('Bandeja').click();
-    await abrirNuevo('Nota');
+    await abrirNuevo('Apunte');
     const cuantos = (await todos()).length;
-    await page.locator('#dialogo').getByRole('button', { name: 'Guardar nota' }).click();
+    await page.locator('#dialogo').getByRole('button', { name: 'Guardar apunte' }).click();
     const rechazo = await aviso('Escribe un título o un contenido');
     ok('C-04.3 una nota vacía no se guarda', rechazo && (await todos()).length === cuantos);
     await page.fill('#dialogo textarea', `Primera línea de la nota de prueba que es deliberadamente larga para pasar de los ochenta caracteres permitidos\nSegunda línea`);
-    await page.locator('#dialogo').getByRole('button', { name: 'Guardar nota' }).click();
-    await aviso('Nota guardada');
+    await page.locator('#dialogo').getByRole('button', { name: 'Guardar apunte' }).click();
+    await aviso('Apunte guardado');
     const nota = (await todos()).find((r) => r.tipo === 'nota');
     ok('C-04.1 y .2 la nota se crea con su contenido y el título es la primera línea cortada a 80', Boolean(nota) && nota.titulo.length === 80 && nota.titulo.startsWith('Primera línea de la nota'), nota?.titulo);
   });
@@ -1763,13 +1763,13 @@ async (page) => {
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('#detalle .titulo-edit')?.value === 'Relleno de Bandeja 07', null, { timeout: 4000 });
     ok('G-27.1 la paleta también busca recursos y abre el elegido', Boolean(destino));
-    // «Nueva nota» abre el formulario en su pestaña, después de cerrar la paleta.
+    // «Nuevo apunte» abre el formulario en su pestaña, después de cerrar la paleta.
     await page.locator('#lista h1').click();
     await page.keyboard.press('Control+k');
-    await page.keyboard.type('nueva nota');
+    await page.keyboard.type('nuevo apunte');
     await page.keyboard.press('Enter');
-    await page.locator('#dialogo[open] .ficha[aria-pressed="true"]', { hasText: /^Nota$/ }).waitFor({ timeout: 4000 });
-    ok('G-27.1 «Nueva nota» abre el formulario de una nota', (await tituloDialogo()) === 'Nuevo recurso');
+    await page.locator('#dialogo[open] .ficha[aria-pressed="true"]', { hasText: /^Apunte$/ }).waitFor({ timeout: 4000 });
+    ok('G-27.1 «Nuevo apunte» abre el formulario de un apunte', (await tituloDialogo()) === 'Nuevo recurso');
     await page.keyboard.press('Escape');
 
     // «?» lista los atajos.
@@ -1808,7 +1808,7 @@ async (page) => {
     const fila = page.locator('#lista .fila', { hasText: 'Nota desde la entrada G23' });
     await fila.first().waitFor({ timeout: 8000 });
     const llego = Date.now() - pedido;
-    ok('G-23.1 un archivo soltado en la carpeta aparece en la Bandeja sin recargar', /nota/.test(await fila.first().locator('.tipo').textContent()), `${llego} ms desde el pedido al otro editor`);
+    ok('G-23.1 un archivo soltado en la carpeta aparece en la Bandeja sin recargar', /apunte/.test(await fila.first().locator('.tipo').textContent()), `${llego} ms desde el pedido al otro editor`);
     const avisoEntrada = page.locator('#lista .entrada-rechazados');
     await avisoEntrada.waitFor({ timeout: 8000 });
     ok('G-23.3 un tipo no admitido se queda y la interfaz dice por qué', /«no-admitido-g23\.docx»: no es una imagen/.test(await avisoEntrada.textContent()));
@@ -1967,6 +1967,33 @@ async (page) => {
     await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => /G35/.test(e.titulo)).map((e) => e.archivo) });
     await recargar();
     await nodo('Bandeja').click();
+  });
+
+  await seccion('G-21 · El tipo y las notas no se llaman igual', async () => {
+    const apunte = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Apunte G21 de prueba', cuerpo: 'Cuerpo del apunte G21.' });
+    await recargar();
+    await nodo('Todos').click();
+    await buscar('Apunte G21');
+    const fila = page.locator('#lista .fila', { hasText: 'Apunte G21 de prueba' });
+    await fila.first().waitFor();
+    ok('G-21.1 la lista llama «apunte» al tipo nota', (await fila.first().locator('.tipo').textContent()).trim() === 'apunte');
+    await fila.first().locator('.abrir').click();
+    await detalleListo();
+    const det = await page.locator('#detalle').textContent();
+    ok('G-21.1 el detalle dice «apunte» y el cuerpo sigue en «Notas»', /apunte/.test(det) && (await page.locator('#detalle .seccion h2', { hasText: /^Notas$/ }).count()) === 1);
+    await buscar('mensaje');
+    const mensajes = await hasta(async () => { const tipos = await page.locator('#lista .fila .tipo').allTextContents(); return tipos.length && tipos; });
+    ok('G-21.1 el buscador encuentra por el nombre en pantalla («mensaje» trae los textos de Teams)', Boolean(mensajes) && mensajes.includes('mensaje'), mensajes ? mensajes.length + ' filas' : 'ninguna');
+    await abrirNuevo('Apunte');
+    const pestanas = await page.locator('#dialogo [aria-label="Tipo de recurso"] button').allTextContents();
+    ok('G-21.1 «Nuevo recurso» ofrece «Apunte», no «Nota»', pestanas.includes('Apunte') && !pestanas.includes('Nota'), pestanas.join(' · '));
+    await page.keyboard.press('Escape');
+    const archivo = (await todos()).filter((x) => x.id === apunte.id).map((x) => x.tipo)[0];
+    ok('G-21.2 el archivo conserva el tipo interno «nota»', archivo === 'nota');
+    await pedir('/api/eliminar', { ids: [apunte.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => /G21/.test(e.titulo)).map((e) => e.archivo) });
+    await buscar('');
+    await recargar();
   });
 
   await seccion('Ventana angosta', async () => {

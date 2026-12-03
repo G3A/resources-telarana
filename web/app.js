@@ -10,6 +10,7 @@ import { ACCIONES, DIAS_SIN_TOCAR, revisionesVencidas, seleccionSinTocar, fechaL
 import { temasSugeridos } from './sugerir-tema.js';
 import { metricasDe } from './metricas.js';
 import { ATAJOS, accionDeTecla, opcionesDePaleta } from './atajos.js';
+import { nombreTipo } from './tipos.js';
 import { iniciarOrden, actualDeOrden, saltarEnOrden, terminarOrden, cuentasDeOrden, resumenDeOrden } from './ordenar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -107,7 +108,6 @@ let conocidas = new Set(); // nombres de metacampo (en forma plana) que el busca
 const consultas = new Map(); // texto plano de una búsqueda → su interpretación; se vacía al cambiar los nombres conocidos
 const sugerenciasOcultas = new Map(); // id de una etapa → ids que el usuario marcó «No sirve»; dura hasta recargar la página
 const estado = { nodo: 'bandeja', detalle: null, enPapelera: null, editando: null, texto: '', tipo: '', soloCercania: false, soloRotos: false, plataforma: '', enTodo: true, modoLote: 'agregar', comoLista: false, vistaFuturos: 'mapa', pagina: 1, porPagina: tamanoGuardado(), orden: ordenGuardado(), sinTocar: 0, comoVer: comoVerGuardado() };
-const nombreTipo = (t) => ({ decision: 'decisión', opcion: 'opción' })[t] ?? t;
 const marcados = new Set();
 const marcadosPapelera = new Set(); // nombres de archivo dentro de la papelera
 const abiertos = new Set();
@@ -182,7 +182,7 @@ const consultaDe = (q) => {
 };
 const coincide = (r, q) => {
   if (!q) return true;
-  const donde = plano([r.titulo, r.url ?? '', r.extracto ?? '', r.tipo, plataformaDe(r), ...Object.entries(r.metacampos).flat()].join(' '));
+  const donde = plano([r.titulo, r.url ?? '', r.extracto ?? '', r.tipo, nombreTipo(r.tipo), plataformaDe(r), ...Object.entries(r.metacampos).flat()].join(' '));
   return cumpleConsulta(r, consultaDe(q), esquema.tipos, donde);
 };
 // Vistas guardadas: una búsqueda con nombre que se recalcula al abrirla, en todo o dentro de un tema.
@@ -506,11 +506,11 @@ function pintarHistorial() {
 // G-23: lo que quedó en la carpeta de entrada sin traer, con el motivo; sin rechazos, solo dónde está la carpeta.
 function avisoDeEntrada({ pista = true } = {}) {
   const { carpeta, rechazados } = entrada;
-  if (!rechazados.length) return pista && carpeta ? h('p', { class: 'tenue pista-entrada' }, `También llega aquí lo que sueltes en la carpeta ${carpeta}: imágenes, PDF y notas .md o .txt.`) : null;
+  if (!rechazados.length) return pista && carpeta ? h('p', { class: 'tenue pista-entrada' }, `También llega aquí lo que sueltes en la carpeta ${carpeta}: imágenes, PDF y apuntes .md o .txt.`) : null;
   return h('div', { class: 'entrada-rechazados', role: 'status' },
     h('strong', {}, rechazados.length === 1 ? 'En la carpeta de entrada hay 1 archivo que no se trajo' : `En la carpeta de entrada hay ${rechazados.length} archivos que no se trajeron`),
     h('ul', {}, ...rechazados.map((x) => h('li', {}, `«${x.nombre}»: ${x.motivo}.`))),
-    h('span', {}, `Se quedan en ${carpeta ?? 'la carpeta de entrada'}. Se traen las imágenes, los PDF y las notas .md o .txt de hasta 20 MB: quítalos o cámbialos y se vuelven a mirar.`));
+    h('span', {}, `Se quedan en ${carpeta ?? 'la carpeta de entrada'}. Se traen las imágenes, los PDF y los apuntes .md o .txt de hasta 20 MB: quítalos o cámbialos y se vuelven a mirar.`));
 }
 
 function paraHoy() {
@@ -677,7 +677,7 @@ function abrirNuevoRecurso(inicial = 'link') {
   }) },
     campo('Dirección', url), repetido,
     h('div', { class: 'linea' }, traer, estadoVista),
-    campo('Título', tituloLink), campo('Nota (opcional)', notaLink), pie('Guardar link'));
+    campo('Título', tituloLink), campo('Notas (opcional)', notaLink), pie('Guardar link'));
 
   // --- Nota ---
   const tituloNota = h('input', { type: 'text', placeholder: 'Si lo dejas vacío, se usa la primera línea' });
@@ -686,9 +686,9 @@ function abrirNuevoRecurso(inicial = 'link') {
     e.preventDefault();
     if (!tituloNota.value.trim() && !contenido.value.trim()) { avisar('Escribe un título o un contenido.', true); return; }
     const nuevo = await api('/api/recursos', 'POST', { tipo: 'nota', titulo: tituloNota.value, cuerpo: contenido.value, padres: padre ? [padre] : [] });
-    alCrear(nuevo, 'Nota guardada.');
+    alCrear(nuevo, 'Apunte guardado.');
   }) }, campo('Título', tituloNota), campo('Contenido', contenido), autocompletarIncrustaciones(contenido),
-    h('span', { class: 'tenue' }, 'Admite Markdown. Escribe ![[ para incrustar otro recurso o [[ para enlazarlo.'), pie('Guardar nota'));
+    h('span', { class: 'tenue' }, 'Admite Markdown. Escribe ![[ para incrustar otro recurso o [[ para enlazarlo.'), pie('Guardar apunte'));
 
   // --- Imagen o PDF ---
   const tituloArchivo = h('input', { type: 'text', placeholder: 'Si lo dejas vacío, se usa el nombre del archivo' });
@@ -741,7 +741,7 @@ function abrirNuevoRecurso(inicial = 'link') {
   }) }, campo('Decisión', tituloDecision), campo('Tipo de decisión', clase), criteriosDeClase, pie('Crear decisión'));
 
   const formularios = { link: formLink, nota: formNota, archivo: formArchivo, decision: formDecision };
-  const nombres = { link: 'Link', nota: 'Nota', archivo: 'Imagen o PDF', decision: 'Decisión' };
+  const nombres = { link: 'Link', nota: 'Apunte', archivo: 'Imagen o PDF', decision: 'Decisión' };
   const cuerpo = h('div', {});
   const pestanas = h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo de recurso' });
   const elegir = (t) => {
@@ -2256,7 +2256,7 @@ function trasCerrarDialogo(hacer) {
 const ACCIONES_PALETA = [
   { id: 'nuevo', nombre: 'Nuevo recurso', clave: 'crear agregar', hacer: () => abrirNuevoRecurso() },
   { id: 'nuevo-link', nombre: 'Nuevo link', clave: 'crear agregar url', hacer: () => abrirNuevoRecurso('link') },
-  { id: 'nueva-nota', nombre: 'Nueva nota', clave: 'crear agregar texto', hacer: () => abrirNuevoRecurso('nota') },
+  { id: 'nueva-nota', nombre: 'Nuevo apunte', clave: 'crear agregar texto nota', hacer: () => abrirNuevoRecurso('nota') },
   { id: 'subir', nombre: 'Subir una imagen o un PDF', clave: 'crear agregar archivo', hacer: () => abrirNuevoRecurso('archivo') },
   { id: 'nueva-decision', nombre: 'Nueva decisión', clave: 'crear futuros', hacer: () => abrirNuevoRecurso('decision') },
   { id: 'nuevo-tema', nombre: 'Nuevo tema', clave: 'crear carpeta', hacer: () => $('nuevo-tema').click() },
