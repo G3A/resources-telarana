@@ -7,6 +7,7 @@ import { trazabilidad, REGLAS, codigoDeHistoria } from './trazabilidad.js';
 import { TIPOS_ARISTA, LETRA, CON_ETIQUETA, aristasDe, vecindario, disposicion } from './grafo.js';
 import { TIPOS as TIPOS_META, calza, definicionDe, noCalzan, interpretarConsulta, cumpleConsulta } from './metacampos.js';
 import { ACCIONES, DIAS_SIN_TOCAR, revisionesVencidas, seleccionSinTocar, fechaLocal } from './hoy.js';
+import { temasSugeridos } from './sugerir-tema.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -1635,6 +1636,33 @@ function pintarLista() {
   );
 }
 
+// ---------- Temas sugeridos (G-25, ADR 0021) ----------
+
+// Dónde está un tema, para distinguir dos subtemas con nombres parecidos: «Pruebas › Dobles de prueba».
+function rutaDeTema(id) {
+  const partes = [];
+  for (let actual = porId.get(id), vistos = new Set(); actual && !vistos.has(actual.id); actual = porId.get(actual.padres.find((p) => porId.get(p)?.tipo === 'tema'))) {
+    vistos.add(actual.id);
+    partes.unshift(actual.titulo || '(sin título)');
+  }
+  return partes.join(' › ');
+}
+
+// En el detalle de un recurso de la Bandeja: hasta 3 temas con el porqué. Se calculan al pintar y no se guardan;
+// «Poner aquí» es el mismo cambio de padres que anidar a mano.
+function seccionTemasSugeridos(r, guardar) {
+  const sugeridos = temasSugeridos(r.id, porId);
+  if (!sugeridos.length) return null;
+  return h('div', { class: 'sugerencias temas-sugeridos' },
+    h('strong', {}, `Temas sugeridos · ${sugeridos.length}`),
+    h('span', { class: 'tenue' }, 'Por las palabras que comparte con cada tema y con lo que ya está en él. No se guarda nada hasta que elijas uno.'),
+    ...sugeridos.map((s) => h('div', { class: 'relacion sugerencia' },
+      h('span', { class: 'marca' }, 'Sugerido'),
+      h('button', { class: 'enlace', type: 'button', onclick: () => irANodo(s.id) }, rutaDeTema(s.id)),
+      h('button', { type: 'button', 'aria-label': `Poner en ${porId.get(s.id)?.titulo ?? 'ese tema'}`, onclick: () => guardar({ padres: [s.id] }, `Quedó en «${porId.get(s.id)?.titulo ?? ''}».`) }, 'Poner aquí'),
+      h('span', { class: 'tenue motivo' }, `Por: ${s.palabras.join(', ')}${porId.get(s.parecidos[0]) ? ` · como «${porId.get(s.parecidos[0]).titulo}»` : ''}`))));
+}
+
 // ---------- Detalle ----------
 
 async function abrirDetalle(id) {
@@ -1875,6 +1903,7 @@ async function componerDetalle(caja) {
       rutaAdjunto && adjunto[1] === 'archivos' ? h('a', { href: rutaAdjunto, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir el PDF en otra pestaña') : null,
       estado.nodo === 'telarana' && estado.grafo?.centro === r.id ? null : h('div', {}, h('button', { type: 'button', onclick: () => abrirTelarana(r.id) }, 'Ver su telaraña'))),
     seccion('Cuelga de', r.padres.length ? padres : h('span', { class: 'tenue' }, 'Está en la Bandeja.'),
+      r.padres.length ? null : seccionTemasSugeridos(r, guardar),
       clasificado ? h('span', { class: 'tenue' }, `Lo clasificó el programa por ${clasificado}. Si cambias sus padres, deja de contar como clasificado por el programa.`) : null,
       buscadorDeRecurso({ etiqueta: 'Anidar en… (escribe un tema o recurso)', excluir: new Set([r.id, ...r.padres]), alElegir: (p) => guardar({ padres: [...r.padres, p] }, 'Anidado.') })),
     r.vistaPrevia && (r.vistaPrevia.descripcion || r.vistaPrevia.titulo) ? seccion(`Vista previa${r.vistaPrevia.sitio ? ` · ${r.vistaPrevia.sitio}` : ''}`,

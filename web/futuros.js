@@ -120,7 +120,8 @@ const VACIAS = new Set(('que como para por con sin una uno unos unas los las del
   + ' son ser hay mas muy pero porque cuando donde quien cual cuales tambien solo cada todo toda todos todas otro otra otros otras hacer usar cosa cosas algo'
   + ' the and for with from this that these those what when where which how why are was were you your not can will has have into about using').split(' '));
 const plano = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const singular = (p) => (p.length > 4 && p.endsWith('s') ? p.slice(0, -1) : p);
+// Desde G-25 desde 4 letras, para que «APIs» sea «api» (ADR 0021); las de 3 («bus», «gas») quedan igual.
+const singular = (p) => (p.length > 3 && p.endsWith('s') ? p.slice(0, -1) : p);
 const CORTAS = new Set('de la el y o a en un es se lo al su mi tu si no ya te me le ni of to in on is it at by or as an be we do vs'.split(' '));
 const numero = (p) => /^\d+$/.test(p);
 const cuenta = (p) => p.length >= 3 && !VACIAS.has(p) && !numero(p);

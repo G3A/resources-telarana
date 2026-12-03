@@ -836,12 +836,22 @@ La entrada desde Teams está desactivada: sin una forma rápida de capturar, la 
 - 8 pruebas automáticas en `pruebas/por-fuera.test.mjs` (la suite tiene 211): editar, crear, renombrar y borrar por fuera; id repetido y sin id; que lo propio (editar, anidar, crear, eliminar, deshacer, relacionar) no cuente; el rechazo de las notas con el texto nuevo; otro campo que conserva lo externo; una operación que llega antes que el vigilante, y «Recargar datos» y el reinicio.
 - 7 comprobaciones nuevas en Edge (G-24.1 ×2, G-24.2 ×4 y G-24.3), con `pruebas/interfaz/otro-editor.mjs` como «otro editor»: dos corridas sobre copias nuevas, 201 de 201 en las dos. La pantalla se puso al día entre 0,6 y 1 s después de que el servidor leyó el archivo. A-05 cambió: el archivo creado por fuera ya entra sin «Recargar datos».
 
-#### G-25 · Sugerir el tema de lo nuevo — `Pendiente` · M · Innovación
+#### G-25 · Sugerir el tema de lo nuevo — `Hecha` · M · Innovación
 
 Usa las mismas reglas de las sugerencias de evidencia ([ADR 0013](adr/0013-sugerencias-de-evidencia-por-reglas.md)), sin modelo de lenguaje ([ADR 0007](adr/0007-clasificacion-por-reglas.md)).
 
 1. *Dado* un recurso de la Bandeja, *cuando* lo abro, *entonces* veo hasta 3 temas sugeridos con el porqué («Por: pruebas, contrato»).
 2. *Dado* una sugerencia, *cuando* la acepto, *entonces* el recurso queda en ese tema; nada se guarda hasta aceptar.
+
+**Hecho el 2026-12-02**, con el [ADR 0021](adr/0021-temas-sugeridos-por-reglas.md). Se tomó sin preguntar: un tema suma por su nombre y por sus 5 recursos más parecidos, y el plural se quita desde 4 letras (también en la evidencia).
+
+- **Regla:** `web/sugerir-tema.js`, sin DOM. Calibrada dejando fuera, uno a uno, los 631 recursos con tema de `datos/`: el primer tema sugerido es uno de los suyos en el 59 % de los casos, y alguno de los 3 en el 78 %.
+- **Interfaz:** en «Cuelga de» de un recurso sin padres, un recuadro «Temas sugeridos» con dónde está cada tema, «Por: …», el recurso más parecido y «Poner aquí» (el mismo cambio de padres de siempre, que se deshace).
+
+**Comprobado:**
+
+- 8 pruebas automáticas en `pruebas/sugerir-tema.test.mjs` (la suite tiene 219): orden y porqué, el nombre del tema, el peso de las notas y la vista previa, que un tema grande no gane por tamaño, sin palabras en común, tipos que no se clasifican, temas de los que ya cuelga y empates.
+- 5 comprobaciones nuevas en Edge (G-25.1 ×2, G-25.2 ×2 y 420 px): lo que se ve es lo que calcula la regla, importada en la misma página. Dos corridas sobre copias nuevas, 206 de 206 en las dos.
 
 #### G-26 · Ordenar la Bandeja de a un recurso — `Pendiente` (mejor con G-25) · M · UX
 

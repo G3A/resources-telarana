@@ -1456,6 +1456,47 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  await seccion('G-25 · Temas sugeridos', async () => {
+    const n = await pedir('/api/recursos', { tipo: 'link', url: 'https://example.com/g25-contrato', titulo: 'Pruebas de contrato con Pact sin broker G25' });
+    await recargar();
+    await nodo('Bandeja').click();
+    await buscar('Pact sin broker G25');
+    await page.locator('#lista .fila .abrir', { hasText: /^Pruebas de contrato con Pact/ }).first().click();
+    await detalleListo();
+    const caja = page.locator('#detalle .temas-sugeridos');
+    await caja.waitFor({ timeout: 4000 });
+    // Lo que se ve es lo que calcula la regla con los mismos recursos: el mismo módulo, importado en la página.
+    const esperado = await page.evaluate(async (id) => {
+      const { temasSugeridos } = await import('/sugerir-tema.js');
+      const lista = await (await fetch('/api/recursos')).json();
+      const porId = new Map(lista.map((r) => [r.id, r]));
+      return temasSugeridos(id, porId).map((s) => ({ titulo: porId.get(s.id).titulo, por: s.palabras.join(', ') }));
+    }, n.id);
+    const filasSug = caja.locator('.sugerencia');
+    const vistos = [];
+    for (let i = 0; i < await filasSug.count(); i++) vistos.push({ titulo: (await filasSug.nth(i).locator('button.enlace').textContent()).split(' › ').pop(), motivo: await filasSug.nth(i).locator('.motivo').textContent() });
+    ok('G-25.1 un recurso de la Bandeja muestra hasta 3 temas sugeridos, con el porqué', vistos.length >= 1 && vistos.length <= 3 && vistos.length === esperado.length
+      && vistos.every((v, i) => v.titulo === esperado[i].titulo && v.motivo.startsWith(`Por: ${esperado[i].por}`)), vistos.map((v) => `${v.titulo} (${v.motivo})`).join(' | '));
+    ok('G-25.1 entre las sugerencias está el tema de las pruebas de contrato', vistos.some((v) => /contrato/i.test(v.titulo)));
+    ok('G-25.2 sugerir no guarda nada', (await uno(n.id)).padres.length === 0 && (await uno(n.id)).modificado === n.modificado && /Sugerido/.test(await caja.textContent()));
+    await page.setViewportSize({ width: 420, height: 800 });
+    const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
+    ok('Temas sugeridos en 420 px: sin desplazamiento horizontal', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const elegido = esperado.find((e) => /contrato/i.test(e.titulo)) ?? esperado[0];
+    await caja.getByRole('button', { name: `Poner en ${elegido.titulo}` }).click();
+    await aviso(`Quedó en «${elegido.titulo}»`);
+    await detalleListo();
+    const temaElegido = (await todos()).find((r) => r.tipo === 'tema' && r.titulo === elegido.titulo);
+    ok('G-25.2 al aceptar, el recurso queda en ese tema y deja de sugerir', JSON.stringify((await uno(n.id)).padres) === JSON.stringify([temaElegido.id]) && (await page.locator('#detalle .temas-sugeridos').count()) === 0);
+
+    await buscar('');
+    await pedir('/api/eliminar', { ids: [n.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => e.titulo === 'Pruebas de contrato con Pact sin broker G25').map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

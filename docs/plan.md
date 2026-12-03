@@ -300,13 +300,13 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-24 (su commit dice «G-24»). El árbol de trabajo queda limpio, en `main`.
+Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --oneline`; la última historia es G-25 (su commit dice «G-25»). El árbol de trabajo queda limpio, en `main`.
 
 **Para arrancar una sesión nueva**, basta con pedir: «Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md` y sigue con la siguiente historia». La sección tiene lo necesario; el detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
-**Cifras:** 211 pruebas con `node --test`, todas pasan. 201 de 201 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
+**Cifras:** 219 pruebas con `node --test`, todas pasan. 206 de 206 comprobaciones en Edge con `pruebas/interfaz/verificar.js`, en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual. No se conecta a nada que no la verifique.
 
-**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-24, G-29 y G-31. G-13 está a medias: falta su criterio 2, que espera la D-07.
+**Hechas en la versión 2:** G-01, G-02, G-04 a G-12, G-15 a G-20, G-24, G-25, G-29 y G-31. G-13 está a medias: falta su criterio 2, que espera la D-07.
 
 **Hecho en la última sesión (2026-12-02, en la noche):**
 
@@ -316,7 +316,8 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 | G-05 y G-06 | Diario de operaciones (`operaciones.mjs`, `_operaciones/`): lo que se corta a mitad se revierte al arrancar; «Deshacer» persistente con la vista «Historial», que se niega si algo cambió después | [0018](adr/0018-diario-de-operaciones.md) | `a70fd35` |
 | G-29 | `modificado` en cada guardado; ordenar por «Modificado» y filtro «Sin tocar en más de» | [0004 ampliado](adr/0004-modelo-de-recurso-y-anidacion.md) | `34b7bac` |
 | G-31 | Fecha de revisión, vista «Hoy» (Bandeja, revisiones, 5 recursos sin tocar en 90 días) y repaso con «Revisada», «Sigue vigente» y «Archivar» | [0019](adr/0019-repaso-y-vista-hoy.md) | `900ebe5` |
-| G-24 | El servidor vigila `recursos/` (`fs.watch`) y la página pregunta cada 1,5 s: lo editado con otro editor se ve solo. Con las notas a medio editar, se avisa en vez de pisar | [0020](adr/0020-cambios-hechos-por-fuera.md) | «G-24» |
+| G-24 | El servidor vigila `recursos/` (`fs.watch`) y la página pregunta cada 1,5 s: lo editado con otro editor se ve solo. Con las notas a medio editar, se avisa en vez de pisar | [0020](adr/0020-cambios-hechos-por-fuera.md) | `54a439f` |
+| G-25 | En el detalle de un recurso de la Bandeja, hasta 3 temas sugeridos con el porqué y «Poner aquí». Por reglas: el nombre del tema y sus 5 recursos más parecidos. Acierta el primero en el 59 % de los casos y alguno de los 3 en el 78 % | [0021](adr/0021-temas-sugeridos-por-reglas.md) | «G-25» |
 
 **Pendiente del usuario antes de seguir usando la aplicación:**
 
@@ -327,13 +328,13 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
   - G-29: lo importado de Teams cuenta desde su fecha de origen, no desde la fecha del archivo; los filtros son de 30, 90 y 180 días y 1 año.
   - G-31: la fecha de revisión vale para cualquier recurso; «Archivar» solo saca de «Hoy» (no oculta de las listas); la aplicación sigue abriendo en la Bandeja.
   - G-24: la página pregunta cada 1,5 s (no eventos del servidor); solo se vigila `recursos/` (no los JSON de tipos y vistas, ni la papelera); lo editado por fuera no cambia `modificado`.
+  - G-25: un tema suma por su nombre y por sus 5 recursos más parecidos; el plural se quita desde 4 letras («APIs» es «api»), también en las sugerencias de evidencia; no hay «No sirve».
 
 **Siguiente, sin decisiones pendientes**, en el orden del backlog:
 
-1. **G-25 · Sugerir el tema de lo nuevo:** hasta 3 temas con el porqué, con las reglas de las sugerencias de evidencia (ADR 0013), sin modelo de lenguaje.
-2. **G-26 · Ordenar la Bandeja de a uno**, mejor después de G-25.
-3. G-33 (no perder las notas si el servidor las rechaza), G-32 (restaurar un tema con lo que tenía anidado) y G-35 (accesibilidad).
-4. G-39 (métricas desde los metacampos) ya puede apoyarse en G-20. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
+1. **G-26 · Ordenar la Bandeja de a uno:** el primero con su vista previa y los temas sugeridos; asignar tema, eliminar o «Saltar» pasa al siguiente sin volver a la lista; al final, cuántos se ordenaron y cuántos se saltaron. Puede reutilizar `temasSugeridos` (G-25) y `seccionTemasSugeridos` de `web/app.js`.
+2. G-33 (no perder las notas si el servidor las rechaza), G-32 (restaurar un tema con lo que tenía anidado) y G-35 (accesibilidad).
+3. G-39 (métricas desde los metacampos) ya puede apoyarse en G-20. G-03 (integración continua) necesita primero un repositorio remoto, que no existe.
 
 **Decisiones abiertas que se le pueden preguntar al usuario** (tabla «Decisiones que bloquean» del backlog):
 
@@ -378,6 +379,6 @@ Estado al cierre del 2026-12-02, en la noche. El historial está en `git log --o
 - **Futuros se probó con decisiones de ejemplo.** Falta ver con el uso si los criterios por defecto de cada tipo sirven y si el mapa se lee bien con muchas ramas: crece hacia la derecha y se desplaza dentro de su recuadro.
 - **Sin framework puede no alcanzar para lo que viene:** el árbol de Futuros y el grafo se hicieron a mano ([ADR 0002](adr/0002-sin-framework-ni-dependencias.md), [ADR 0016](adr/0016-telarana-grafo-a-mano.md)). La disposición radial del grafo no evita todos los cruces: si con el uso se lee mal un vecindario grande, se reabre la D-03.
 - **El buscador tiene sintaxis desde G-20.** `nombre:valor` filtra solo si el nombre es un metacampo que existe; si no, se busca como texto. Un nombre con espacios no se puede filtrar. Las vistas guardadas no tienen papelera ni «Deshacer»: eliminar una pide confirmación y no toca los recursos ([ADR 0017](adr/0017-metacampos-con-tipo-y-vistas-guardadas.md)).
-- **Las sugerencias comparan palabras, no significados:** no encuentran sinónimos ni traducciones, y una etapa con un título genérico trae sugerencias flojas. Lo ocultado con «No sirve» vuelve al recargar la página.
+- **Las sugerencias comparan palabras, no significados:** no encuentran sinónimos ni traducciones, y una etapa o un recurso con un título genérico traen sugerencias flojas. Los temas sugeridos (G-25) aciertan el primero en el 59 % de los casos medidos; cuando la única palabra en común es «pruebas», las 3 sugerencias pueden ser temas de pruebas parecidos ([ADR 0021](adr/0021-temas-sugeridos-por-reglas.md)). Lo ocultado con «No sirve» vuelve al recargar la página.
 - **Decisiones pendientes del usuario:** si usará la aplicación en más de un computador, y las de la versión 2 (D-07 a D-10).
 - **`datos/` está fuera de git (D-05):** sus únicas copias son las de `respaldos/`. Desde G-04, los scripts que escriben las hacen solos; lo que se cambia desde la interfaz no se respalda, solo va a la papelera al eliminar.
