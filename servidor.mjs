@@ -1413,6 +1413,8 @@ async function atender(req, res) {
   // Solo las imágenes y los PDF de la papelera; sus .md se leen por la API.
   const adjuntoBorrado = ruta.match(/^\/papelera\/(imagenes|archivos)\/(.+)$/);
   if (adjuntoBorrado) return estatico(res, path.join(DIR_PAPELERA, adjuntoBorrado[1]), adjuntoBorrado[2]);
+  // La ventana del marcador del navegador (G-22): solo muestra; guardar es un POST desde ella, como cualquier otro.
+  if (ruta === '/capturar') return estatico(res, WEB, 'capturar.html');
   return estatico(res, WEB, ruta === '/' ? 'index.html' : ruta.slice(1));
 }
 

@@ -380,3 +380,9 @@ button.enlace.mencion { vertical-align: baseline; }
 .nodo-grafo .nombre-nodo { font-size: var(--t-xs); fill: var(--tinta); paint-order: stroke; stroke: var(--superficie); stroke-width: 3px; } /* el nombre también se puede pulsar */
 .leyenda { display: flex; flex-wrap: wrap; gap: var(--e-2) var(--e-6); align-items: center; margin: 0 var(--e-2) var(--e-5); font-size: var(--t-s); }
 .leyenda-item { display: inline-flex; align-items: center; gap: var(--e-2); }
+
+/* G-22 · La ventana del marcador del navegador y el botón que se arrastra a favoritos. */
+body.captura main { max-width: 520px; margin: 0 auto; padding: var(--e-7) var(--e-9); }
+body.captura h1 { font-size: var(--t-3xl); margin: 0 0 var(--e-5); }
+.captura-url { font-weight: 400; overflow-wrap: anywhere; }
+a.marcador { display: inline-block; padding: var(--e-3) var(--e-6); border-radius: var(--r-m); background: var(--acento); color: var(--sobre-acento); font-weight: 600; text-decoration: none; cursor: grab; }

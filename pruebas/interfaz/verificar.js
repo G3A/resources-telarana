@@ -1996,6 +1996,57 @@ async (page) => {
     await recargar();
   });
 
+  await seccion('G-22 · Marcador del navegador', async () => {
+    await nodo('Bandeja').click();
+    await page.locator('#lista .pista-marcador button').click();
+    const marcador = page.locator('#dialogo a.marcador');
+    await marcador.waitFor();
+    const codigo = await marcador.getAttribute('href');
+    ok('G-22 la Bandeja ofrece el marcador para arrastrarlo a favoritos', codigo.startsWith('javascript:') && codigo.includes('http://127.0.0.1:4188/capturar'));
+    await marcador.click();
+    ok('G-22 pulsarlo dentro de la aplicación no hace nada y lo explica', await aviso('Arrástralo a la barra de favoritos'));
+    await page.keyboard.press('Escape');
+
+    // De punta a punta: el marcador pulsado en una página ajena abre la ventana, y nada se guarda hasta «Guardar».
+    const ajena = await page.context().newPage();
+    const cuantosAntes = (await todos()).length;
+    await ajena.goto('https://example.com/?g22=1');
+    const [ventana] = await Promise.all([ajena.waitForEvent('popup'), ajena.evaluate(codigo.slice('javascript:'.length))]);
+    await ventana.locator('#captura form').waitFor();
+    const enVentana = await ventana.locator('#captura').textContent();
+    ok('G-22.1 el marcador abre la ventana de la aplicación con el título y la dirección de la página (depende de internet)',
+      enVentana.includes('https://example.com/?g22=1') && (await ventana.locator('#captura input[type=text]').inputValue()) === 'Example Domain', enVentana.slice(0, 80));
+    ok('G-22.3 abrir la ventana no guarda nada', (await todos()).length === cuantosAntes);
+    await ventana.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await ventana.locator('.captura-hecho').waitFor();
+    const guardado = await hasta(async () => (await todos()).find((r) => r.url === 'https://example.com/?g22=1' && r.titulo === 'Example Domain' && !r.padres.length));
+    ok('G-22.1 «Guardar» crea el link en la Bandeja y la ventana lo confirma', Boolean(guardado) && /quedó en la Bandeja/.test(await ventana.locator('.captura-hecho').textContent()));
+    const cerrada = await hasta(async () => ventana.isClosed());
+    ok('G-22.1 la ventana se cierra sola después de confirmar', Boolean(cerrada));
+    await ajena.close();
+    await nodo('Bandeja').click();
+    ok('G-22.1 la Bandeja lo muestra sin recargar', Boolean(await hasta(async () => (await titulosVisibles()).includes('Example Domain'))));
+
+    // Una dirección repetida: lo dice y lleva al que ya existe.
+    const otra = await page.context().newPage();
+    await otra.goto(`http://127.0.0.1:4188/capturar?url=${encodeURIComponent('https://EXAMPLE.com/?g22=1')}&titulo=Repetida`);
+    const repetida = otra.locator('#captura .nota-form');
+    await repetida.waitFor();
+    const irAlExistente = await repetida.locator('a').getAttribute('href');
+    ok('G-22.2 si la dirección ya existe, la ventana lo dice y ofrece abrir el existente', /ya está guardada como «Example Domain»/.test(await repetida.textContent()) && irAlExistente === `/?abrir=${guardado?.id}`);
+    ok('G-22.2 guardar de todos modos sigue disponible', await otra.getByRole('button', { name: 'Guardar de todos modos' }).isVisible());
+    await otra.goto(`http://127.0.0.1:4188${irAlExistente}`);
+    await otra.locator('#detalle .titulo-edit').waitFor();
+    ok('G-22.2 «Abrir el que ya existe» abre la aplicación con ese recurso en el detalle', (await otra.locator('#detalle .titulo-edit').inputValue()) === 'Example Domain' && !otra.url().includes('abrir='));
+    await otra.goto('http://127.0.0.1:4188/capturar?url=file%3A%2F%2F%2FC%3A%2Fsecreto.txt');
+    ok('G-22 una dirección que no es http(s) no se ofrece para guardar', /Solo se guardan páginas http o https/.test(await otra.locator('#captura [role=alert]').textContent()) && !(await otra.locator('#captura form').count()));
+    await otra.close();
+
+    await pedir('/api/eliminar', { ids: [guardado.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => e.titulo === 'Example Domain' && e.url === 'https://example.com/?g22=1').map((e) => e.archivo) });
+    await recargar();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

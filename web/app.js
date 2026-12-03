@@ -11,6 +11,7 @@ import { temasSugeridos } from './sugerir-tema.js';
 import { metricasDe } from './metricas.js';
 import { ATAJOS, accionDeTecla, opcionesDePaleta } from './atajos.js';
 import { nombreTipo } from './tipos.js';
+import { claveDeDireccion, marcadorDe } from './captura.js';
 import { iniciarOrden, actualDeOrden, saltarEnOrden, terminarOrden, cuentasDeOrden, resumenDeOrden } from './ordenar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -192,7 +193,6 @@ const resultadosDe = (v) => {
   return (v.tema && porId.has(v.tema) ? contenidoDe(v.tema) : recursos).filter((r) => coincide(r, q));
 };
 // Dos direcciones son la misma aunque cambien las mayúsculas del dominio o la barra final.
-const claveDeDireccion = (url) => { try { return new URL(url.trim()).href.replace(/\/+$/, ''); } catch { return null; } };
 
 function recursosDelNodo() {
   if (estado.nodo === 'bandeja') return recursos.filter(enBandeja);
@@ -1691,6 +1691,8 @@ function pintarLista() {
       vista.tema ? (temaDeVista ? ` dentro de «${temaDeVista}»` : ' en todos los recursos: su tema ya no existe') : ' en todos los recursos',
       '. Se recalcula al abrirla.') : null,
     estado.nodo === 'bandeja' && !q ? avisoDeEntrada() : null,
+    estado.nodo === 'bandeja' && !q ? h('p', { class: 'tenue pista-marcador' }, 'Para guardar la página que tienes abierta en el navegador: ',
+      h('button', { type: 'button', class: 'enlace', onclick: () => mostrarMarcador() }, 'el marcador «Guardar en Telaraña»'), '.') : null,
     metricas, alcance, filtros, filtroRama, filtroPlataforma, filtroTiempo, lote,
     ...(filas.length ? filas : [h('div', { class: 'vacio' }, base.length ? 'Ningún recurso coincide con el filtro.' : 'Aquí no hay recursos todavía.')]),
     paginador,
@@ -2270,6 +2272,7 @@ const ACCIONES_PALETA = [
   { id: 'ir-papelera', nombre: 'Ir a la Papelera', clave: 'eliminados restaurar', hacer: () => irANodo('papelera') },
   { id: 'recargar', nombre: 'Recargar datos', clave: 'leer archivos', hacer: () => $('recargar').click() },
   { id: 'revisar-enlaces', nombre: 'Revisar enlaces', clave: 'rotos links comprobar', hacer: () => { irANodo('todos'); revisarEnlaces(); } },
+  { id: 'marcador', nombre: 'Marcador para guardar páginas', clave: 'navegador favoritos capturar bookmarklet', hacer: () => mostrarMarcador() },
   { id: 'atajos', nombre: 'Ver los atajos de teclado', clave: 'ayuda teclas', hacer: () => mostrarAtajos() },
 ];
 
@@ -2311,6 +2314,24 @@ function abrirPaleta() {
   abrirDialogo('Ir a… o hacer…', entrada, lista, h('p', { class: 'tenue' }, 'Flechas para elegir, Enter para ir, Esc para cerrar. «?» lista los atajos.'));
   pintarOpciones();
   entrada.focus();
+}
+
+// G-22 · El marcador del navegador (D-08, ADR 0026): se arrastra a la barra de favoritos. Pulsado en otra página, abre
+// la ventana /capturar de esta aplicación, donde se confirma. Aquí no se ejecuta: la política de contenido lo impide.
+function mostrarMarcador() {
+  const codigo = marcadorDe(location.origin);
+  const enlace = h('a', { class: 'marcador', href: codigo, draggable: 'true',
+    onclick: (e) => { e.preventDefault(); avisar('Arrástralo a la barra de favoritos; desde aquí no hace nada.'); } }, 'Guardar en Telaraña');
+  const copiar = h('button', { type: 'button', onclick: intentar(async () => {
+    await navigator.clipboard.writeText(codigo);
+    avisar('Código del marcador copiado. Pégalo como dirección de un favorito nuevo.');
+  }) }, 'Copiar el código');
+  abrirDialogo('Marcador del navegador',
+    h('p', {}, 'Arrastra este botón a la barra de favoritos del navegador (Ctrl+Mayús+B la muestra):'),
+    h('p', {}, enlace),
+    h('p', { class: 'tenue' }, 'En cualquier página, pulsa el favorito: se abre una ventana de Telaraña con el título y la dirección, y nada se guarda hasta que pulses «Guardar». Va a la Bandeja. Necesita el servidor abierto y que el navegador permita la ventana emergente.'),
+    h('p', { class: 'tenue' }, `Si no se puede arrastrar, crea un favorito a mano y pega el código como dirección. Funciona mientras el servidor esté en ${location.origin}.`),
+    h('div', { class: 'acciones' }, copiar, h('button', { type: 'button', class: 'principal', onclick: cerrarDialogo }, 'Cerrar')));
 }
 
 function mostrarAtajos() {
@@ -2424,5 +2445,8 @@ $('recargar').addEventListener('click', intentar(async () => {
   } finally { boton.disabled = false; }
 }));
 
-intentar(cargarTodo)();
+// «/?abrir=<id>»: la ventana del marcador lleva aquí para abrir un recurso (G-22). Se quita de la dirección al usarlo.
+const abrirAlCargar = new URLSearchParams(location.search).get('abrir');
+if (abrirAlCargar) history.replaceState(null, '', location.pathname);
+intentar(async () => { await cargarTodo(); if (abrirAlCargar && porId.has(abrirAlCargar)) irARecurso(abrirAlCargar); })();
 setTimeout(vigilarCambios, CADA_CUANTO);

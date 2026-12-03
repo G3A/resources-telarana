@@ -818,13 +818,24 @@ Es el bloque F (F-A a F-C), con la pregunta que pedía su posposición ya defini
 
 ### G4 · Capturar y ordenar
 
-#### G-22 · Guardar la página abierta con un marcador del navegador — `Pendiente` (D-08: ventana que pide confirmar) · A · Producto, UX
+#### G-22 · Guardar la página abierta con un marcador del navegador — `Hecha` · A · Producto, UX
 
 La entrada desde Teams está desactivada: sin una forma rápida de capturar, la Bandeja no se llena.
 
 1. *Dado* una página abierta, *cuando* pulso el marcador, *entonces* se crea un link en la Bandeja con su título y dirección, y aparece un aviso de confirmación.
 2. *Dado* que la dirección ya existe, *entonces* el aviso lo dice y ofrece abrir el recurso existente (como C-02).
 3. *Dado* una página ajena que intenta crear recursos sin que el usuario pulse el marcador, *entonces* el servidor la rechaza.
+
+**Hecho el 2026-12-03** (D-08: una ventana de la aplicación que pide confirmar, [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md); se amplió el [ADR 0008](adr/0008-seguridad-del-servidor-local.md)). Se tomó sin preguntar: la ventana se cierra sola 2,5 s después de guardar, el link va siempre a la Bandeja (sin elegir tema) y la descripción sale de la propia página, sin que el servidor la consulte.
+
+- **El marcador** (`web/captura.js`, `marcadorDe`): un `javascript:` que no escribe nada. Lee la dirección, el título y la descripción (`meta description` u `og:description`) de la página y abre `/capturar` de la aplicación en una ventana emergente. No lleva `%`, que el navegador decodificaría al pulsarlo.
+- **La ventana** (`web/capturar.html` y `web/capturar.js`): muestra la dirección, el título editable, la descripción y unas notas opcionales. Solo acepta direcciones http(s). Si la dirección ya existe lo dice, con «Abrir el que ya existe» (`/?abrir=<id>`, que abre la aplicación con ese recurso) y «Guardar de todos modos». «Guardar» crea el link en la Bandeja con su vista previa y confirma.
+- **Interfaz:** la Bandeja dice «Para guardar la página que tienes abierta… el marcador «Guardar en Telaraña»» y abre un diálogo con el botón para arrastrar a favoritos y «Copiar el código». También está en la paleta (Ctrl+K, «Marcador para guardar páginas»). Pulsado dentro de la aplicación no hace nada y lo explica.
+- **Servidor:** solo la ruta `/capturar`, que entrega la página. Las protecciones no cambian: guardar es un `POST` del mismo origen con `X-Telarana`; `frame-ancestors 'self'` impide que una página ajena enmarque la ventana para robar el clic.
+
+**Comprobado:** 4 pruebas automáticas en `pruebas/captura.test.mjs` (la suite tiene 269): el marcador corrido como en una página cualquiera abre la ventana con los tres datos y no escribe; solo http(s); la dirección repetida; y el servidor entrega la ventana sin crear nada, rechaza la creación sin la cabecera y desde otro origen, y acepta la de la ventana. 11 comprobaciones nuevas en Edge: el marcador en la Bandeja, el marcador pulsado en `https://example.com/` (abre la ventana, no guarda hasta «Guardar», guarda en la Bandeja, confirma, se cierra sola y la Bandeja lo muestra sin recargar), la dirección repetida con «Abrir el que ya existe» y una dirección `file:`. Dos corridas sobre copias nuevas, 273 de 273 en las dos.
+
+**Falta probar a mano:** arrastrar el botón a la barra de favoritos de Edge y pulsarlo en una página real. El navegador manejado por script no tiene barra de favoritos: la prueba corre el mismo código en la página.
 
 #### G-23 · Carpeta de entrada vigilada — `Hecha` · M · Producto
 
