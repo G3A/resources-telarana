@@ -1020,9 +1020,16 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa 
 2. *Dado* el mapa de Futuros, *cuando* lo recorro solo con el teclado, *entonces* llego a cada tarjeta y a sus botones.
 3. *Dado* un lector de pantalla, *entonces* cada botón de ícono tiene nombre.
 
-#### G-36 · Mockups al día o archivados — `Pendiente` · B · UI
+#### G-36 · Mockups al día o archivados — `Hecha` · B · UI
 
 1. *Dado* el lienzo de diseño, *entonces* las pantallas 4 a 10 muestran lo construido, o llevan el título «Archivado: no refleja la aplicación».
+
+**Hecho el 2026-12-02**, en el [lienzo de diseño](https://claude.ai/artifact/PacN52LzqT4ZNxDMSmQw3J) (versión 27), sin cambios en el repositorio. Se eligió archivar en vez de redibujar: lo construido es más simple que lo dibujado y cambió mucho desde entonces.
+
+- Las pantallas 4 a 10 (nuevo recurso: link, imagen, texto y PDF; detalle con incrustaciones; Futuros en filas y en árbol) se titulan «… · Archivado: no refleja la aplicación». El dibujo de cada una no se tocó.
+- Quedan sin cambiar las demás: la 1 («diseño no construido»), la 2 («construido»), la 3 (Telaraña, que dice «pendiente» aunque se construyó en G-19) y de la 11 a la 16 («diferido»).
+
+**Comprobado:** el índice del lienzo publicado tiene los siete títulos nuevos y los demás como estaban.
 
 #### G-37 · Sistema de diseño, modo oscuro y vista de tarjetas — `Pendiente` · B · UI
 
@@ -1099,7 +1106,7 @@ Lo que ya tiene historia en el bloque G lleva su número.
 - Al restaurar un tema desde la papelera, lo que tenía anidado no vuelve a colgar de él: hay que anidarlo de nuevo (G-32).
 - Eliminar y unir revierten lo hecho si fallan a mitad de camino; anidar y mover en lote validan todo antes, pero si el proceso se corta mientras escriben pueden quedar a medias (G-05).
 - `clasificar.mjs` y `unir.mjs` tienen pruebas por funciones desde el 2026-12-02 (G-08).
-- Los mockups del lienzo (pantallas 4 a 10) no se ajustaron a lo que se construyó, que es más simple (G-36).
+- Los mockups del lienzo (pantallas 4 a 10) no se ajustaron a lo que se construyó, que es más simple: desde G-36 llevan el título «Archivado». La pantalla 3 (Telaraña) todavía dice «pendiente».
 - Una decisión sin tema aparece en la Bandeja y, cuando tiene opciones, también en el árbol de temas.
 - Si se elimina una sola opción o consecuencia, lo que salía de ella queda «sin conectar» en la decisión; hay que conectarlo o eliminarlo a mano (G-34).
 - Un cambio en las notas que el servidor rechaza se pierde de la pantalla: el detalle se vuelve a pintar con lo guardado (G-33).
