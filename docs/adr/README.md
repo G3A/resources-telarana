@@ -27,3 +27,4 @@
 | [0023](0023-carpeta-de-entrada.md) | Carpeta de entrada vigilada: lo que se suelta en ella llega a la Bandeja | Aceptada |
 | [0024](0024-enlaces-rotos-y-copia-del-texto.md) | Enlaces rotos y copia del texto de la página, con las reglas de seguridad de C-03 y G-07 | Aceptada |
 | [0025](0025-sistema-de-diseno-y-modo-oscuro.md) | Sistema de diseño en tokens, modo oscuro que sigue al sistema y contraste medido | Aceptada |
+| [0026](0026-decisiones-abiertas-de-la-version-2.md) | Decisiones abiertas de la versión 2: marcador con ventana que confirma, `docs/` aparte del vault, renombrar en la interfaz, plantillas de cuerpo, sin celular | Aceptada |

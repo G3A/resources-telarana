@@ -423,6 +423,8 @@ Lo vistoso (grafo, IA, modo oscuro) va después y se justifica con el uso (G6 y 
 
 #### G-03 · Integración continua — `Pendiente` (depende de G-01) · M · DevOps
 
+El 2026-12-03 el usuario decidió no crear el repositorio remoto por ahora ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)).
+
 1. *Dado* un commit enviado al repositorio remoto, *cuando* llega, *entonces* corre `node --test` y el resultado queda visible en el commit.
 2. *Dado* una prueba que falla, *entonces* el commit queda marcado en rojo con el nombre de la prueba.
 3. La integración no instala dependencias: solo Node.
@@ -620,7 +622,7 @@ El criterio 1 lo cumplen esos rechazos y git, que guarda cada edición del vault
 
 A mano, `node ejemplos/crear-ejemplo.mjs` sin argumentos creó los 124 recursos en `%TEMP%\telarana-demo-…`.
 
-#### G-13 · Una sola numeración de ADR — `En curso` (criterio 1 hecho; el 2 espera la D-07) · A · Chief architect
+#### G-13 · Una sola numeración de ADR — `Hecha` (criterio 1; el 2 no aplica desde la D-07) · A · Chief architect
 
 Antes, el ADR 0004 del vault era la seguridad del servidor, que en `docs/adr/` es el 0008.
 
@@ -635,9 +637,11 @@ Antes, el ADR 0004 del vault era la seguridad del servidor, que en `docs/adr/` e
 
 **Tropiezo anotado:** el primer cambio de título se envió con `curl` desde Git Bash y llegó sin UTF-8: las tildes, el «·» y el «¿» se guardaron como «�». Se corrigió en el momento enviando los títulos con `fetch` de Node, y se comprobó que ningún archivo del vault tiene ese carácter. Para escribir texto con tildes por la API desde la consola de Windows, conviene usar Node y no `curl`.
 
-El criterio 2 depende de la D-07: cargar los otros 8 ADR en el vault es distinto si el vault será la fuente, si importará `docs/` o si su carpeta será `docs/`.
+El criterio 2 dependía de la D-07. Tomada el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)): `docs/` es la documentación del proyecto y el vault de ejemplo es una demostración de uso, no una copia. No se le cargan los demás ADR y la historia se cierra con el criterio 1.
 
-#### G-14 · `docs/` y el vault, una sola fuente — `Bloqueada (D-07)` · A · Chief architect, Arquitectura de información
+#### G-14 · `docs/` y el vault, una sola fuente — `Descartada (D-07)` · A · Chief architect, Arquitectura de información
+
+Descartada el 2026-12-03: no hay fuente única. `docs/` documenta el proyecto y un vault es la carpeta de trabajo del usuario, fuera del repositorio; el de ejemplo se queda como demostración ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)).
 
 1. *Dado* un ADR, el plan o el backlog, *cuando* cambio su contenido, *entonces* lo hago en un solo lugar y el otro lado lo refleja sin copiar a mano.
 2. *Dado* GitHub o Azure Repos, *cuando* abro la documentación del proyecto, *entonces* se lee como Markdown, con los diagramas Mermaid, sin la aplicación.
@@ -799,14 +803,14 @@ Es el bloque F (F-A a F-C), con la pregunta que pedía su posposición ya defini
 - 13 pruebas automáticas en `pruebas/metacampos.test.mjs` (la suite tiene 176): las reglas (números, fechas, calzar, limpiar definiciones, interpretar y cumplir consultas) y el servidor (tipos, vistas, lectura al arrancar y al recargar, archivo dañado y cabecera propia).
 - 8 comprobaciones nuevas en Edge (G-20.1 ×3, G-20.2 ×2 y G-20.3 ×3): tres corridas completas sobre copias nuevas, 179 de 179 en las tres.
 
-#### G-21 · Que `texto` y `nota` no confundan — `Bloqueada (D-09)` · B · UX, Arquitectura de información
+#### G-21 · Que `texto` y `nota` no confundan — `Pendiente` (D-09: renombrar solo en la interfaz) · B · UX, Arquitectura de información
 
 1. *Dado* la interfaz, *entonces* el tipo de recurso y «las notas» (el cuerpo) no se llaman igual en ningún lugar.
 2. *Dado* lo que decida la D-09, *entonces* los archivos existentes siguen abriéndose sin reescribirlos, o se reescriben con respaldo previo (G-04).
 
 ### G4 · Capturar y ordenar
 
-#### G-22 · Guardar la página abierta con un marcador del navegador — `Bloqueada (D-08)` · A · Producto, UX
+#### G-22 · Guardar la página abierta con un marcador del navegador — `Pendiente` (D-08: ventana que pide confirmar) · A · Producto, UX
 
 La entrada desde Teams está desactivada: sin una forma rápida de capturar, la Bandeja no se llena.
 
@@ -893,9 +897,9 @@ Usa las mismas reglas de las sugerencias de evidencia ([ADR 0013](adr/0013-suger
 
 **Comprobado:** 5 pruebas automáticas en `pruebas/atajos.test.mjs` (la suite tiene 247) y 7 comprobaciones en Edge: la paleta con una acción y con un recurso, «Nueva nota», «s» y «b» al ordenar, «?», y «h» en el buscador y fuera de él. Dos corridas sobre copias nuevas, 236 de 236 en las dos.
 
-#### G-28 · Plantillas de cuerpo para historia, ADR, tarea y retrospectiva — `Bloqueada (D-04)` · M · UX
+#### G-28 · Plantillas de cuerpo para historia, ADR, tarea y retrospectiva — `Pendiente` (D-04 confirmada) · M · UX
 
-La D-04 rechazó plantillas de metacampos heredadas por tema. Esto es otra cosa (el texto inicial de un recurso), pero conviene que el usuario lo confirme.
+La D-04 rechazó plantillas de metacampos heredadas por tema. El 2026-12-03 el usuario confirmó que las plantillas de cuerpo sí se hacen ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)).
 
 1. *Dado* «Nuevo recurso», *cuando* elijo una plantilla, *entonces* el cuerpo empieza con sus secciones (por ejemplo, Contexto, Decisión y Consecuencias para un ADR).
 2. *Dado* una plantilla, *entonces* es un recurso más del vault, editable en la aplicación.
@@ -1089,11 +1093,15 @@ Ya está como idea en la Bandeja del vault de ejemplo.
 
 #### G-41 · Búsqueda por significado, como experimento — `Pendiente` · B · Innovación
 
+El 2026-12-03 el usuario eligió `qwen3-embedding:0.6b` con Ollama: entre los modelos locales de menos de 1 GB es el de mejor promedio multilingüe (MMTEB 64,33), que incluye español ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)).
+
 1. Antes de construirla hay un ADR que decide el modelo local y cómo convive con el [ADR 0007](adr/0007-clasificacion-por-reglas.md).
 2. *Dado* el experimento, *entonces* se puede apagar, y apagado la aplicación funciona igual que antes.
 3. Nada sale del computador del usuario.
 
-#### G-42 · Capturar desde el celular — `Bloqueada (D-10)` · B · Producto
+#### G-42 · Capturar desde el celular — `Descartada (D-10)` · B · Producto
+
+Descartada el 2026-12-03: el servidor sigue solo en `127.0.0.1`. Con la carpeta de datos sincronizada, la carpeta de entrada (G-23) recibe lo que se suelte desde otro dispositivo ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)).
 
 Choca con el [ADR 0008](adr/0008-seguridad-del-servidor-local.md): hoy el servidor solo escucha en `127.0.0.1`.
 
@@ -1108,13 +1116,13 @@ Choca con el [ADR 0008](adr/0008-seguridad-del-servidor-local.md): hoy el servid
 | D-01 | Cómo se resuelve `![[...]]` ahora que el nombre del archivo no es el título | — | **Tomada el 2026-12-02:** por id, con el título como alias (`![[id\|Título]]`). Ver [ADR 0011](adr/0011-incrustaciones-y-markdown-propio.md) |
 | D-02 | Qué tipo de decisiones se modelan en Futuros y con qué criterios se comparan | — | **Tomada el 2026-12-02:** técnicas, personales, de negocio y sin criterios fijos; cada tipo trae sus criterios por defecto y se pueden cambiar en cada decisión. Ver [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md) |
 | D-03 | Si se admite alguna librería en la interfaz | F (grafo) | **Tomada el 2026-12-02 para Markdown y para Futuros:** todo a mano, sin librería ([ADR 0011](adr/0011-incrustaciones-y-markdown-propio.md), [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md)). Se reabre solo si el árbol con nodos compartidos (E-E) o el grafo no se pueden mantener así. Ver [ADR 0002](adr/0002-sin-framework-ni-dependencias.md) |
-| D-04 | Si los metacampos tendrán plantillas heredadas por tema | G-28 | **Tomada el 2026-12-02:** se dejan libres, clave y valor por recurso, como están. Sin plantillas ni herencia. G-28 pide confirmar si eso incluye las plantillas del cuerpo (el texto inicial), que son otra cosa |
+| D-04 | Si los metacampos tendrán plantillas heredadas por tema | G-28 | **Tomada el 2026-12-02:** se dejan libres, clave y valor por recurso, como están. Sin plantillas ni herencia. El 2026-12-03 el usuario confirmó que no incluye las plantillas de cuerpo: G-28 se hace. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |
 | D-05 | Si `datos/` entra al repositorio git o se excluye | — | **Tomada el 2026-12-02:** fuera. El repositorio lleva el código, `docs/`, `pruebas/` y el vault de ejemplo; `datos/`, `respaldos/` y `.playwright-cli/` están en `.gitignore`. Los datos reales se siguen protegiendo con los respaldos (G-04) |
 | D-06 | Si el vault que describe la aplicación es generado o vivo | — | **Tomada el 2026-12-02:** vivo. Se edita con la aplicación y queda en git; `crear-ejemplo.mjs` pasa a hacer solo demostraciones (G-12) |
-| D-07 | Hacia dónde va la fuente única entre `docs/` y el vault | G-14 | El vault es la fuente y `docs/` se genera · `docs/` es la fuente y el vault la importa · la carpeta de datos del vault es `docs/` |
-| D-08 | Cómo autoriza el servidor al marcador del navegador | G-22 | Un token que solo el marcador conoce · una ventana de la aplicación que pide confirmar · copiar al portapapeles y pegar en la aplicación (sin tocar el ADR 0008) |
-| D-09 | Si `texto` y `nota` se unifican | G-21 | Unificar con respaldo previo · renombrar solo en la interfaz · dejar como está ([ADR 0010](adr/0010-papelera-creacion-y-subidas-desde-la-interfaz.md)) |
-| D-10 | Si la aplicación acepta recursos desde el celular | G-42 | No (como hoy) · por la red local con autenticación · por un servicio intermedio, lo que deja de ser solo local |
+| D-07 | Hacia dónde va la fuente única entre `docs/` y el vault | G-14 | **Tomada el 2026-12-03:** no hay fuente única. `docs/` es la documentación del proyecto; un vault es una carpeta de trabajo fuera del repositorio; el de ejemplo se queda como demostración. G-14 se descarta y G-13 se cierra. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |
+| D-08 | Cómo autoriza el servidor al marcador del navegador | G-22 | **Tomada el 2026-12-03:** una ventana de la aplicación que pide confirmar; el ADR 0008 no cambia. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |
+| D-09 | Si `texto` y `nota` se unifican | G-21 | **Tomada el 2026-12-03:** renombrar solo en la interfaz; los archivos no cambian. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |
+| D-10 | Si la aplicación acepta recursos desde el celular | G-42 | **Tomada el 2026-12-03:** no; el servidor sigue solo en `127.0.0.1` y G-42 se descarta. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |
 
 ## Deuda conocida, sin historia todavía
 
