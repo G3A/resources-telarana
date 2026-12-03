@@ -1497,6 +1497,78 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  await seccion('G-26 · Ordenar la Bandeja de a uno', async () => {
+    const parcharRecurso = (id, cuerpo) => page.evaluate(async ([i, c]) => (await fetch(`/api/recursos/${i}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [id, cuerpo]);
+    const progreso = () => page.locator('#lista [data-progreso]').textContent();
+    const tituloTarjeta = () => page.locator('#lista .tarjeta-orden h2').textContent();
+    const esperarProgreso = (texto) => page.waitForFunction((t) => document.querySelector('#lista [data-progreso]')?.textContent === t, texto, { timeout: 4000 });
+    await nodo('Bandeja').click();
+    const enBandeja = (await todos()).filter((r) => !r.padres.length && r.tipo !== 'tema' && r.tipo !== 'decision');
+    const primero = (await page.locator('#lista .fila .titulo').first().textContent());
+    await page.getByRole('button', { name: 'Ordenar de a uno' }).click();
+    await page.locator('#lista .tarjeta-orden:not([aria-busy])').waitFor({ timeout: 4000 });
+    const n = enBandeja.length;
+    ok('G-26.1 «Ordenar de a uno» muestra el primero de la Bandeja con su vista previa y los temas sugeridos',
+      (await page.locator('#lista h1').textContent()) === 'Ordenar la Bandeja' && (await progreso()) === `1 de ${n}` && (await tituloTarjeta()) === primero
+      && (await page.locator('#lista .tarjeta-orden .md').count()) === 1 && !/Cargando/.test(await page.locator('#lista .tarjeta-orden .md').textContent())
+      && ((await page.locator('#lista .temas-sugeridos').count()) === 1 || /No hay temas sugeridos/.test(await page.locator('#lista .acciones-orden').textContent())),
+      `${await progreso()} · ${await tituloTarjeta()}`);
+    ok('G-26.1 el árbol sigue marcando la Bandeja y el foco está en el recurso', (await page.locator('#arbol .nodo[aria-current="true"] .nombre').textContent()) === 'Bandeja'
+      && (await page.evaluate(() => document.activeElement?.id)) === 'orden-titulo');
+
+    // Saltar.
+    const saltado = await tituloTarjeta();
+    const idSaltado = enBandeja.find((r) => r.titulo === saltado)?.id;
+    await page.getByRole('button', { name: 'Saltar' }).click();
+    await esperarProgreso(`2 de ${n}`);
+    ok('G-26.2 «Saltar» pasa al siguiente sin volver a la lista', (await tituloTarjeta()) !== saltado && (await page.locator('#lista .fila').count()) === 0);
+
+    // Asignar tema con el buscador.
+    const aOrdenar = await tituloTarjeta();
+    const idOrdenado = enBandeja.find((r) => r.titulo === aOrdenar)?.id;
+    await page.locator('#lista .acciones-orden input[placeholder^="Otro tema"]').fill('Tema de cercanía UI');
+    await page.locator('#lista .acciones-orden .opciones button', { hasText: /^Tema de cercanía UItema$/ }).click();
+    await aviso('quedó en «Tema de cercanía UI»');
+    await esperarProgreso(`3 de ${n}`);
+    ok('G-26.2 asignar un tema lo guarda y pasa al siguiente', JSON.stringify((await uno(idOrdenado)).padres) === JSON.stringify(['tema-cercania-ui']) && (await tituloTarjeta()) !== aOrdenar);
+
+    // Eliminar.
+    const aEliminar = await tituloTarjeta();
+    const idEliminado = enBandeja.find((r) => r.titulo === aEliminar)?.id;
+    await page.locator('#lista .acciones-orden').getByRole('button', { name: 'Eliminar' }).click();
+    await page.locator('#dialogo button[type="submit"]').click();
+    await aviso('a la papelera');
+    await esperarProgreso(`4 de ${n}`);
+    ok('G-26.2 eliminar lo manda a la papelera y pasa al siguiente', !(await uno(idEliminado)) && (await tituloTarjeta()) !== aEliminar);
+
+    await page.setViewportSize({ width: 420, height: 800 });
+    const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
+    ok('Ordenar en 420 px: sin desplazamiento horizontal', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
+    await page.setViewportSize({ width: 1366, height: 900 });
+
+    // Terminar: el final dice cuántos se ordenaron y cuántos se saltaron.
+    await page.getByRole('button', { name: 'Terminar' }).click();
+    const fin = page.locator('#lista .fin-orden');
+    await fin.waitFor({ timeout: 4000 });
+    const esperado = `Se ordenó 1 recurso y se saltó 1. 1 fue a la papelera.${n - 3 > 0 ? ` ${n - 3 === 1 ? 'Quedó 1' : `Quedaron ${n - 3}`} sin ver.` : ''}`;
+    ok('G-26.3 al terminar se dice cuántos se ordenaron y cuántos se saltaron', (await fin.locator('p').textContent()) === esperado, await fin.locator('p').textContent());
+    await fin.getByRole('button', { name: 'Ordenar el saltado' }).click();
+    await esperarProgreso('1 de 1');
+    ok('G-26.3 desde el final se puede ordenar lo saltado', (await tituloTarjeta()) === saltado);
+    await page.getByRole('button', { name: 'Saltar' }).click();
+    await fin.waitFor({ timeout: 4000 });
+    ok('G-26.3 al recorrer todo, el final lo dice', /toda la Bandeja/.test(await fin.locator('h2').textContent()) && (await fin.locator('p').textContent()) === 'Se ordenaron 0 recursos y se saltó 1.');
+    await fin.getByRole('button', { name: 'Volver a la Bandeja' }).click();
+    await page.waitForFunction(() => document.querySelector('#lista h1')?.textContent === 'Bandeja');
+    ok('G-26 «Volver a la Bandeja» vuelve a la lista', (await uno(idSaltado)).padres.length === 0);
+
+    // Deja la Bandeja como estaba.
+    await parcharRecurso(idOrdenado, { padres: [] });
+    await pedir('/api/papelera/restaurar', { archivos: (await enPapelera()).filter((e) => e.titulo === aEliminar).map((e) => e.archivo).slice(-1) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

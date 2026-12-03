@@ -853,11 +853,21 @@ Usa las mismas reglas de las sugerencias de evidencia ([ADR 0013](adr/0013-suger
 - 8 pruebas automáticas en `pruebas/sugerir-tema.test.mjs` (la suite tiene 219): orden y porqué, el nombre del tema, el peso de las notas y la vista previa, que un tema grande no gane por tamaño, sin palabras en común, tipos que no se clasifican, temas de los que ya cuelga y empates.
 - 5 comprobaciones nuevas en Edge (G-25.1 ×2, G-25.2 ×2 y 420 px): lo que se ve es lo que calcula la regla, importada en la misma página. Dos corridas sobre copias nuevas, 206 de 206 en las dos.
 
-#### G-26 · Ordenar la Bandeja de a un recurso — `Pendiente` (mejor con G-25) · M · UX
+#### G-26 · Ordenar la Bandeja de a un recurso — `Hecha` · M · UX
 
 1. *Dado* la Bandeja con recursos, *cuando* pulso «Ordenar de a uno», *entonces* veo el primero con su vista previa y los temas sugeridos.
 2. *Dado* un recurso en ese modo, *cuando* le asigno tema, lo elimino o pulso «Saltar», *entonces* pasa al siguiente sin volver a la lista.
 3. *Dado* el final de la Bandeja, *entonces* se dice cuántos se ordenaron y cuántos se saltaron.
+
+**Hecho el 2026-12-02**, sin ADR: no cambia la arquitectura, usa los temas sugeridos de G-25 ([ADR 0021](adr/0021-temas-sugeridos-por-reglas.md)), el cambio de padres y el diálogo de eliminar de siempre.
+
+- **Ronda:** `web/ordenar.js`, sin DOM. Guarda la lista con que empezó y por dónde va. No escucha a los botones: al pintar mira si el recurso actual sigue en la Bandeja y, si no, lo cuenta (ordenado o eliminado) y pasa al siguiente. Así da igual si salió por «Poner aquí», por el buscador, por el diálogo de eliminar o por un cambio hecho por fuera (G-24). Las cuentas del final miran cómo quedó cada uno: lo deshecho después vuelve a contar como pendiente.
+- **Interfaz:** «Ordenar de a uno» en la Bandeja y en «Hoy». La vista ocupa la lista: progreso («3 de 18»), cuentas, una tarjeta con tipo, título, enlace, imagen o PDF, vista previa y notas, los temas sugeridos con «Poner aquí», un buscador de otro tema, «Saltar», «Eliminar» y «Terminar». Al cambiar de recurso, el foco va a su título. El final dice cuántos se ordenaron y cuántos se saltaron (y cuántos fueron a la papelera, volvieron con «Deshacer» o quedaron sin ver) y ofrece ordenar los saltados.
+
+**Comprobado:**
+
+- 7 pruebas automáticas en `pruebas/ordenar.test.mjs` (la suite tiene 226): empezar, avanzar por tema, eliminación y salto, salidas por otro camino, las cuentas y la frase del final, «Terminar», lo deshecho y la Bandeja vacía.
+- 10 comprobaciones nuevas en Edge (G-26.1 ×2, G-26.2 ×3, G-26.3 ×3, volver y 420 px): dos corridas sobre copias nuevas, 216 de 216 en las dos.
 
 #### G-27 · Paleta de comandos y atajos de teclado — `Pendiente` · M · UX
 

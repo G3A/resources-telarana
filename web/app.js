@@ -8,6 +8,7 @@ import { TIPOS_ARISTA, LETRA, CON_ETIQUETA, aristasDe, vecindario, disposicion }
 import { TIPOS as TIPOS_META, calza, definicionDe, noCalzan, interpretarConsulta, cumpleConsulta } from './metacampos.js';
 import { ACCIONES, DIAS_SIN_TOCAR, revisionesVencidas, seleccionSinTocar, fechaLocal } from './hoy.js';
 import { temasSugeridos } from './sugerir-tema.js';
+import { iniciarOrden, actualDeOrden, saltarEnOrden, terminarOrden, cuentasDeOrden, resumenDeOrden } from './ordenar.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -190,7 +191,7 @@ function recursosDelNodo() {
   if (estado.nodo === 'bandeja') return recursos.filter(enBandeja);
   if (estado.nodo === 'todos') return recursos;
   if (estado.nodo === 'futuros') return recursos.filter((r) => r.tipo === 'decision');
-  if (['papelera', 'huecos', 'telarana', 'historial', 'hoy'].includes(estado.nodo)) return [];
+  if (['papelera', 'huecos', 'telarana', 'historial', 'hoy', 'ordenar'].includes(estado.nodo)) return [];
   if (vistaDe(estado.nodo)) return resultadosDe(vistaDe(estado.nodo));
   if (porId.get(estado.nodo)?.tipo === 'decision') return hijosDe.get(estado.nodo) ?? []; // «Ver como lista»: sus opciones y consecuencias
   return contenidoDe(estado.nodo);
@@ -524,7 +525,9 @@ function pintarHoy() {
     h('div', { class: 'cabecera' }, h('h1', {}, 'Hoy'), h('span', { class: 'tenue' }, hoy)),
     grupo(`En la Bandeja · ${bandeja.length}`, 'Lo que entró y aún no tiene tema.',
       [...bandeja.slice(0, 5).map((r) => fila(r, h('span', { class: 'dato' }, dia(r.fecha)))),
-        bandeja.length > 5 ? h('div', {}, h('button', { type: 'button', class: 'enlace', onclick: () => irANodo('bandeja') }, `Ver las ${bandeja.length} en la Bandeja`)) : null].filter(Boolean),
+        bandeja.length ? h('div', { class: 'linea' },
+          h('button', { type: 'button', onclick: () => empezarOrden() }, 'Ordenar de a uno'),
+          bandeja.length > 5 ? h('button', { type: 'button', class: 'enlace', onclick: () => irANodo('bandeja') }, `Ver las ${bandeja.length} en la Bandeja`) : null) : null].filter(Boolean),
       'La Bandeja está vacía.'),
     grupo(`Revisiones que vencen · ${vencidas.length}`, 'Recursos con fecha de revisión de hoy o anterior. La fecha se pone en el detalle, en «Repaso».',
       vencidas.map((r) => fila(r, h('span', { class: 'dato' }, r.revisar < hoy ? `vencía el ${r.revisar}` : 'vence hoy'),
@@ -745,7 +748,7 @@ function pintarArbol() {
     fila.append(conFlecha
       ? h('button', { class: 'flecha', type: 'button', 'aria-label': `${abiertos.has(id) ? 'Plegar' : 'Desplegar'} ${nombre}`, 'aria-expanded': String(abiertos.has(id)), onclick: () => { abiertos.has(id) ? abiertos.delete(id) : abiertos.add(id); pintarArbol(); } }, abiertos.has(id) ? '▾' : '▸')
       : h('span', { class: 'flecha' }));
-    fila.append(h('button', { class: 'nodo', type: 'button', 'aria-current': String(estado.nodo === id || (id === 'futuros' && decisionSuelta)), onclick: () => irANodo(id) },
+    fila.append(h('button', { class: 'nodo', type: 'button', 'aria-current': String(estado.nodo === id || (id === 'futuros' && decisionSuelta) || (id === 'bandeja' && estado.nodo === 'ordenar')), onclick: () => irANodo(id) },
       h('span', { class: 'nombre' }, nombre), h('span', { class: 'cuenta' }, String(cuenta))));
     return fila;
   };
@@ -1476,6 +1479,7 @@ function pintarTipos() {
 
 function pintarLista() {
   if (estado.nodo === 'papelera') return pintarPapelera();
+  if (estado.nodo === 'ordenar') return pintarOrdenar(); // G-26: el buscador no cambia la ronda
   const q = plano(estado.texto.trim());
   if (estado.nodo === 'historial' && !q) return pintarHistorial();
   if (estado.nodo === 'hoy' && !q) return pintarHoy();
@@ -1623,6 +1627,7 @@ function pintarLista() {
         paraGuardar ? h('button', { type: 'button', onclick: () => pedirGuardarVista(paraGuardar) }, 'Guardar como vista') : null,
         vista ? h('button', { type: 'button', onclick: () => pedirEditarVista(vista) }, 'Editar la vista') : null,
         vista ? h('button', { type: 'button', class: 'peligro', onclick: () => pedirEliminarVista(vista) }, 'Eliminar la vista') : null,
+        estado.nodo === 'bandeja' && !enTodo && base.length ? h('button', { type: 'button', class: 'principal', onclick: () => empezarOrden() }, 'Ordenar de a uno') : null,
         mostrados.length ? h('button', { type: 'button', onclick: () => { for (const r of mostrados) marcados.add(r.id); pintarLista(); } }, 'Seleccionar esta página') : null,
         enTema && decision ? h('button', { type: 'button', onclick: () => { estado.comoLista = false; pintarLista(); } }, 'Ver futuros') : null,
         enTema ? h('button', { type: 'button', onclick: () => abrirDetalle(estado.nodo) }, decision ? 'Ver la decisión' : 'Ver este tema') : null,
@@ -1661,6 +1666,84 @@ function seccionTemasSugeridos(r, guardar) {
       h('button', { class: 'enlace', type: 'button', onclick: () => irANodo(s.id) }, rutaDeTema(s.id)),
       h('button', { type: 'button', 'aria-label': `Poner en ${porId.get(s.id)?.titulo ?? 'ese tema'}`, onclick: () => guardar({ padres: [s.id] }, `Quedó en «${porId.get(s.id)?.titulo ?? ''}».`) }, 'Poner aquí'),
       h('span', { class: 'tenue motivo' }, `Por: ${s.palabras.join(', ')}${porId.get(s.parecidos[0]) ? ` · como «${porId.get(s.parecidos[0]).titulo}»` : ''}`))));
+}
+
+// ---------- Ordenar la Bandeja de a uno (G-26) ----------
+
+let orden = null; // la ronda en curso (web/ordenar.js); null fuera del modo
+let pintadasDeOrden = 0; // para descartar la respuesta de un recurso que ya no es el actual
+
+const ordenDeLista = (a, b) => (estado.orden === 'modificado' ? tocadoDe(b).localeCompare(tocadoDe(a)) : (b.fecha || '').localeCompare(a.fecha || ''));
+// Empieza con lo que hay en la Bandeja, en el mismo orden de su lista, o con los ids dados (los saltados de otra ronda).
+function empezarOrden(ids = recursos.filter(enBandeja).sort(ordenDeLista).map((r) => r.id)) {
+  orden = iniciarOrden(ids);
+  estado.detalle = null;
+  estado.texto = '';
+  $('buscar').value = '';
+  irANodo('ordenar');
+}
+
+function pintarOrdenar() {
+  if (!orden) { estado.nodo = 'bandeja'; return pintarLista(); } // la página se recargó: no hay ronda que seguir
+  const r = actualDeOrden(orden, porId, enBandeja);
+  const total = orden.cola.length;
+  const cabecera = h('div', { class: 'cabecera' }, h('h1', {}, 'Ordenar la Bandeja'),
+    h('span', { class: 'tenue', 'data-progreso': '' }, r ? `${orden.i + 1} de ${total}` : `${total} de ${total}`));
+  const cuentas = h('p', { class: 'tenue cuentas-orden' }, `Ordenados: ${orden.ordenados.length} · A la papelera: ${orden.eliminados.length} · Saltados: ${orden.saltados.length}`);
+  const volver = () => { orden = null; irANodo('bandeja'); };
+  if (!r) {
+    const c = cuentasDeOrden(orden, porId, enBandeja);
+    poner($('lista'), cabecera,
+      h('section', { class: 'fin-orden', role: 'status' },
+        h('h2', { tabindex: '-1' }, orden.terminado ? 'Ronda terminada' : 'Se recorrió toda la Bandeja'),
+        h('p', {}, resumenDeOrden(c)),
+        h('div', { class: 'linea' },
+          h('button', { type: 'button', class: 'principal', onclick: volver }, 'Volver a la Bandeja'),
+          c.saltadosQueSiguen.length ? h('button', { type: 'button', onclick: () => empezarOrden(c.saltadosQueSiguen) }, c.saltadosQueSiguen.length === 1 ? 'Ordenar el saltado' : `Ordenar los ${c.saltadosQueSiguen.length} saltados`) : null)));
+    if (orden.mostrado !== null) $('lista').querySelector('.fin-orden h2').focus({ preventScroll: true });
+    orden.mostrado = null;
+    return;
+  }
+
+  const ponerEn = intentar(async (tema) => {
+    const nuevo = await api(`/api/recursos/${encodeURIComponent(r.id)}`, 'PATCH', { padres: [tema] });
+    actualizar(nuevo);
+    avisar(`«${r.titulo}» quedó en «${porId.get(tema)?.titulo ?? ''}».`, false, deshacer(nuevo.operacion, 'El recurso volvió a la Bandeja.'));
+    pintar();
+    refrescarHistorial().catch(() => {});
+  });
+  const urlSegura = r.url && /^https?:\/\//i.test(r.url) ? r.url : null;
+  const adjunto = typeof r.archivo === 'string' ? r.archivo.match(/^(imagenes|archivos)\/([^/\\]+)$/) : null;
+  const rutaAdjunto = adjunto ? `/${adjunto[1]}/${encodeURIComponent(adjunto[2])}` : null;
+  const notas = h('div', { class: 'md' }, h('span', { class: 'tenue' }, 'Cargando las notas…'));
+  const tarjeta = h('article', { class: 'tarjeta-orden', 'aria-busy': 'true', 'aria-labelledby': 'orden-titulo' },
+    h('div', { class: 'tenue' }, `${nombreTipo(r.tipo)}${r.fecha ? ` · ${dia(r.fecha)}` : ''}`),
+    h('h2', { id: 'orden-titulo', tabindex: '-1' }, r.titulo || '(sin título)'),
+    urlSegura ? h('a', { class: 'rompe', href: urlSegura, target: '_blank', rel: 'noopener noreferrer' }, urlSegura) : (r.url ? h('span', { class: 'rompe' }, r.url) : null),
+    rutaAdjunto && adjunto[1] === 'imagenes' ? h('img', { class: 'vista', src: rutaAdjunto, alt: r.titulo }) : null,
+    rutaAdjunto && adjunto[1] === 'archivos' ? h('a', { href: rutaAdjunto, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir el PDF en otra pestaña') : null,
+    r.vistaPrevia && (r.vistaPrevia.titulo || r.vistaPrevia.descripcion) ? h('div', { class: 'vista-previa' },
+      r.vistaPrevia.sitio ? h('span', { class: 'tenue' }, r.vistaPrevia.sitio) : null,
+      r.vistaPrevia.titulo && r.vistaPrevia.titulo !== r.titulo ? h('strong', {}, r.vistaPrevia.titulo) : null,
+      r.vistaPrevia.descripcion ? h('span', {}, r.vistaPrevia.descripcion) : null) : null,
+    notas);
+  poner($('lista'), cabecera, cuentas, tarjeta,
+    h('section', { class: 'acciones-orden' },
+      seccionTemasSugeridos(r, (cambios) => ponerEn(cambios.padres[0])) ?? h('p', { class: 'tenue' }, 'No hay temas sugeridos: no comparte palabras con ningún tema ni con lo que hay en ellos.'),
+      buscadorDeRecurso({ etiqueta: 'Otro tema… (escribe su nombre)', soloTemas: true, excluir: new Set([r.id]), alElegir: ponerEn }),
+      h('div', { class: 'linea' },
+        h('button', { type: 'button', class: 'principal', onclick: () => { saltarEnOrden(orden); pintarLista(); } }, 'Saltar'),
+        h('button', { type: 'button', class: 'peligro', onclick: () => pedirEliminar([r.id]) }, 'Eliminar'),
+        h('span', { style: 'flex:1' }),
+        h('button', { type: 'button', onclick: () => { terminarOrden(orden); pintarLista(); } }, 'Terminar'))));
+  // Al pasar a otro recurso, el foco va a su título: con teclado o lector de pantalla se sabe que cambió.
+  if (orden.mostrado !== r.id && !$('dialogo').open) tarjeta.querySelector('h2').focus({ preventScroll: true });
+  orden.mostrado = r.id;
+  const turno = ++pintadasDeOrden;
+  api(`/api/recursos/${encodeURIComponent(r.id)}`)
+    .then((d) => { if (turno === pintadasDeOrden) poner(notas, ...(d.cuerpo.trim() ? pintarMarkdown(d.cuerpo, contextoDe(d)) : [h('span', { class: 'tenue' }, 'Sin notas.')])); })
+    .catch((e) => { if (turno === pintadasDeOrden) poner(notas, h('span', { class: 'rota' }, `No se pudieron cargar las notas: ${e.message}`)); })
+    .finally(() => { if (turno === pintadasDeOrden) tarjeta.removeAttribute('aria-busy'); });
 }
 
 // ---------- Detalle ----------
@@ -2003,7 +2086,7 @@ async function alCambiarPorFuera(c) {
     reindexar();
   }
   for (const id of [...marcados]) if (!porId.has(id)) marcados.delete(id);
-  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana', 'historial', 'hoy'].includes(estado.nodo) && !porId.has(estado.nodo) && !vistaDe(estado.nodo)) estado.nodo = 'bandeja';
+  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana', 'historial', 'hoy', 'ordenar'].includes(estado.nodo) && !porId.has(estado.nodo) && !vistaDe(estado.nodo)) estado.nodo = 'bandeja';
   if (estado.nodo === 'telarana' && !porId.has(estado.grafo?.centro)) estado.nodo = 'bandeja';
   $('contador').textContent = `${recursos.length} recursos`;
   pintarArbol();
@@ -2050,7 +2133,7 @@ async function cargarTodo() {
   for (const a of [...marcadosPapelera]) if (!enPapelera.has(a)) marcadosPapelera.delete(a);
   if (estado.detalle && !porId.has(estado.detalle)) estado.detalle = null;
   if (estado.editando && estado.editando !== estado.detalle) estado.editando = null;
-  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana', 'historial', 'hoy'].includes(estado.nodo) && !porId.has(estado.nodo) && !vistaDe(estado.nodo)) estado.nodo = 'bandeja';
+  if (!['bandeja', 'todos', 'papelera', 'futuros', 'huecos', 'telarana', 'historial', 'hoy', 'ordenar'].includes(estado.nodo) && !porId.has(estado.nodo) && !vistaDe(estado.nodo)) estado.nodo = 'bandeja';
   if (esquema.errores.tipos) avisar(esquema.errores.tipos, true);
   if (estado.nodo === 'telarana' && !porId.has(estado.grafo?.centro)) estado.nodo = 'bandeja';
   for (const id of [...marcados]) if (!porId.has(id)) marcados.delete(id);

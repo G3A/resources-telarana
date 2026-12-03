@@ -244,6 +244,19 @@ button.enlace.mencion { vertical-align: baseline; }
 .reemplazo-aviso { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0; padding: 6px 10px; border: 1px solid #E3C56B; border-left: 3px solid #B8860B; border-radius: 8px; background: #FFF4D6; color: #5C4400; font-size: 13px; }
 .historial { padding: 6px 0; border-top: 1px dashed var(--borde2); }
 
+/* G-26: ordenar la Bandeja de a uno. */
+.tarjeta-orden { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; padding: 14px 16px; border: 1px solid var(--borde2); border-radius: 10px; background: var(--fondo); }
+.tarjeta-orden h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.tarjeta-orden h2:focus { outline: none; }
+.tarjeta-orden h2:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.tarjeta-orden .vista { max-width: 100%; max-height: 320px; object-fit: contain; align-self: flex-start; }
+.tarjeta-orden .vista-previa { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-left: 3px solid var(--borde2); font-size: 14px; }
+.tarjeta-orden .md { max-height: 40vh; overflow: auto; }
+.acciones-orden { display: flex; flex-direction: column; gap: 10px; }
+.cuentas-orden { margin: 0; }
+.fin-orden { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; padding: 16px; border: 1px solid var(--borde2); border-radius: 10px; }
+.fin-orden h2 { margin: 0; }
+
 /* G-24: las notas que se editan cambiaron por fuera de la aplicación. */
 .por-fuera-aviso { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid #E3C56B; border-left: 3px solid #B8860B; border-radius: 8px; background: #FFF4D6; color: #5C4400; font-size: 13px; }
 .por-fuera-aviso[hidden] { display: none; }
