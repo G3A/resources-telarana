@@ -2047,6 +2047,53 @@ async (page) => {
     await recargar();
   });
 
+  await seccion('G-28 · Plantillas de cuerpo', async () => {
+    await nodo('Bandeja').click();
+    await abrirNuevo('Apunte');
+    const plantilla = page.locator('#dialogo select[aria-label="Plantilla"]');
+    const crearEjemplo = page.locator('#dialogo').getByRole('button', { name: /Crear las de ejemplo/ });
+    const habia = !(await crearEjemplo.count());
+    if (!habia) {
+      ok('G-28 sin plantillas, el selector está apagado y se ofrece crear las de ejemplo', await plantilla.isDisabled());
+      await crearEjemplo.click();
+      ok('G-28.2 las de ejemplo se crean como apuntes del tema «Plantillas»', await aviso('Plantillas creadas'));
+    }
+    const opciones = await plantilla.locator('option').allTextContents();
+    ok('G-28.1 el selector ofrece las plantillas', ['ADR', 'Historia', 'Retrospectiva', 'Tarea'].every((t) => opciones.includes(t)), opciones.join(' · '));
+    const cuadro = page.locator('#dialogo textarea').first();
+    await plantilla.selectOption({ label: 'ADR' });
+    await hasta(async () => (await cuadro.inputValue()).includes('## Contexto'));
+    const conAdr = await cuadro.inputValue();
+    ok('G-28.1 elegir «ADR» deja Contexto, Decisión y Consecuencias en el contenido', ['## Contexto', '## Decisión', '## Consecuencias'].every((x) => conAdr.includes(x)));
+    await plantilla.selectOption({ label: 'Historia' });
+    await hasta(async () => (await cuadro.inputValue()).includes('Criterios de aceptación'));
+    ok('G-28.1 cambiar de plantilla sin haber escrito la reemplaza', !(await cuadro.inputValue()).includes('## Contexto'));
+    await cuadro.fill('Lo escrito a mano G28.');
+    await plantilla.selectOption({ label: 'Tarea' });
+    await hasta(async () => (await cuadro.inputValue()).includes('Hecha cuando'));
+    ok('G-28.1 con algo escrito, la plantilla va debajo y no lo pisa', (await cuadro.inputValue()).startsWith('Lo escrito a mano G28.'));
+    await page.fill('#dialogo input[type=text]', 'Apunte G28 de prueba');
+    await page.locator('#dialogo').getByRole('button', { name: 'Guardar apunte' }).click();
+    await aviso('Apunte guardado');
+    const creado = (await todos()).find((r) => r.titulo === 'Apunte G28 de prueba');
+    ok('G-28.1 el apunte se guarda con el texto de la plantilla y no cuelga de «Plantillas»', Boolean(creado) && !creado.padres.length);
+
+    // La plantilla se edita como cualquier apunte, y lo nuevo sale del texto actual.
+    const tema = (await todos()).find((r) => r.tipo === 'tema' && r.titulo === 'Plantillas');
+    const adr = (await todos()).find((r) => r.titulo === 'ADR' && r.padres.includes(tema.id));
+    await page.evaluate(async ([id]) => fetch(`/api/recursos/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify({ cuerpo: '## Contexto\n\n## Alternativas G28\n' }) }), [adr.id]);
+    await abrirNuevo('Apunte');
+    await plantilla.selectOption({ label: 'ADR' });
+    ok('G-28.2 la plantilla editada en la aplicación es la que se usa', Boolean(await hasta(async () => (await cuadro.inputValue()).includes('## Alternativas G28'))));
+    await page.keyboard.press('Escape');
+
+    const borrar = [creado.id, ...(habia ? [] : [tema.id, ...(await todos()).filter((r) => r.padres.includes(tema.id)).map((r) => r.id)])];
+    const yaEnPapelera = new Set((await enPapelera()).map((e) => e.archivo));
+    await pedir('/api/eliminar', { ids: borrar });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).map((e) => e.archivo).filter((a) => !yaEnPapelera.has(a)) });
+    await recargar();
+  });
+
   await seccion('Ventana angosta', async () => {
     await page.setViewportSize({ width: 420, height: 800 });
     await nodo('Todos').click();

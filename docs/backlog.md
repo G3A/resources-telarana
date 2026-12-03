@@ -916,12 +916,20 @@ Usa las mismas reglas de las sugerencias de evidencia ([ADR 0013](adr/0013-suger
 
 **Comprobado:** 5 pruebas automáticas en `pruebas/atajos.test.mjs` (la suite tiene 247) y 7 comprobaciones en Edge: la paleta con una acción y con un recurso, «Nueva nota», «s» y «b» al ordenar, «?», y «h» en el buscador y fuera de él. Dos corridas sobre copias nuevas, 236 de 236 en las dos.
 
-#### G-28 · Plantillas de cuerpo para historia, ADR, tarea y retrospectiva — `Pendiente` (D-04 confirmada) · M · UX
+#### G-28 · Plantillas de cuerpo para historia, ADR, tarea y retrospectiva — `Hecha` · M · UX
 
 La D-04 rechazó plantillas de metacampos heredadas por tema. El 2026-12-03 el usuario confirmó que las plantillas de cuerpo sí se hacen ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)).
 
 1. *Dado* «Nuevo recurso», *cuando* elijo una plantilla, *entonces* el cuerpo empieza con sus secciones (por ejemplo, Contexto, Decisión y Consecuencias para un ADR).
 2. *Dado* una plantilla, *entonces* es un recurso más del vault, editable en la aplicación.
+
+**Hecho el 2026-12-03** (D-04 confirmada, [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md), que se amplió con cómo se reconoce una plantilla). Se tomó sin preguntar: una plantilla es un apunte (o mensaje) que cuelga directamente de un tema llamado «Plantillas»; el nombre se compara sin mayúsculas ni tildes.
+
+- **Regla** (`web/plantillas.js`, sin DOM): cuáles son las plantillas, qué pasa con el contenido al elegir una (si el cuadro está vacío o tiene la plantilla anterior sin tocar, se reemplaza; si hay algo escrito, la plantilla va debajo) y las cuatro de ejemplo.
+- **Interfaz:** «Nuevo recurso» → «Apunte» tiene el campo «Plantilla». Al elegir una se trae su texto actual del servidor. Sin plantillas, el campo está apagado y se ofrece «Crear las de ejemplo (ADR, historia, tarea y retrospectiva)», que crea el tema y los cuatro apuntes. El apunte nuevo no hereda el tema ni los metacampos de la plantilla (D-04).
+- **Servidor:** sin cambios.
+
+**Comprobado:** 4 pruebas automáticas en `pruebas/plantillas.test.mjs` (la suite tiene 273): qué cuenta como plantilla, no pisar lo escrito, las cuatro de ejemplo, y por la API que una plantilla editada es la que se usa. 8 comprobaciones nuevas en Edge: crear las de ejemplo, elegir, cambiar sin haber escrito, elegir con algo escrito, guardar, y usar una plantilla editada. Dos corridas sobre copias nuevas, 281 de 281 en las dos.
 
 ### G5 · Tiempo y mantenimiento del conocimiento
 

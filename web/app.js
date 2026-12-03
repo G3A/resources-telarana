@@ -12,6 +12,7 @@ import { metricasDe } from './metricas.js';
 import { ATAJOS, accionDeTecla, opcionesDePaleta } from './atajos.js';
 import { nombreTipo } from './tipos.js';
 import { claveDeDireccion, marcadorDe } from './captura.js';
+import { TEMA_DE_PLANTILLAS, PLANTILLAS_DE_EJEMPLO, esTemaDePlantillas, plantillasDe, contenidoConPlantilla } from './plantillas.js';
 import { iniciarOrden, actualDeOrden, saltarEnOrden, terminarOrden, cuentasDeOrden, resumenDeOrden } from './ordenar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -682,12 +683,41 @@ function abrirNuevoRecurso(inicial = 'link') {
   // --- Nota ---
   const tituloNota = h('input', { type: 'text', placeholder: 'Si lo dejas vacío, se usa la primera línea' });
   const contenido = h('textarea', { rows: 8 });
+  // G-28 · Plantillas de cuerpo: un apunte dentro del tema «Plantillas» (ver web/plantillas.js).
+  const plantilla = h('select', { 'aria-label': 'Plantilla' });
+  const sinPlantillas = h('div', { class: 'tenue' });
+  let textoDePlantilla = '';
+  const pintarPlantillas = () => {
+    const hay = plantillasDe(recursos);
+    poner(plantilla, h('option', { value: '' }, 'Ninguna'), ...hay.map((p) => h('option', { value: p.id }, p.titulo)));
+    plantilla.disabled = !hay.length;
+    poner(sinPlantillas, ...(hay.length ? [`Se editan como cualquier apunte, en el tema «${TEMA_DE_PLANTILLAS}».`]
+      : [`No hay plantillas todavía: un apunte dentro del tema «${TEMA_DE_PLANTILLAS}» es una plantilla. `,
+        h('button', { type: 'button', class: 'enlace', onclick: intentar(crearPlantillasDeEjemplo) }, 'Crear las de ejemplo (ADR, historia, tarea y retrospectiva)')]));
+  };
+  const crearPlantillasDeEjemplo = async () => {
+    let tema = recursos.find(esTemaDePlantillas);
+    if (!tema) { tema = await api('/api/recursos', 'POST', { tipo: 'tema', titulo: TEMA_DE_PLANTILLAS, padres: [] }); actualizar(tema); }
+    for (const p of PLANTILLAS_DE_EJEMPLO) actualizar(await api('/api/recursos', 'POST', { tipo: 'nota', titulo: p.titulo, cuerpo: p.cuerpo, padres: [tema.id] }));
+    pintarPlantillas();
+    pintarArbol();
+    avisar(`Plantillas creadas en el tema «${TEMA_DE_PLANTILLAS}».`);
+    plantilla.focus();
+  };
+  plantilla.addEventListener('change', intentar(async () => {
+    if (!plantilla.value) return;
+    const { cuerpo } = await api(`/api/recursos/${encodeURIComponent(plantilla.value)}`);
+    contenido.value = contenidoConPlantilla(contenido.value, cuerpo, textoDePlantilla);
+    textoDePlantilla = contenido.value === cuerpo ? cuerpo : '';
+    contenido.dispatchEvent(new Event('input'));
+  }));
+  pintarPlantillas();
   const formNota = h('form', { class: 'formulario', onsubmit: intentar(async (e) => {
     e.preventDefault();
     if (!tituloNota.value.trim() && !contenido.value.trim()) { avisar('Escribe un título o un contenido.', true); return; }
     const nuevo = await api('/api/recursos', 'POST', { tipo: 'nota', titulo: tituloNota.value, cuerpo: contenido.value, padres: padre ? [padre] : [] });
     alCrear(nuevo, 'Apunte guardado.');
-  }) }, campo('Título', tituloNota), campo('Contenido', contenido), autocompletarIncrustaciones(contenido),
+  }) }, campo('Título', tituloNota), campo('Plantilla', plantilla), sinPlantillas, campo('Contenido', contenido), autocompletarIncrustaciones(contenido),
     h('span', { class: 'tenue' }, 'Admite Markdown. Escribe ![[ para incrustar otro recurso o [[ para enlazarlo.'), pie('Guardar apunte'));
 
   // --- Imagen o PDF ---

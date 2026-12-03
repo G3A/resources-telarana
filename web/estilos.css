@@ -386,3 +386,4 @@ body.captura main { max-width: 520px; margin: 0 auto; padding: var(--e-7) var(--
 body.captura h1 { font-size: var(--t-3xl); margin: 0 0 var(--e-5); }
 .captura-url { font-weight: 400; overflow-wrap: anywhere; }
 a.marcador { display: inline-block; padding: var(--e-3) var(--e-6); border-radius: var(--r-m); background: var(--acento); color: var(--sobre-acento); font-weight: 600; text-decoration: none; cursor: grab; }
+.campo select { font-weight: 400; font-size: var(--t-base); }
