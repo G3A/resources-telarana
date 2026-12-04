@@ -860,7 +860,7 @@ La entrada desde Teams está desactivada: sin una forma rápida de capturar, la 
 2. *Dado* que estoy editando las notas de ese mismo recurso en la aplicación, *entonces* se me avisa del cambio externo en vez de pisarlo.
 3. «Recargar datos» sigue existiendo para el caso en que la vigilancia falle.
 
-**Hecho el 2026-12-02**, con el [ADR 0020](adr/0020-cambios-hechos-por-fuera.md). Se tomó sin preguntar: la página pregunta cada 1,5 s (no eventos del servidor) y solo se vigila `recursos/`.
+**Hecho el 2026-12-02**, con el [ADR 0020](adr/0020-cambios-hechos-por-fuera.md). Se tomó sin preguntar: la página pregunta cada 1,5 s (no eventos del servidor) y solo se vigila `recursos/`. *El 2026-12-04 el usuario pidió cada 10 s: G-52.*
 
 - **Servidor:** `fs.watch` sobre `recursos/`; lo que cambió se lee en la cola de escrituras. Una huella por archivo (texto, fecha y tamaño) separa lo que escribe la aplicación de lo que escribe otro programa. `GET /api/cambios?desde=` dice qué ids cambiaron; `guardar()` no escribe sobre un cambio externo sin leer.
 - **Interfaz:** con un cambio externo se repintan el árbol y la lista, y el detalle si es el recurso abierto. Con las notas a medio editar no se repinta: aparece un aviso con el texto del archivo, «Guardar lo mío encima» y «Descartar lo mío y ver el archivo». «Guardar notas» manda la versión con que se abrieron, y el servidor la rechaza (409) si el archivo cambió después.
@@ -892,6 +892,8 @@ Usa las mismas reglas de las sugerencias de evidencia ([ADR 0013](adr/0013-suger
 1. *Dado* la Bandeja con recursos, *cuando* pulso «Ordenar de a uno», *entonces* veo el primero con su vista previa y los temas sugeridos.
 2. *Dado* un recurso en ese modo, *cuando* le asigno tema, lo elimino o pulso «Saltar», *entonces* pasa al siguiente sin volver a la lista.
 3. *Dado* el final de la Bandeja, *entonces* se dice cuántos se ordenaron y cuántos se saltaron.
+
+*El 2026-12-04 el usuario pidió que la ronda sobreviva a recargar la página: G-53.*
 
 **Hecho el 2026-12-02**, sin ADR: no cambia la arquitectura, usa los temas sugeridos de G-25 ([ADR 0021](adr/0021-temas-sugeridos-por-reglas.md)), el cambio de padres y el diálogo de eliminar de siempre.
 
@@ -1075,7 +1077,7 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. El 2026-12-03 el u
 2. *Dado* el sistema en modo oscuro, *entonces* la aplicación lo sigue sin perder contraste.
 3. *Dado* la Bandeja o un tema, *cuando* elijo «Tarjetas», *entonces* cada recurso se ve con su imagen o vista previa.
 
-**Hecho el 2026-12-02**, con el [ADR 0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md). Se tomó sin preguntar: el tema oscuro sigue al sistema sin un interruptor propio; las alturas y anchos de los componentes quedan en cada regla.
+**Hecho el 2026-12-02**, con el [ADR 0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md). Se tomó sin preguntar: el tema oscuro sigue al sistema sin un interruptor propio; las alturas y anchos de los componentes quedan en cada regla. *El 2026-12-04 el usuario pidió el interruptor: G-54.*
 
 - **Tokens:** `:root` define los colores por función (superficies, texto, acento, invertido, aviso, ámbar, error, estados de Futuros, telaraña), y las escalas de espacio, letra, radio y fuente. La hoja no tiene ningún color fuera de ahí.
 - **Modo oscuro:** `prefers-color-scheme: dark` redefine solo los tokens de color; `color-scheme: light dark` cambia también los controles nativos.
@@ -1126,7 +1128,7 @@ El 2026-12-03 el usuario eligió `qwen3-embedding:0.6b` con Ollama: entre los mo
 2. *Dado* el experimento, *entonces* se puede apagar, y apagado la aplicación funciona igual que antes.
 3. Nada sale del computador del usuario.
 
-**Hecho el 2026-12-03**, con el [ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md) (criterio 1). Se tomó sin preguntar: apagada por defecto y encendida con `TELARANA_SEMANTICA=1`; la caché en `<datos>/_semantica.json`; hasta 30 resultados; una búsqueda por significado no se guarda como vista.
+**Hecho el 2026-12-03**, con el [ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md) (criterio 1). Se tomó sin preguntar: apagada por defecto y encendida con `TELARANA_SEMANTICA=1`; la caché en `<datos>/_semantica.json`; hasta 30 resultados; una búsqueda por significado no se guarda como vista. *El 2026-12-04 el usuario pidió encenderla desde la interfaz: G-51.*
 
 - **Servidor** (`semantica.mjs`): pide los vectores a Ollama (`POST /api/embed`) por tandas de 16, en segundo plano, al arrancar y cuando cambian los datos (mira cada 3 s una huella barata: cantidad de recursos, último `modificado` y la versión de G-24). Solo acepta un Ollama en `127.0.0.1`, `localhost` o `[::1]` (criterio 3). Guarda la huella del texto y el vector de cada recurso; solo recalcula lo que cambió. `GET /api/semantica` dice si está encendida y cuántos recursos están preparados; `GET /api/semantica/buscar?q=` devuelve los más parecidos. La consulta lleva la instrucción que pide Qwen3; los recursos, no.
 - **Interfaz:** con la búsqueda encendida, al escribir en el buscador aparece la ficha «Por significado» con lo que hace. Encendida, la lista trae lo más parecido primero y dice cuántos recursos están preparados; los filtros de tipo, plataforma y tema siguen valiendo. Si Ollama no responde, la lista lo dice.
@@ -1355,6 +1357,59 @@ Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:261
 2. *Dado* que se elige promoverla, *entonces* se mueve con «Mover a…» a «Arnés base», queda en el diario de operaciones y se puede deshacer.
 3. Nada entra a «Arnés base» sin una decisión elegida.
 
+### G9 · Ajustes tras revisar las decisiones tomadas sin preguntar
+
+El 2026-12-04 el usuario revisó, una por una, las decisiones que se habían tomado sin preguntar en G-20 a G-43. Confirmó todas menos cuatro, que pasan a ser historias. También pidió marcar como archivada la pantalla 3 del lienzo (G-36); eso se hizo sin historia propia.
+
+#### G-51 · Encender y apagar la búsqueda por significado desde la interfaz — `Hecha` · M · UX
+
+Cambia una decisión de G-41: ahí se encendía solo con `TELARANA_SEMANTICA=1`.
+
+1. *Dado* el servidor, *cuando* abro «Ajustes» o la paleta, *entonces* puedo encender o apagar la búsqueda por significado sin reiniciar nada, y veo con qué modelo y cuántos recursos tiene preparados.
+2. *Dado* que la apago o la enciendo, *cuando* el servidor se reinicia, *entonces* sigue como la dejé. Si nunca la toqué, manda `TELARANA_SEMANTICA`, como antes.
+3. *Dado* que la apago, *entonces* el servidor deja de llamar a Ollama y la caché `_semantica.json` se conserva, así encenderla otra vez no recalcula todo.
+4. Sigue sin salir nada del computador: al encenderla vale la misma regla de direcciones locales del [ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md).
+
+**Hecho el 2026-12-04**, con el [ADR 0027 ampliado](adr/0027-busqueda-por-significado-con-ollama.md).
+
+- **Servidor:** `POST /api/semantica` con `{ activa }` crea o cierra la búsqueda; la elección va a `<datos>/_ajustes.json` (en `.gitignore`) y manda al arrancar sobre `TELARANA_SEMANTICA`. Apagarla responde enseguida: `semantica.mjs` corta el cálculo entre tandas. Apagada, `GET /api/semantica` dice con qué modelo se encendería.
+- **Interfaz:** el botón «Ajustes» de la barra abre un diálogo con el estado (modelo y recursos preparados, o el error) y «Encender» / «Apagar». La paleta tiene «Encender o apagar la búsqueda por significado».
+- **Comprobado:** 2 pruebas nuevas en `pruebas/semantica.test.mjs` (apagar sin reiniciar, no llama a Ollama, caché conservada, la elección sobrevive al reinicio, encender solo recalcula lo nuevo, valor inválido rechazado; y un Ollama ajeno no se usa). En Edge, 5 comprobaciones nuevas en `significado.js` (20 de 20 en dos corridas, con el Ollama de prueba) y 1 en `verificar.js` (apagada, «Ajustes» lo dice).
+
+#### G-52 · Preguntar por los cambios hechos por fuera cada 10 s — `Hecha` · B · Desarrollador senior
+
+Cambia una decisión de G-24: la página preguntaba cada 1,5 s.
+
+1. *Dado* que la página está abierta y a la vista, *entonces* pregunta al servidor por los cambios cada 10 s.
+2. *Dado* que vuelvo a la página (foco, pestaña o recarga), *entonces* pregunta en ese momento, como en G-45.
+3. El criterio 1 de G-24 pasa de «menos de 3 s» a «en la próxima consulta: a lo sumo unos 10 s, o al volver a la página».
+
+**Hecho el 2026-12-04**, con el [ADR 0020](adr/0020-cambios-hechos-por-fuera.md) enmendado. `CADA_CUANTO` en `web/app.js` pasa de 1500 a 10000 ms; al volver a la página se sigue preguntando en el momento (G-45). En `verificar.js` las esperas que dependen de la consulta (G-24, G-23 y G-30) llegan hasta 14 s, y G-24.1 mide menos de 11 s: en las dos corridas, la pantalla se puso al día a los pocos segundos.
+
+#### G-53 · La ronda de la Bandeja sobrevive a recargar la página — `Hecha` · B · UX
+
+Cambia una decisión de G-26: la ronda se perdía al recargar.
+
+1. *Dado* que estoy ordenando la Bandeja de a uno, *cuando* recargo la página, *entonces* sigo en la ronda donde iba, con sus cuentas.
+2. *Dado* que salgo de la ronda («Terminar» y volver, o voy a otra parte del árbol), *cuando* recargo, *entonces* abre la Bandeja como siempre.
+3. *Dado* que mientras tanto un recurso de la ronda se ordenó o se eliminó por otro camino, *entonces* se cuenta igual que sin recargar.
+
+**Hecho el 2026-12-04**, sin ADR. La ronda se guarda en `localStorage` (`telarana.ronda`, una por puerto) cada vez que se pinta, y se lee al cargar validando su forma (`textoDeOrden` y `ordenDeTexto` en `web/ordenar.js`). Ir a cualquier otro nodo la borra. No se mira antes de tener los recursos, para no contar todo como eliminado.
+
+- **Comprobado:** 2 pruebas nuevas en `pruebas/ordenar.test.mjs` (ida y vuelta con lo eliminado por otro camino; lo que no tiene forma de ronda se ignora). En Edge, 3 comprobaciones nuevas (G-53.1 y G-53.2 ×2).
+
+#### G-54 · Interruptor de tema claro, oscuro o del sistema — `Hecha` · B · UI
+
+Cambia una decisión de G-37: el tema oscuro seguía al sistema sin interruptor.
+
+1. *Dado* «Ajustes» o la paleta, *entonces* elijo entre «Claro», «Oscuro» y «Como el sistema» (el de siempre).
+2. *Dado* una elección, *cuando* recargo o abro la ventana del marcador, *entonces* se mantiene, sin un parpadeo del otro tema al cargar.
+3. Los dos temas siguen cumpliendo el contraste de G-35.
+
+**Hecho el 2026-12-04**, con el [ADR 0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md) enmendado. `web/tema.js`, un script clásico en `index.html` y `capturar.html`, pone `data-tema` en `<html>` antes de pintar; «Ajustes» y la paleta lo cambian y lo recuerdan en el navegador. La hoja tiene el oscuro bajo `prefers-color-scheme` (salvo con «Claro») y forzado con `:root[data-tema="oscuro"]`.
+
+- **Comprobado:** 1 prueba nueva en `pruebas/contraste.test.mjs` (el oscuro elegido es igual al del sistema). En Edge, 6 comprobaciones nuevas: las tres opciones, «Oscuro» con el sistema en claro, al recargar sigue y ya estaba puesto al terminar de leerse la página, la ventana del marcador también, «Claro» con el sistema en oscuro y vuelta a «Como el sistema».
+
 ---
 
 ## Decisiones que bloquean
@@ -1380,7 +1435,7 @@ Lo que ya tiene historia en el bloque G lleva su número.
 - ~~Al restaurar un tema desde la papelera, lo que tenía anidado no vuelve a colgar de él.~~ Resuelto en G-32.
 - Eliminar y unir revierten lo hecho si fallan a mitad de camino; anidar y mover en lote validan todo antes, pero si el proceso se corta mientras escriben pueden quedar a medias (G-05).
 - `clasificar.mjs` y `unir.mjs` tienen pruebas por funciones desde el 2026-12-02 (G-08).
-- Los mockups del lienzo (pantallas 4 a 10) no se ajustaron a lo que se construyó, que es más simple: desde G-36 llevan el título «Archivado». La pantalla 3 (Telaraña) todavía dice «pendiente».
+- Los mockups del lienzo (pantallas 4 a 10) no se ajustaron a lo que se construyó, que es más simple: desde G-36 llevan el título «Archivado», y desde el 2026-12-04 también la pantalla 3 (Telaraña), a pedido del usuario.
 - Una decisión sin tema aparece en la Bandeja y, cuando tiene opciones, también en el árbol de temas.
 - ~~Si se elimina una sola opción o consecuencia, lo que salía de ella queda «sin conectar».~~ Resuelto en G-34: se pregunta.
 - ~~Un cambio en las notas que el servidor rechaza se pierde de la pantalla.~~ Resuelto en G-33 (y el conflicto con un cambio externo, en G-24).

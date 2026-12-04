@@ -75,6 +75,34 @@ async (page) => {
   await page.fill('#buscar', 'guiso');
   ok('G-41 y apagándola se sigue buscando por palabras', Boolean(await hasta(async () => (await titulos()).includes(guiso.titulo))));
 
+  // G-51: se apaga y se enciende desde «Ajustes», sin reiniciar, y la elección queda en el servidor.
+  const estadoAjuste = () => page.locator('#dialogo [data-estado-significado]').textContent();
+  const botonAjuste = page.locator('#dialogo [data-cambiar-significado]');
+  await page.locator('#ajustes').click();
+  await page.locator('#dialogo[open] [data-estado-significado]').waitFor();
+  ok('G-51.1 «Ajustes» dice que está encendida, con qué modelo y cuántos recursos tiene preparados', /^Encendida · embeddinggemma · \d+ de \d+ recursos preparados/.test(await estadoAjuste()), await estadoAjuste());
+  await botonAjuste.click();
+  await page.waitForFunction(() => /^Apagada/.test(document.querySelector('#dialogo [data-estado-significado]')?.textContent ?? ''), null, { timeout: 4000 });
+  ok('G-51.1 «Apagar» la apaga sin reiniciar y el botón pasa a «Encender»', /Encender/.test(await botonAjuste.textContent()));
+  await page.keyboard.press('Escape');
+  await page.fill('#buscar', 'guiso');
+  await page.locator('#lista .fila').first().waitFor();
+  ok('G-51.1 apagada, el buscador ya no muestra «Por significado»', (await fichaSignificado.count()) === 0);
+  await page.reload();
+  await page.locator('#arbol .nodo').first().waitFor();
+  await page.fill('#buscar', 'guiso');
+  await page.locator('#lista .fila').first().waitFor();
+  ok('G-51.2 al recargar sigue apagada: la elección está en el servidor', (await fichaSignificado.count()) === 0 && (await page.evaluate(async () => (await (await fetch('/api/semantica')).json()).activa)) === false);
+  await page.locator('#ajustes').click();
+  await botonAjuste.click();
+  await page.waitForFunction(() => /^Encendida/.test(document.querySelector('#dialogo [data-estado-significado]')?.textContent ?? ''), null, { timeout: 4000 });
+  await page.keyboard.press('Escape');
+  await page.fill('#buscar', 'receta');
+  await fichaSignificado.waitFor({ timeout: 4000 });
+  const otraVez = await hasta(async () => { const i = await page.evaluate(async () => (await (await fetch('/api/semantica')).json())); return i.indexados === i.total && !i.calculando && i; });
+  ok('G-51.3 encendida otra vez vuelve la ficha y la caché ya está lista', (await fichaSignificado.count()) === 1 && Boolean(otraVez), otraVez ? `${otraVez.indexados} de ${otraVez.total}` : 'no terminó');
+  await page.fill('#buscar', '');
+
   await pedir('/api/eliminar', { ids: [carro.id, guiso.id] });
   // Como en verificar.js, los 40x no cuentan: el navegador pide /favicon.ico, que no existe.
   const reales = errores.filter((e) => !/40[0-9]|41[35]/.test(e));

@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { iniciarOrden, actualDeOrden, saltarEnOrden, terminarOrden, cuentasDeOrden, resumenDeOrden } from '../web/ordenar.js';
+import { iniciarOrden, actualDeOrden, saltarEnOrden, terminarOrden, cuentasDeOrden, resumenDeOrden, textoDeOrden, ordenDeTexto } from '../web/ordenar.js';
 
 const enBandeja = (r) => r.padres.length === 0 && r.tipo !== 'tema' && r.tipo !== 'decision';
 const bandeja = (...ids) => new Map(ids.map((id) => [id, { id, tipo: 'link', titulo: id, padres: [] }]));
@@ -79,4 +79,25 @@ test('G-26 con la Bandeja vacía la ronda termina enseguida', () => {
   const o = iniciarOrden([]);
   assert.equal(actualDeOrden(o, new Map(), enBandeja), null);
   assert.equal(resumenDeOrden(cuentasDeOrden(o, new Map(), enBandeja)), 'Se ordenaron 0 recursos y se saltaron 0.');
+});
+
+test('G-53.1 la ronda guardada como texto vuelve igual y sigue contando', () => {
+  const porId = bandeja('a', 'b', 'c', 'd');
+  const o = iniciarOrden(['a', 'b', 'c', 'd']);
+  saltarEnOrden(o);
+  ponerTema(porId, 'b'); actualDeOrden(o, porId, enBandeja);
+  o.mostrado = 'c'; // lo que la interfaz agrega no se guarda
+  const vuelta = ordenDeTexto(textoDeOrden(o));
+  assert.deepEqual(vuelta, { cola: ['a', 'b', 'c', 'd'], i: 2, ordenados: ['b'], eliminados: [], saltados: ['a'], terminado: false });
+  porId.delete('c'); // G-53.3: eliminado por otro camino mientras la página se recargaba
+  assert.equal(actualDeOrden(vuelta, porId, enBandeja).id, 'd');
+  assert.deepEqual(vuelta.eliminados, ['c']);
+  terminarOrden(vuelta);
+  assert.equal(ordenDeTexto(textoDeOrden(vuelta)).terminado, true);
+});
+
+test('G-53 lo que no tiene la forma de una ronda no se usa', () => {
+  for (const malo of [null, '', 'no es json', '[]', '{}', '{"cola":["a"],"i":2,"ordenados":[],"eliminados":[],"saltados":[]}',
+    '{"cola":[1],"i":0,"ordenados":[],"eliminados":[],"saltados":[]}', '{"cola":["a"],"i":-1,"ordenados":[],"eliminados":[],"saltados":[]}',
+    '{"cola":["a"],"i":0,"ordenados":[],"eliminados":"x","saltados":[]}']) assert.equal(ordenDeTexto(malo), null, String(malo));
 });

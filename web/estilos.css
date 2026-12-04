@@ -33,9 +33,10 @@
   --r-xs: 4px; --r-s: 6px; --r-m: 8px; --r-l: 10px; --r-xl: 12px; --r-pill: 999px;
 }
 
-/* Tema oscuro: sigue al sistema. Mismos nombres, otros valores. */
+/* Tema oscuro: sigue al sistema, salvo que «Ajustes» elija otro (G-54: data-tema en <html>, lo pone tema.js).
+   Mismos nombres, otros valores. El bloque forzado repite los del sistema; pruebas/contraste.test.mjs exige que sean iguales. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-tema="claro"]) {
     --fondo: #0F1318; --superficie: #171C23; --superficie2: #1C222A;
     --tinta: #E6EAF0; --tinta2: #C3CAD4; --tenue: #9CA6B4;
     --borde: #2E3641; --borde-suave: #232A33; --borde2: #46505E;
@@ -51,6 +52,23 @@
     --grafo-evidencia: #E0B04A; --grafo-relacion: #C79BE6; --grafo-futuro: #B3ABBD;
   }
 }
+:root[data-tema="oscuro"] {
+  --fondo: #0F1318; --superficie: #171C23; --superficie2: #1C222A;
+  --tinta: #E6EAF0; --tinta2: #C3CAD4; --tenue: #9CA6B4;
+  --borde: #2E3641; --borde-suave: #232A33; --borde2: #46505E;
+  --acento: #5CC8C4; --acento-suave: #133A3B; --acento-tinta: #9FE3DF; --sobre-acento: #06201F; --fila-actual: #142B2C;
+  --invertido-fondo: #E6EAF0; --invertido-tinta: #0F1318; --invertido-tenue: #3A4350; --opcion-descartada: #9CA6B4;
+  --aviso-fondo: #E6EAF0; --aviso-tinta: #0F1318; --velo: rgba(0, 0, 0, .6);
+  --ambar-fondo: #3A2E0A; --ambar-borde: #7A5F12; --ambar-linea: #D4A72C; --ambar-tinta: #F3D98A;
+  --error-fondo: #3A1515; --error-borde: #7A2D2D; --error-linea: #E06C6C; --error-tinta: #F6B8B8; --error-fuerte: #B3261E; --sobre-error: #FFFFFF;
+  --peligro: #F28B82; --sobre-peligro: #1A0705;
+  --estado-borde: #8792A2; --descartado-fondo: #1F252D;
+  --descartado-estado-fondo: #2A313B; --descartado-estado-borde: #4A5563; --descartado-estado-tinta: #D5DBE3;
+  --grafo-linea: #9CA6B4; --grafo-contiene: #C3CAD4; --grafo-incrusta: #5CC8C4; --grafo-menciona: #7FB2F0;
+  --grafo-evidencia: #E0B04A; --grafo-relacion: #C79BE6; --grafo-futuro: #B3ABBD;
+}
+:root[data-tema="claro"] { color-scheme: light; }
+:root[data-tema="oscuro"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--fondo); color: var(--tinta); font: var(--t-base)/1.45 var(--fuente); }
@@ -387,3 +405,8 @@ body.captura h1 { font-size: var(--t-3xl); margin: 0 0 var(--e-5); }
 .captura-url { font-weight: 400; overflow-wrap: anywhere; }
 a.marcador { display: inline-block; padding: var(--e-3) var(--e-6); border-radius: var(--r-m); background: var(--acento); color: var(--sobre-acento); font-weight: 600; text-decoration: none; cursor: grab; }
 .campo select { font-weight: 400; font-size: var(--t-base); }
+
+/* Ajustes (G-51, G-54) */
+.ajuste { padding: var(--e-3) 0; border-bottom: 1px solid var(--borde-suave); }
+.ajuste h3 { margin: 0 0 var(--e-3); font-size: var(--t-l); }
+.ajuste p { margin: var(--e-3) 0 0; }

@@ -28,5 +28,5 @@ G-37 pide que los colores, espacios y tipografías de `web/estilos.css` salgan d
 
 - Cambiar un color, un espacio o un tamaño es cambiar un token; un tema nuevo es otro bloque que redefine los de color.
 - Una regla nueva debe usar tokens: la prueba falla si aparece un hex o un `rgba()` fuera de `:root`.
-- El tema oscuro no tiene interruptor en la aplicación. Si se quiere elegirlo a mano, se agrega un atributo en `<html>` que redefine los mismos tokens.
+- El tema oscuro no tenía interruptor en la aplicación. Desde G-54 (2026-12-04, a pedido del usuario) «Ajustes» elige «Como el sistema», «Claro» u «Oscuro»: `data-tema` en `<html>`, puesto por `web/tema.js` antes de pintar y recordado en el navegador. El bloque `:root[data-tema="oscuro"]` repite los tokens del oscuro del sistema, y `pruebas/contraste.test.mjs` exige que sean iguales.
 - Los tamaños de los componentes siguen en píxeles en cada regla; una escala de tamaños sería otra decisión.

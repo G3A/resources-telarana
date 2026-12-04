@@ -41,7 +41,9 @@ async (page) => {
   // El detalle terminó de pedirse y pintarse: la app quita aria-busy de #detalle.
   const detalleListo = () => page.locator('#detalle:not([aria-busy])').waitFor({ state: 'attached', timeout: 4000 });
   const filas = () => page.locator('#lista .fila');
-  const hasta = async (buscarlo) => { for (let i = 0; i < 25; i++) { const x = await buscarlo(); if (x) return x; await page.waitForTimeout(200); } return undefined; };
+  // Lo que depende de la consulta de cambios de la página (cada 10 s, G-52) espera hasta POR_FUERA.
+  const POR_FUERA = 14000;
+  const hasta = async (buscarlo, ms = 5000) => { for (let i = 0; i < ms / 200; i++) { const x = await buscarlo(); if (x) return x; await page.waitForTimeout(200); } return undefined; };
   const resumen = () => page.locator('.cabecera .tenue').first().textContent();
   const seccion = async (nombre, fn) => { try { await fn(); } catch (e) { R.push(`ERROR ${nombre} · ${String(e.message).split('\n')[0]}`); await page.keyboard.press('Escape').catch(() => {}); } };
   const buscar = async (t) => { await page.fill('#buscar', t); };
@@ -1412,22 +1414,22 @@ async (page) => {
 
     // G-24.1: la lista y el detalle muestran el cambio sin «Recargar datos».
     const leido = await pedirAlOtroEditor(n.id, 'Texto cambiado por fuera G24.');
-    const enDetalle = await hasta(async () => ((await page.locator('#detalle .md').first().textContent()).includes('Texto cambiado por fuera G24.') ? Date.now() : null));
-    const enLista = await hasta(async () => ((await page.locator('#lista .fila', { hasText: 'Nota G24 de prueba' }).first().textContent()).includes('Texto cambiado por fuera G24.') ? Date.now() : null));
-    ok('G-24.1 un .md editado por fuera se ve en la lista y en el detalle en menos de 3 s, sin recargar',
-      leido && enDetalle && enLista && Math.max(enDetalle, enLista) - leido < 3000, leido && enDetalle && enLista ? `${Math.max(enDetalle, enLista) - leido} ms` : 'no llegó');
+    const enDetalle = await hasta(async () => ((await page.locator('#detalle .md').first().textContent()).includes('Texto cambiado por fuera G24.') ? Date.now() : null), POR_FUERA);
+    const enLista = await hasta(async () => ((await page.locator('#lista .fila', { hasText: 'Nota G24 de prueba' }).first().textContent()).includes('Texto cambiado por fuera G24.') ? Date.now() : null), POR_FUERA);
+    ok('G-24.1 un .md editado por fuera se ve en la lista y en el detalle en la próxima consulta (cada 10 s, G-52), sin recargar',
+      leido && enDetalle && enLista && Math.max(enDetalle, enLista) - leido < 11000, leido && enDetalle && enLista ? `${Math.max(enDetalle, enLista) - leido} ms` : 'no llegó');
 
     // G-24.2: con las notas a medio editar, el cambio externo se avisa y lo escrito no se pierde.
     await page.getByRole('button', { name: 'Editar notas' }).click();
     await page.locator('#detalle textarea[aria-label="Notas"]').fill('Lo que escribo en la aplicación G24.');
     await pedirAlOtroEditor(n.id, 'Segundo cambio por fuera G24.');
     const avisoNotas = page.locator('#detalle .por-fuera-aviso:not([hidden])');
-    await avisoNotas.waitFor({ timeout: 4000 });
+    await avisoNotas.waitFor({ timeout: POR_FUERA });
     ok('G-24.2 editando las notas, el cambio externo se avisa sin pisar lo escrito',
       /cambiaron por fuera/.test(await avisoNotas.textContent()) && (await page.locator('#detalle textarea[aria-label="Notas"]').inputValue()) === 'Lo que escribo en la aplicación G24.'
       && (await avisoNotas.locator('.por-fuera-texto').textContent()).includes('Segundo cambio por fuera G24.'));
     await page.getByRole('button', { name: 'Guardar notas' }).click();
-    await avisoNotas.waitFor({ timeout: 4000 });
+    await avisoNotas.waitFor({ timeout: POR_FUERA });
     await page.waitForFunction(() => !document.querySelector('#detalle')?.hasAttribute('aria-busy'));
     ok('G-24.2 «Guardar notas» sobre el cambio externo no lo pisa: sigue el aviso',
       (await detalleDe(n.id)).cuerpo.includes('Segundo cambio por fuera G24.') && (await page.locator('#detalle textarea[aria-label="Notas"]').inputValue()) === 'Lo que escribo en la aplicación G24.');
@@ -1439,15 +1441,15 @@ async (page) => {
     await page.getByRole('button', { name: 'Editar notas' }).click();
     await page.locator('#detalle textarea[aria-label="Notas"]').fill('Esto lo voy a descartar G24.');
     await pedirAlOtroEditor(n.id, 'Tercer cambio por fuera G24.');
-    await avisoNotas.waitFor({ timeout: 4000 });
+    await avisoNotas.waitFor({ timeout: POR_FUERA });
     await page.getByRole('button', { name: 'Descartar lo mío y ver el archivo' }).click();
     await detalleListo();
-    await page.locator('#detalle .md', { hasText: 'Tercer cambio por fuera G24.' }).waitFor({ timeout: 4000 });
+    await page.locator('#detalle .md', { hasText: 'Tercer cambio por fuera G24.' }).waitFor({ timeout: POR_FUERA });
     ok('G-24.2 «Descartar lo mío» muestra las notas del archivo', (await page.locator('#detalle textarea[aria-label="Notas"]').count()) === 0);
 
     // Sin notas a medio editar, el detalle simplemente se pone al día.
     await pedirAlOtroEditor(n.id, 'Cuarto cambio por fuera G24.');
-    await page.locator('#detalle .md', { hasText: 'Cuarto cambio por fuera G24.' }).waitFor({ timeout: 4000 });
+    await page.locator('#detalle .md', { hasText: 'Cuarto cambio por fuera G24.' }).waitFor({ timeout: POR_FUERA });
     ok('G-24.1 sin edición en curso el detalle se pone al día solo y sin aviso', (await page.locator('#detalle .por-fuera-aviso:not([hidden])').count()) === 0);
     ok('G-24.3 «Recargar datos» sigue a la vista', await page.getByRole('button', { name: 'Recargar datos' }).isVisible());
 
@@ -1543,6 +1545,15 @@ async (page) => {
     await esperarProgreso(`4 de ${n}`);
     ok('G-26.2 eliminar lo manda a la papelera y pasa al siguiente', !(await uno(idEliminado)) && (await tituloTarjeta()) !== aEliminar);
 
+    // G-53: recargar la página no pierde la ronda.
+    const antesDeRecargar = [await tituloTarjeta(), await page.locator('#lista .cuentas-orden').textContent()];
+    await page.reload();
+    await page.locator('#lista .tarjeta-orden:not([aria-busy])').waitFor({ timeout: 4000 });
+    await esperarProgreso(`4 de ${n}`);
+    ok('G-53.1 al recargar, la ronda sigue donde iba y con sus cuentas', (await tituloTarjeta()) === antesDeRecargar[0]
+      && (await page.locator('#lista .cuentas-orden').textContent()) === antesDeRecargar[1] && (await page.locator('#lista h1').textContent()) === 'Ordenar la Bandeja',
+      `${await progreso()} · ${await page.locator('#lista .cuentas-orden').textContent()}`);
+
     await page.setViewportSize({ width: 420, height: 800 });
     const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
     ok('Ordenar en 420 px: sin desplazamiento horizontal', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
@@ -1563,6 +1574,16 @@ async (page) => {
     await fin.getByRole('button', { name: 'Volver a la Bandeja' }).click();
     await page.waitForFunction(() => document.querySelector('#lista h1')?.textContent === 'Bandeja');
     ok('G-26 «Volver a la Bandeja» vuelve a la lista', (await uno(idSaltado)).padres.length === 0);
+    await page.reload();
+    await filas().first().waitFor();
+    ok('G-53.2 después de salir de la ronda, recargar abre la Bandeja', (await page.locator('#lista h1').textContent()) === 'Bandeja');
+    // Salir yendo a otra parte del árbol también deja atrás la ronda.
+    await page.getByRole('button', { name: 'Ordenar de a uno' }).click();
+    await page.locator('#lista .tarjeta-orden:not([aria-busy])').waitFor({ timeout: 4000 });
+    await nodo('Todos').click();
+    await page.reload();
+    await filas().first().waitFor();
+    ok('G-53.2 ir a otro nodo en medio de la ronda la deja atrás al recargar', (await page.locator('#lista h1').textContent()) === 'Bandeja');
 
     // Deja la Bandeja como estaba.
     await parcharRecurso(idOrdenado, { padres: [] });
@@ -1806,16 +1827,16 @@ async (page) => {
       { nombre: 'Nota desde la entrada G23.md', texto: 'Llegó por la carpeta de entrada.' },
       { nombre: 'no-admitido-g23.docx', texto: 'PK no soy una imagen ni un PDF' }]) } });
     const fila = page.locator('#lista .fila', { hasText: 'Nota desde la entrada G23' });
-    await fila.first().waitFor({ timeout: 8000 });
+    await fila.first().waitFor({ timeout: POR_FUERA });
     const llego = Date.now() - pedido;
     ok('G-23.1 un archivo soltado en la carpeta aparece en la Bandeja sin recargar', /apunte/.test(await fila.first().locator('.tipo').textContent()), `${llego} ms desde el pedido al otro editor`);
     const avisoEntrada = page.locator('#lista .entrada-rechazados');
-    await avisoEntrada.waitFor({ timeout: 8000 });
+    await avisoEntrada.waitFor({ timeout: POR_FUERA });
     ok('G-23.3 un tipo no admitido se queda y la interfaz dice por qué', /«no-admitido-g23\.docx»: no es una imagen/.test(await avisoEntrada.textContent()));
     await nodo('Hoy').click();
     ok('G-23.3 «Hoy» también lo avisa', /no-admitido-g23\.docx/.test(await page.locator('#lista .entrada-rechazados').textContent()));
     await parcharRecurso(mensajero.id, { metacampos: { quitar_de_entrada: 'no-admitido-g23.docx' } });
-    await page.locator('#lista .entrada-rechazados').waitFor({ state: 'detached', timeout: 8000 });
+    await page.locator('#lista .entrada-rechazados').waitFor({ state: 'detached', timeout: POR_FUERA });
     ok('G-23.3 al quitar el archivo de la carpeta, el aviso desaparece', true);
 
     const nueva = (await todos()).find((r) => r.titulo === 'Nota desde la entrada G23');
@@ -1836,7 +1857,7 @@ async (page) => {
     const hoy = await page.evaluate(() => new Date().toISOString().slice(0, 10));
     await parcharRecurso(roto.id, { metacampos: { poner_campo: JSON.stringify({ enlace_revisado: { fecha: hoy, roto: true, motivo: 'respondió 404' } }) } });
     const ficha = page.locator('#lista .ficha', { hasText: /^No responden · \d+$/ });
-    await ficha.waitFor({ timeout: 8000 });
+    await ficha.waitFor({ timeout: POR_FUERA });
     await ficha.click();
     const fila = page.locator('#lista .fila', { hasText: 'Link G30 roto' });
     ok('G-30.1 los links que no responden se filtran y se marcan en la lista, sin borrarse', (await fila.count()) === 1 && /No responde/.test(await fila.locator('.enlace-roto').textContent())
@@ -1872,6 +1893,40 @@ async (page) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     const oscuro = await colores();
     ok('G-37.2 con el sistema en modo oscuro la aplicación lo sigue', claro.join() === 'rgb(246, 247, 249),rgb(20, 24, 31)' && oscuro.join() === 'rgb(15, 19, 24),rgb(230, 234, 240)', `${claro.join(' / ')} → ${oscuro.join(' / ')}`);
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    // G-54: el tema se elige en «Ajustes» y se mantiene al recargar, sin parpadeo (tema.js lo pone antes de pintar).
+    const CLARO = 'rgb(246, 247, 249),rgb(20, 24, 31)';
+    const OSCURO = 'rgb(15, 19, 24),rgb(230, 234, 240)';
+    await page.locator('#ajustes').click();
+    await page.locator('#dialogo[open] [data-tema-opcion]').first().waitFor({ timeout: 4000 });
+    ok('G-54.1 «Ajustes» ofrece «Como el sistema», «Claro» y «Oscuro», con «Como el sistema» elegido',
+      (await page.locator('#dialogo [data-tema-opcion]').allTextContents()).join('|') === 'Como el sistema|Claro|Oscuro'
+      && (await page.locator('#dialogo [data-tema-opcion="sistema"]').getAttribute('aria-pressed')) === 'true');
+    // G-51 con la búsqueda apagada (como corre verificar.js): «Ajustes» lo dice y ofrece encenderla. Encendida, en significado.js.
+    ok('G-51.1 «Ajustes» dice que la búsqueda por significado está apagada y ofrece encenderla',
+      /^Apagada\. Al encenderla usa embeddinggemma/.test(await page.locator('#dialogo [data-estado-significado]').textContent())
+      && /Encender la búsqueda por significado/.test(await page.locator('#dialogo [data-cambiar-significado]').textContent()));
+    await page.locator('#dialogo [data-tema-opcion="oscuro"]').click();
+    ok('G-54.1 «Oscuro» pone el tema oscuro aunque el sistema esté en claro', (await colores()).join() === OSCURO, (await colores()).join(' / '));
+    await page.keyboard.press('Escape');
+    // Al recargar: el atributo ya está cuando el documento termina de leerse, antes de que corran los módulos.
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__temaAlCargar = document.documentElement.dataset.tema ?? ''; }, { once: true }));
+    await page.reload();
+    await filas().first().waitFor();
+    ok('G-54.2 al recargar sigue oscuro, puesto antes de pintar', (await colores()).join() === OSCURO && (await page.evaluate(() => window.__temaAlCargar)) === 'oscuro');
+    const captura = await page.context().newPage();
+    await captura.goto('http://127.0.0.1:4188/capturar?url=https%3A%2F%2Fexample.com%2F&titulo=G54');
+    const enCaptura = await captura.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await captura.close();
+    ok('G-54.2 la ventana del marcador también abre en oscuro', enCaptura === 'rgb(15, 19, 24)', enCaptura);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.locator('#ajustes').click();
+    await page.locator('#dialogo [data-tema-opcion="claro"]').click();
+    ok('G-54.1 «Claro» pone el tema claro aunque el sistema esté en oscuro', (await colores()).join() === CLARO, (await colores()).join(' / '));
+    await page.locator('#dialogo [data-tema-opcion="sistema"]').click();
+    ok('G-54.1 «Como el sistema» vuelve a seguirlo', (await colores()).join() === OSCURO && (await page.evaluate(() => localStorage.getItem('telarana.tema'))) === null);
+    await page.keyboard.press('Escape');
     await page.emulateMedia({ colorScheme: 'light' });
 
     const enPagina = await filas().count();

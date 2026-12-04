@@ -34,3 +34,7 @@ _semantica.json.tmp
 # Cerrojo del servidor que tiene abierta la carpeta (G-45): estado de un proceso, también en el vault de ejemplo.
 _servidor.lock
 _servidor.lock.*.tmp
+
+# Ajustes de cada computador (G-51): si la búsqueda por significado está encendida; también en el vault de ejemplo.
+_ajustes.json
+_ajustes.json.*.tmp

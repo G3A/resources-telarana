@@ -45,7 +45,7 @@ Apagada por defecto ([ADR 0027](docs/adr/0027-busqueda-por-significado-con-ollam
 
 ```
 ollama pull embeddinggemma
-$env:TELARANA_SEMANTICA="1"; node servidor.mjs
+$env:TELARANA_SEMANTICA="1"; node servidor.mjs   # o enciéndela después en «Ajustes» (G-51)
 ```
 
 Al buscar aparece la ficha «Por significado». Todo queda en el computador: el servidor solo habla con un Ollama en `127.0.0.1` (otro puerto: `TELARANA_OLLAMA="http://127.0.0.1:11500"`). Con el compose, esto ya viene configurado. Para usar Ollama en Docker sin el compose:

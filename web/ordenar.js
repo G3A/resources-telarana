@@ -30,6 +30,21 @@ export function saltarEnOrden(orden) {
 
 export function terminarOrden(orden) { orden.terminado = true; }
 
+// G-53: la ronda sobrevive a recargar la página. Se guarda como texto (en localStorage) y se lee validando cada parte:
+// lo que no tenga la forma de una ronda da null, y la página abre la Bandeja como siempre.
+const LISTAS = ['cola', 'ordenados', 'eliminados', 'saltados'];
+export function textoDeOrden(orden) {
+  return JSON.stringify({ cola: orden.cola, i: orden.i, ordenados: orden.ordenados, eliminados: orden.eliminados, saltados: orden.saltados, terminado: orden.terminado });
+}
+export function ordenDeTexto(texto) {
+  let o;
+  try { o = JSON.parse(texto); } catch { return null; }
+  if (!o || typeof o !== 'object') return null;
+  if (!LISTAS.every((k) => Array.isArray(o[k]) && o[k].every((id) => typeof id === 'string'))) return null;
+  if (!Number.isInteger(o.i) || o.i < 0 || o.i > o.cola.length) return null;
+  return { cola: o.cola, i: o.i, ordenados: o.ordenados, eliminados: o.eliminados, saltados: o.saltados, terminado: o.terminado === true };
+}
+
 // Las cuentas al final, mirando cómo quedó cada uno: lo que se deshizo después (volvió a la Bandeja) no cuenta como
 // ordenado, y un saltado que alguien ordenó por otro camino tampoco sigue «saltado».
 export function cuentasDeOrden(orden, porId, enBandeja) {

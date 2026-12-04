@@ -73,7 +73,7 @@ test('el texto de un recurso y el prefijo de la consulta y del recurso según el
 test('apagada por defecto: no llama a Ollama, no escribe nada y la API lo dice', async () => {
   const s = await arrancar(ejemplo());
   try {
-    assert.deepEqual((await s.pedir('/api/semantica')).datos, { activa: false });
+    assert.deepEqual((await s.pedir('/api/semantica')).datos, { activa: false, modelo: MODELO }); // G-51: con qué modelo se encendería
     const buscar = await s.pedir('/api/semantica/buscar?q=coche');
     assert.equal(buscar.estado, 404);
     assert.match(buscar.datos.error, /apagada/);
@@ -270,5 +270,57 @@ test('si Ollama no responde, lo dice y el resto de la aplicación sigue igual', 
     assert.deepEqual(buscar.resultados, []);
     assert.match(buscar.error, /Ollama no responde/);
     assert.equal((await s.pedir('/api/recursos')).estado, 200);
+  } finally { await s.terminar(); }
+});
+
+test('G-51 se enciende y se apaga desde la interfaz, sin reiniciar, y la elección sobrevive al reinicio', async () => {
+  const o = ollamaDeMentira();
+  const con = { semantica: { pedir: o.pedir, cada: 30 } };
+  const s = await arrancar(ejemplo(), con);
+  try {
+    const info = async () => (await s.pedir('/api/semantica')).datos;
+    const cambiar = (activa) => s.pedir('/api/semantica', { metodo: 'POST', cuerpo: { activa } });
+    assert.ok(await hasta(async () => { const i = await info(); return i.activa && i.total > 0 && i.indexados === i.total && !i.calculando; }), 'encendida por quien la arrancó');
+
+    // Criterio 1 y 3: apagarla no reinicia nada, deja de llamar a Ollama y conserva la caché.
+    const apagada = await cambiar(false);
+    assert.equal(apagada.estado, 200);
+    assert.equal(apagada.datos.activa, false);
+    assert.equal((await s.pedir('/api/semantica/buscar?q=coche')).estado, 404);
+    const pedidosAlApagar = o.pedidos.length;
+    await s.pedir('/api/recursos', { metodo: 'POST', cuerpo: { tipo: 'nota', titulo: 'Escrita con la búsqueda apagada', cuerpo: 'Nada.', padres: [] } });
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(o.pedidos.length, pedidosAlApagar, 'apagada no llama a Ollama');
+    assert.ok(await existe(path.join(s.datos, '_semantica.json')), 'la caché se conserva');
+    assert.deepEqual(JSON.parse(await readFile(path.join(s.datos, '_ajustes.json'), 'utf8')), { semantica: false });
+
+    // Criterio 2: la elección manda al reiniciar, aunque quien arranca diga lo contrario.
+    await s.reiniciar(con);
+    assert.equal((await info()).activa, false);
+    assert.equal(o.pedidos.length, pedidosAlApagar);
+
+    // Encenderla otra vez solo calcula lo que cambió (la nota nueva), no todo.
+    const documentosAntes = o.documentos().length;
+    assert.equal((await cambiar(true)).datos.activa, true);
+    const lista = await hasta(async () => { const i = await info(); return i.indexados === i.total && !i.calculando && i.total > 0 && i; });
+    assert.ok(lista);
+    assert.deepEqual(o.documentos().slice(documentosAntes).map((t) => t.split(' | ')[0]), ['title: Escrita con la búsqueda apagada']);
+    await s.reiniciar(con);
+    assert.equal((await info()).activa, true, 'encendida sigue encendida');
+
+    // Lo que no es un sí o un no se rechaza sin tocar nada.
+    assert.equal((await cambiar('sí')).estado, 400);
+    assert.deepEqual(JSON.parse(await readFile(path.join(s.datos, '_ajustes.json'), 'utf8')), { semantica: true });
+  } finally { await s.terminar(); }
+});
+
+test('G-51.4 encenderla desde la interfaz con un Ollama que no es local no sale del computador', async () => {
+  const o = ollamaDeMentira();
+  const s = await arrancar(ejemplo(), { semantica: { url: 'http://192.168.0.10:11434', pedir: o.pedir } });
+  try {
+    const r = (await s.pedir('/api/semantica', { metodo: 'POST', cuerpo: { activa: true } })).datos;
+    assert.equal(r.activa, false);
+    assert.match(r.error, /solo usa un Ollama de este computador/);
+    assert.equal(o.pedidos.length, 0);
   } finally { await s.terminar(); }
 });

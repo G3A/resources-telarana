@@ -91,7 +91,7 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
   let cache = new Map(); // id → { huella, vector }
   const descripciones = new Map(); // hash de la imagen → lo que el modelo de visión vio en ella
   const fallidas = new Set(); // imágenes que no se pudieron describir en esta corrida del servidor: no se insiste
-  let vista = null, temporizador = null, enCurso = null, otraVez = false;
+  let vista = null, temporizador = null, enCurso = null, otraVez = false, cerrada = false; // G-51: cerrada corta el cálculo entre tandas
 
   async function embeber(textos) {
     const r = await pedir(`${estado.ollama}/api/embed`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: modelo, input: textos }) });
@@ -132,7 +132,7 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
 
   // Calcula lo que falta o cambió y quita lo que ya no existe. Una sola corrida a la vez; si piden otra, se repite al final.
   function actualizar() {
-    if (!estado.activa) return Promise.resolve();
+    if (!estado.activa || cerrada) return Promise.resolve();
     if (enCurso) { otraVez = true; return enCurso; }
     enCurso = (async () => {
       do {
@@ -148,7 +148,7 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
         estado.indexados = estado.total - faltan.length;
         estado.calculando = faltan.length > 0;
         try {
-          for (let i = 0; i < faltan.length; i += TANDA) {
+          for (let i = 0; i < faltan.length && !cerrada; i += TANDA) {
             const tanda = faltan.slice(i, i + TANDA);
             const vectores = await embeber(tanda.map((r) => documentoDe(r.texto, modelo)));
             tanda.forEach((r, j) => cache.set(r.id, { huella: r.huella, vector: Float32Array.from(vectores[j]) }));
@@ -164,7 +164,7 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
           const sinDescribir = conImagen.filter((r) => !descripciones.has(r.imagen.hash) && !fallidas.has(r.imagen.hash));
           imagenes.describiendo = sinDescribir.length > 0;
           let sinModelo = false;
-          for (let i = 0; i < sinDescribir.length && !sinModelo; i += TANDA_IMAGENES) {
+          for (let i = 0; i < sinDescribir.length && !sinModelo && !cerrada; i += TANDA_IMAGENES) {
             const descritas = [];
             for (const r of sinDescribir.slice(i, i + TANDA_IMAGENES)) {
               try {
@@ -193,7 +193,7 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
           imagenes.describiendo = false;
           if (cambio) await guardar().catch((e) => { estado.error = `No se pudo guardar la caché: ${e.message}.`; });
         }
-      } while (otraVez);
+      } while (otraVez && !cerrada);
     })().finally(() => { enCurso = null; });
     return enCurso;
   }
@@ -228,6 +228,6 @@ export function crearSemantica({ datos, recursos, version, url = OLLAMA, modelo 
       temporizador = setInterval(() => { if (version() !== vista) actualizar(); }, cada);
       temporizador.unref?.();
     },
-    async cerrar() { clearInterval(temporizador); await enCurso?.catch(() => {}); },
+    async cerrar() { cerrada = true; clearInterval(temporizador); await enCurso?.catch(() => {}); },
   };
 }

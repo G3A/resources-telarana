@@ -1,5 +1,6 @@
 // G-35 y G-37 · Contraste WCAG AA en los dos temas. Lee los tokens de web/estilos.css (el tema claro en :root y el
-// oscuro bajo prefers-color-scheme: dark) y mide cada par de texto y fondo que usa la hoja.
+// oscuro bajo prefers-color-scheme: dark) y mide cada par de texto y fondo que usa la hoja. G-54: el oscuro elegido en
+// «Ajustes» (:root[data-tema="oscuro"]) repite los del sistema, y una prueba exige que sean iguales.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +9,8 @@ import { readFileSync } from 'node:fs';
 const css = readFileSync(new URL('../web/estilos.css', import.meta.url), 'utf8');
 const tokensDe = (bloque) => Object.fromEntries([...bloque.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6})\b/g)].map((m) => [m[1], m[2]]));
 const claro = tokensDe(css.match(/^:root \{([\s\S]*?)\n\}/m)[1]);
-const oscuro = { ...claro, ...tokensDe(css.match(/@media \(prefers-color-scheme: dark\) \{\s*:root \{([\s\S]*?)\n {2}\}/)[1]) };
+const oscuro = { ...claro, ...tokensDe(css.match(/@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-tema="claro"\]\) \{([\s\S]*?)\n {2}\}/)[1]) };
+const oscuroElegido = { ...claro, ...tokensDe(css.match(/^:root\[data-tema="oscuro"\] \{([\s\S]*?)\n\}/m)[1]) };
 
 // Luminancia relativa y contraste, como los define WCAG 2.
 const lineal = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
@@ -43,10 +45,17 @@ for (const [nombre, tema] of [['claro', claro], ['oscuro', oscuro]]) {
 }
 
 test('G-37.1 la hoja no usa colores fuera de los tokens', () => {
-  const sinRaiz = css.replace(/^:root \{[\s\S]*?\n\}/m, '').replace(/@media \(prefers-color-scheme: dark\) \{[\s\S]*?\n\}\n/, '');
+  const sinRaiz = css.replace(/^:root \{[\s\S]*?\n\}/m, '').replace(/@media \(prefers-color-scheme: dark\) \{[\s\S]*?\n\}\n/, '')
+    .replace(/^:root\[data-tema="oscuro"\] \{[\s\S]*?\n\}/m, '');
   assert.deepEqual([...new Set(sinRaiz.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? [])], []);
   for (const t of Object.keys(claro)) assert.ok(t in oscuro, t);
   const usados = new Set([...sinRaiz.matchAll(/var\(--([\w-]+)\)/g)].map((m) => m[1]));
   const sinDefinir = [...usados].filter((t) => !new RegExp(`--${t}:`).test(css) && !['paso', 'medio', 'hueco'].includes(t));
   assert.deepEqual(sinDefinir, [], 'todo token usado está definido');
+});
+
+test('G-54.3 el tema oscuro elegido en «Ajustes» es el mismo que el del sistema', () => {
+  assert.deepEqual(oscuroElegido, oscuro);
+  assert.ok(css.includes(':root[data-tema="claro"] { color-scheme: light; }'));
+  assert.ok(css.includes(':root[data-tema="oscuro"] { color-scheme: dark; }'));
 });

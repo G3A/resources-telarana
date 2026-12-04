@@ -68,3 +68,12 @@ El usuario eligió el modelo el 2026-12-03 ([ADR 0026](0026-decisiones-abiertas-
 - La primera vez se calculan todos los recursos: con unos 700, de uno a varios minutos según el computador. Después solo lo que cambia.
 - La caché ocupa unos 4 KB por recurso (1024 números): unos 3 MB con 700 recursos.
 - Si el experimento sirve, se puede probar después para los temas sugeridos o las sugerencias de evidencia; eso sería otra decisión, que revisaría el ADR 0007.
+
+## Ampliación del 2026-12-04 · Encenderla desde la interfaz (G-51)
+
+El usuario revisó las decisiones tomadas sin preguntar y pidió poder encenderla y apagarla desde la interfaz.
+
+- **Dónde:** en «Ajustes» (botón de la barra) y en la paleta. `POST /api/semantica` con `{ activa }` la crea o la cierra sin reiniciar el servidor; `GET /api/semantica` apagada dice también con qué modelo se encendería.
+- **Qué manda:** la elección se guarda en `<datos>/_ajustes.json` (fuera de git) y manda al arrancar. Si nunca se tocó, manda `TELARANA_SEMANTICA`, como antes. Con qué se enciende (Ollama, modelo, mínimo, visión) sigue saliendo del entorno.
+- **Apagarla:** responde enseguida; el cálculo en curso se corta al terminar su tanda y guarda lo hecho. La caché se conserva, así que encenderla otra vez solo calcula lo que cambió.
+- **Nada sale del computador:** al encenderla vale la misma regla de direcciones locales; con un Ollama ajeno queda apagada y lo dice.

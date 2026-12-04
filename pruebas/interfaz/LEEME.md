@@ -24,7 +24,7 @@ $env:TELARANA_DATOS="<copia del vault>"; $env:TELARANA_PUERTO="4189"; $env:TELAR
 playwright-cli open --browser=msedge about:blank; playwright-cli --raw run-code --filename=pruebas/interfaz/significado.js; playwright-cli close
 ```
 
-Última corrida: 2026-12-03, dos corridas, 11 de 11. Crea dos apuntes («…carro G41» y «Guiso de lentejas G41») y los elimina al terminar.
+Última corrida: 2026-12-04 (con G-51: apagarla y encenderla desde «Ajustes», y que siga apagada al recargar), dos corridas sobre copias nuevas, 20 de 20. Crea dos apuntes («…carro G41» y «Guiso de lentejas G41») y los elimina al terminar.
 
 ## Accesibilidad (G-35)
 
@@ -48,4 +48,4 @@ Ninguna comprobación espera un tiempo fijo (G-09):
 
 Un paso nuevo debe esperar así, no con `waitForTimeout`.
 
-Última corrida completa: 2026-12-04 (con G-45), Edge, 1366 × 900, dos corridas sobre copias nuevas: 282 de 282 comprobaciones en las dos (incluye G-21, G-22, G-28, G-41 apagada, las de G-15 a G-20, G-05, G-06, G-23, G-27, G-30, G-35, G-37, G-29, G-31, G-24 a G-26, G-32 a G-34, G-39 y G-40). G-33 simula un error del servidor y el servidor detenido con `page.route`; el error que deja en la consola la petición cortada a propósito se descuenta. Con G-05 y G-06, una corrida se colgó dentro de playwright-cli sin dar resultados; si pasa, se corre de nuevo sobre una copia nueva.
+Última corrida completa: 2026-12-04 (con G-51 a G-54), Edge, 1366 × 900, dos corridas sobre copias nuevas: 292 de 292 comprobaciones en las dos (incluye G-53, G-54, G-51 apagada, G-21, G-22, G-28, G-41 apagada, las de G-15 a G-20, G-05, G-06, G-23, G-27, G-30, G-35, G-37, G-29, G-31, G-24 a G-26 (G-24 espera hasta 14 s: la página pregunta cada 10 s desde G-52), G-32 a G-34, G-39 y G-40). G-33 simula un error del servidor y el servidor detenido con `page.route`; el error que deja en la consola la petición cortada a propósito se descuenta. Con G-05 y G-06, una corrida se colgó dentro de playwright-cli sin dar resultados; si pasa, se corre de nuevo sobre una copia nueva.

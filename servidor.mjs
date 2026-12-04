@@ -17,7 +17,7 @@ import { limpiarDefinicion, plano, comoFecha } from './web/metacampos.js';
 import { crearDiario } from './operaciones.mjs';
 import { exportarDecision } from './web/exportar.js';
 import { comprobarEnlace, copiaDeLaPagina, revisarTodos, marcaDeRevision, MAX_TEXTO } from './enlaces.mjs';
-import { crearSemantica, textoDe } from './semantica.mjs';
+import { crearSemantica, textoDe, MODELO } from './semantica.mjs';
 import { tomarCerrojo } from './cerrojo.mjs';
 import { nombreTipo } from './web/tipos.js';
 
@@ -27,7 +27,7 @@ const CREABLES = new Set(['link', 'nota', 'tema', 'decision', 'opcion', 'consecu
 const MAX_SUBIDA = 20 * 1024 * 1024;
 
 // Se fijan en iniciar(): así las pruebas arrancan el servidor sobre una carpeta temporal y un puerto libre.
-let DATOS, DIR_RECURSOS, DIR_IMAGENES, DIR_ARCHIVOS, DIR_PAPELERA, DIR_ENTRADA, DIR_PROCESADA, ARCH_TIPOS, ARCH_VISTAS, PUERTO;
+let DATOS, DIR_RECURSOS, DIR_IMAGENES, DIR_ARCHIVOS, DIR_PAPELERA, DIR_ENTRADA, DIR_PROCESADA, ARCH_TIPOS, ARCH_VISTAS, ARCH_AJUSTES, PUERTO;
 let obtenerVista = obtenerVistaPrevia;
 let comprobar = comprobarEnlace, traerCopia = copiaDeLaPagina; // G-30; las pruebas los reemplazan para no salir a internet
 let encolar = (tarea) => tarea(); // la cola de escrituras de iniciar(), para las rutas que esperan a internet fuera de ella
@@ -46,6 +46,7 @@ function configurar(datos) {
   DIR_PROCESADA = path.join(DATOS, '_entrada-procesada'); // y su original queda aquí
   ARCH_TIPOS = path.join(DATOS, '_metacampos.json');
   ARCH_VISTAS = path.join(DATOS, '_vistas.json');
+  ARCH_AJUSTES = path.join(DATOS, '_ajustes.json'); // G-51: lo que se elige en «Ajustes» y vale para esta carpeta
 }
 
 async function existe(ruta) {
@@ -244,6 +245,33 @@ function minimoDelEntorno() {
 
 // G-41: la búsqueda por significado (ADR 0027). null mientras esté apagada, que es lo normal.
 let semantica = null;
+// G-51: se enciende y se apaga desde la interfaz. «comoEncender» es con qué (Ollama, modelo, mínimo, visión: del entorno
+// o de las pruebas); «encenderSemantica» la crea o la cierra y guarda la elección en _ajustes.json, que manda al arrancar
+// sobre TELARANA_SEMANTICA. Apagarla no borra la caché: encenderla otra vez no recalcula lo que no cambió.
+let comoEncender = null;
+let crearLaSemantica = null;
+let cerrandoSemantica = Promise.resolve();
+async function leerAjustes() {
+  try { const j = JSON.parse(await readFile(ARCH_AJUSTES, 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; }
+}
+async function encenderSemantica(activa, { guardar = true } = {}) {
+  if (typeof activa !== 'boolean') throw new Rechazo('«activa» debe ser true o false.');
+  if (activa && !semantica) {
+    await cerrandoSemantica; // la anterior termina de guardar su caché antes de que la nueva la lea
+    semantica = crearLaSemantica();
+    await semantica.iniciar();
+  } else if (!activa && semantica) {
+    // Apagar responde enseguida: el cálculo en curso se corta al terminar su tanda y guarda lo hecho.
+    cerrandoSemantica = semantica.cerrar().catch(() => {});
+    semantica = null;
+  }
+  if (guardar) {
+    const temporal = `${ARCH_AJUSTES}.${randomBytes(4).toString('hex')}.tmp`;
+    await writeFile(temporal, `${JSON.stringify({ ...(await leerAjustes()), semantica: activa }, null, 2)}\n`, 'utf8');
+    await rename(temporal, ARCH_AJUSTES);
+  }
+  return semantica ? semantica.informe() : { activa: false };
+}
 // Las opciones y consecuencias no tienen vector propio: su título va en el texto de su decisión (ver textoDe).
 const textosParaSemantica = () => {
   const lista = [...indice.values()];
@@ -1317,9 +1345,10 @@ async function atender(req, res) {
     return json(res, 200, cambiosDesde(url.searchParams.get('desde')));
   }
   if (ruta === '/api/entrada' && req.method === 'GET') return json(res, 200, estadoEntrada());
-  if (ruta === '/api/semantica' && req.method === 'GET') return json(res, 200, semantica ? semantica.informe() : { activa: false });
+  if (ruta === '/api/semantica' && req.method === 'GET') return json(res, 200, semantica ? semantica.informe() : { activa: false, modelo: comoEncender?.modelo ?? MODELO });
+  if (ruta === '/api/semantica' && req.method === 'POST') return json(res, 200, await encenderSemantica((await leerJson(req)).activa));
   if (ruta === '/api/semantica/buscar' && req.method === 'GET') {
-    if (!semantica) throw new Rechazo('La búsqueda por significado está apagada: arranca el servidor con TELARANA_SEMANTICA=1.', 404);
+    if (!semantica) throw new Rechazo('La búsqueda por significado está apagada: enciéndela en «Ajustes».', 404);
     return json(res, 200, await semantica.buscar(url.searchParams.get('q')));
   }
   if (ruta === '/api/enlaces/revisar' && req.method === 'POST') return json(res, 202, iniciarRevision());
@@ -1595,14 +1624,17 @@ async function arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces
   if (sondear) vigila = true;
   programarEntrada(null, 0);
   // TELARANA_MODELO cambia el modelo de Ollama (por defecto embeddinggemma, ADR 0027); con otro, la caché se recalcula.
-  const encender = conSemantica ?? (process.env.TELARANA_SEMANTICA === '1' ? { url: process.env.TELARANA_OLLAMA || undefined, modelo: process.env.TELARANA_MODELO || undefined, ...minimoDelEntorno(),
-    ...(process.env.TELARANA_VISION !== undefined ? { vision: process.env.TELARANA_VISION } : {}) } : null);
+  // G-51: sin nada guardado en _ajustes.json, manda TELARANA_SEMANTICA (o las pruebas, al pasar «semantica»).
+  comoEncender = conSemantica ?? { url: process.env.TELARANA_OLLAMA || undefined, modelo: process.env.TELARANA_MODELO || undefined, ...minimoDelEntorno(),
+    ...(process.env.TELARANA_VISION !== undefined ? { vision: process.env.TELARANA_VISION } : {}) };
+  const elegida = (await leerAjustes()).semantica;
+  const encendida = typeof elegida === 'boolean' ? elegida : Boolean(conSemantica) || process.env.TELARANA_SEMANTICA === '1';
   // Lo que se guarda desde la aplicación pone «modificado» (G-29), lo que se elimina cambia la cantidad, y lo hecho por
   // fuera cambia «version» (G-24): con las tres se sabe si hay algo que recalcular, sin leer ningún texto.
   const huellaDeDatos = () => { let ultimo = ''; for (const r of indice.values()) if ((r.campos.modificado ?? '') > ultimo) ultimo = r.campos.modificado; return `${indice.size}|${ultimo}|${version}`; };
-  semantica = encender ? crearSemantica({ datos: DATOS, recursos: textosParaSemantica, version: huellaDeDatos, ...encender }) : null;
-  await semantica?.iniciar();
-  const conSignificado = semantica;
+  crearLaSemantica = () => crearSemantica({ datos: DATOS, recursos: textosParaSemantica, version: huellaDeDatos, ...comoEncender });
+  semantica = null;
+  await encenderSemantica(encendida, { guardar: false });
   const servidor = http.createServer((req, res) => {
     // Lo que espera a internet no hace esperar a las demás: «Traer datos de la página», «Revisar enlaces» y «Guardar copia
     // del texto» (G-30) escriben, si lo hacen, con su propio turno en la cola.
@@ -1618,13 +1650,13 @@ async function arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces
     servidor.listen(puerto ?? (Number(process.env.TELARANA_PUERTO) || 4173), escuchar ?? (process.env.TELARANA_ESCUCHAR || '127.0.0.1'), resolver);
   }).catch(async (e) => {
     cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); clearInterval(sondear); vigilante?.close(); vigilanteEntrada?.close();
-    await conSignificado?.cerrar();
+    await semantica?.cerrar(); await cerrandoSemantica;
     throw e;
   });
   PUERTO = servidor.address().port;
-  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, semantica: conSignificado?.informe() ?? { activa: false },
+  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, semantica: semantica?.informe() ?? { activa: false },
     soltarYa: cerrojo.soltarYa, // para Ctrl+C y «docker stop»: suelta el cerrojo sin esperar a nada
-    cerrar: async () => { alConsultarCambios = () => null; await conSignificado?.cerrar(); await new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); clearInterval(sondear); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }); await cerrojo.soltar(); } };
+    cerrar: async () => { alConsultarCambios = () => null; await semantica?.cerrar(); await cerrandoSemantica; await new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); clearInterval(sondear); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }); await cerrojo.soltar(); } };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

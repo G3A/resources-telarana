@@ -13,7 +13,7 @@ import { ATAJOS, accionDeTecla, opcionesDePaleta } from './atajos.js';
 import { nombreTipo } from './tipos.js';
 import { claveDeDireccion, marcadorDe } from './captura.js';
 import { TEMA_DE_PLANTILLAS, PLANTILLAS_DE_EJEMPLO, esTemaDePlantillas, plantillasDe, contenidoConPlantilla } from './plantillas.js';
-import { iniciarOrden, actualDeOrden, saltarEnOrden, terminarOrden, cuentasDeOrden, resumenDeOrden } from './ordenar.js';
+import { iniciarOrden, actualDeOrden, saltarEnOrden, terminarOrden, cuentasDeOrden, resumenDeOrden, textoDeOrden, ordenDeTexto } from './ordenar.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -249,6 +249,7 @@ function tituloDelNodo() {
   return porId.get(estado.nodo)?.titulo ?? '';
 }
 function irANodo(id) {
+  if (id !== 'ordenar') olvidarOrden(); // G-53: salir de la ronda la deja atrás, también al recargar
   estado.nodo = id;
   estado.pagina = 1;
   estado.soloCercania = false;
@@ -1878,7 +1879,14 @@ function seccionTemasSugeridos(r, guardar) {
 
 // ---------- Ordenar la Bandeja de a uno (G-26) ----------
 
-let orden = null; // la ronda en curso (web/ordenar.js); null fuera del modo
+// G-53: la ronda se guarda en el navegador (cada servidor tiene su puerto y con él su propio almacenamiento) mientras
+// se está en ella; al recargar se sigue donde iba. Salir por cualquier camino la borra.
+const CLAVE_RONDA = 'telarana.ronda';
+function rondaGuardada() { try { return ordenDeTexto(localStorage.getItem(CLAVE_RONDA)); } catch { return null; } }
+function recordarOrden() { try { localStorage.setItem(CLAVE_RONDA, textoDeOrden(orden)); } catch { /* sin almacenamiento: solo dura esta página */ } }
+function olvidarOrden() { try { localStorage.removeItem(CLAVE_RONDA); } catch { /* nada que borrar */ } }
+let orden = rondaGuardada(); // la ronda en curso (web/ordenar.js); null fuera del modo
+if (orden) estado.nodo = 'ordenar';
 let pintadasDeOrden = 0; // para descartar la respuesta de un recurso que ya no es el actual
 
 const ordenDeLista = (a, b) => (estado.orden === 'modificado' ? tocadoDe(b).localeCompare(tocadoDe(a)) : (b.fecha || '').localeCompare(a.fecha || ''));
@@ -1892,8 +1900,10 @@ function empezarOrden(ids = recursos.filter(enBandeja).sort(ordenDeLista).map((r
 }
 
 function pintarOrdenar() {
-  if (!orden) { estado.nodo = 'bandeja'; return pintarLista(); } // la página se recargó: no hay ronda que seguir
+  if (!orden) { estado.nodo = 'bandeja'; return pintarLista(); } // no hay ronda que seguir
+  if (!datosCargados) return; // sin los recursos todavía, todo parecería eliminado
   const r = actualDeOrden(orden, porId, enBandeja);
+  recordarOrden();
   const total = orden.cola.length;
   const cabecera = h('div', { class: 'cabecera' }, h('h1', {}, 'Ordenar la Bandeja'),
     h('span', { class: 'tenue', 'data-progreso': '' }, r ? `${orden.i + 1} de ${total}` : `${total} de ${total}`));
@@ -2269,9 +2279,10 @@ $('nuevo-tema').addEventListener('click', intentar(async () => {
 
 // ---------- Cambios hechos por fuera (G-24, ADR 0020) ----------
 
-// La página pregunta al servidor cada 1,5 s si otro programa cambió algún archivo. Si cambió el recurso abierto y sus
-// notas tienen algo sin guardar, no se repinta: se avisa y el usuario decide.
-const CADA_CUANTO = 1500;
+// La página pregunta al servidor cada 10 s si otro programa cambió algún archivo (G-52), y además al volver a ella
+// (G-45). Si cambió el recurso abierto y sus notas tienen algo sin guardar, no se repinta: se avisa y el usuario decide.
+const CADA_CUANTO = 10000;
+let datosCargados = false; // G-53: la ronda guardada no se mira antes de tener los recursos
 let versionDatos = null; // la versión del servidor con que se cargaron los datos; null si el servidor no vigila
 let entrada = { carpeta: null, rechazados: [] }; // G-23: la carpeta de entrada y lo que quedó en ella sin traer
 let notasEnEdicion = null; // { id, cuadro, original, porFuera, aviso, guardarNotas } mientras el detalle muestra el cuadro de las notas
@@ -2336,6 +2347,11 @@ const ACCIONES_PALETA = [
   { id: 'revisar-enlaces', nombre: 'Revisar enlaces', clave: 'rotos links comprobar', hacer: () => { irANodo('todos'); revisarEnlaces(); } },
   { id: 'marcador', nombre: 'Marcador para guardar páginas', clave: 'navegador favoritos capturar bookmarklet', hacer: () => mostrarMarcador() },
   { id: 'atajos', nombre: 'Ver los atajos de teclado', clave: 'ayuda teclas', hacer: () => mostrarAtajos() },
+  { id: 'ajustes', nombre: 'Ajustes: tema y búsqueda por significado', clave: 'configuracion preferencias oscuro claro ollama', hacer: () => abrirAjustes() },
+  { id: 'tema-claro', nombre: 'Tema claro', clave: 'ajustes colores', hacer: () => ponerTema('claro') },
+  { id: 'tema-oscuro', nombre: 'Tema oscuro', clave: 'ajustes colores noche', hacer: () => ponerTema('oscuro') },
+  { id: 'tema-sistema', nombre: 'Tema como el sistema', clave: 'ajustes colores', hacer: () => ponerTema('sistema') },
+  { id: 'significado', nombre: 'Encender o apagar la búsqueda por significado', clave: 'ajustes ollama semantica', hacer: intentar(() => cambiarSignificado(!semantica.activa)) },
 ];
 
 // Un tema o una decisión se abren en la lista; lo demás, en el detalle.
@@ -2402,6 +2418,50 @@ function mostrarAtajos() {
     h('p', { class: 'tenue' }, 'Los atajos de una letra no actúan mientras escribes en un cuadro de texto ni con un diálogo abierto.'),
     h('div', { class: 'acciones' }, h('button', { type: 'button', class: 'principal', onclick: cerrarDialogo }, 'Cerrar')));
 }
+
+// ---------- Ajustes: tema (G-54) y búsqueda por significado (G-51) ----------
+
+// El tema vive en el navegador (cada servidor, por su puerto, tiene el suyo); tema.js lo pone al cargar, antes de pintar.
+const TEMAS = { sistema: 'Como el sistema', claro: 'Claro', oscuro: 'Oscuro' };
+function temaElegido() { try { const t = localStorage.getItem('telarana.tema'); return Object.hasOwn(TEMAS, t) ? t : 'sistema'; } catch { return 'sistema'; } }
+function ponerTema(t) {
+  if (t === 'sistema') delete document.documentElement.dataset.tema; else document.documentElement.dataset.tema = t;
+  try { if (t === 'sistema') localStorage.removeItem('telarana.tema'); else localStorage.setItem('telarana.tema', t); } catch { /* sin almacenamiento: solo esta página */ }
+}
+
+// La búsqueda por significado se guarda en el servidor (_ajustes.json de la carpeta de datos): vale para todo navegador.
+function textoDeSignificado(s) {
+  if (!s.activa) return s.error ?? `Apagada. Al encenderla usa ${s.modelo ?? 'el modelo de Ollama'} en un Ollama de este computador; nada sale de él.`;
+  const preparados = typeof s.total === 'number' ? ` · ${s.indexados} de ${s.total} recursos preparados${s.calculando ? ', calculando el resto' : ''}` : '';
+  return `Encendida · ${s.modelo}${preparados}.${s.error ? ` ${s.error}` : ''}`;
+}
+async function cambiarSignificado(activa) {
+  semantica = await api('/api/semantica', 'POST', { activa });
+  if (!semantica.activa) { estado.porSignificado = false; Object.assign(significado, { q: null, pendiente: null, resultados: [], error: null }); }
+  avisar(semantica.activa ? 'Búsqueda por significado encendida.' : (semantica.error ? `No se encendió: ${semantica.error}` : 'Búsqueda por significado apagada.'), Boolean(semantica.error && !semantica.activa));
+  pintarLista();
+}
+
+function abrirAjustes() {
+  const fichaTema = (t) => h('button', { class: 'ficha', type: 'button', 'aria-pressed': String(temaElegido() === t), 'data-tema-opcion': t,
+    onclick: () => { ponerTema(t); abrirAjustes(); $('dialogo').querySelector(`[data-tema-opcion="${t}"]`)?.focus(); } }, TEMAS[t]);
+  const estadoSig = h('p', { class: semantica.error && !semantica.activa ? 'rota' : 'tenue', role: 'status', 'data-estado-significado': '' }, textoDeSignificado(semantica));
+  const boton = h('button', { type: 'button', class: semantica.activa ? '' : 'principal', 'data-cambiar-significado': '',
+    onclick: intentar(async () => { boton.disabled = true; try { await cambiarSignificado(!semantica.activa); } finally { if ($('dialogo').open) { abrirAjustes(); $('dialogo').querySelector('[data-cambiar-significado]')?.focus(); } } }) },
+  semantica.activa ? 'Apagar la búsqueda por significado' : 'Encender la búsqueda por significado');
+  abrirDialogo('Ajustes',
+    h('section', { class: 'ajuste', 'aria-labelledby': 'ajuste-tema' },
+      h('h3', { id: 'ajuste-tema' }, 'Tema'),
+      h('div', { class: 'filtros', role: 'group', 'aria-labelledby': 'ajuste-tema' }, ...Object.keys(TEMAS).map(fichaTema)),
+      h('p', { class: 'tenue' }, 'Se recuerda en este navegador.')),
+    h('section', { class: 'ajuste', 'aria-labelledby': 'ajuste-significado' },
+      h('h3', { id: 'ajuste-significado' }, 'Búsqueda por significado'),
+      estadoSig,
+      h('div', { class: 'linea' }, boton),
+      h('p', { class: 'tenue' }, 'Se recuerda en el servidor, para esta carpeta de datos. Encendida, el buscador muestra la ficha «Por significado».')),
+    h('div', { class: 'acciones' }, h('button', { type: 'button', class: 'principal', onclick: cerrarDialogo }, 'Cerrar')));
+}
+$('ajustes').addEventListener('click', () => abrirAjustes());
 
 const HACER_CON_TECLA = {
   // Con otro diálogo abierto (un formulario a medio llenar) no hace nada; con la paleta abierta, la cierra.
@@ -2508,6 +2568,7 @@ async function cargarTodo() {
   if (esquema.errores.tipos) avisar(esquema.errores.tipos, true);
   if (estado.nodo === 'telarana' && !porId.has(estado.grafo?.centro)) estado.nodo = 'bandeja';
   for (const id of [...marcados]) if (!porId.has(id)) marcados.delete(id);
+  datosCargados = true;
   pintar();
 }
 
