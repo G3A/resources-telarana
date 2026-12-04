@@ -316,7 +316,7 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre de la sesión del 2026-12-04. El historial está en `git log --oneline`; el último commit es `G-45` (despliegue con docker compose), que también pone al día este plan. El árbol de trabajo queda limpio, en `main`. **Los servidores ya no se abren en consolas:** corren en Docker (`scripts\levantar.cmd`), `telarana-mio` en el 4173 y `telarana-ejemplo` en el 4174.
+Estado al cierre de la sesión del 2026-12-04. El historial está en `git log --oneline`; los últimos commits son `G-45` (despliegue con docker compose) y `G8` (el arnés del agente en el vault, [ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md)), más el que pone al día este plan. El árbol de trabajo queda limpio, en `main`. **Los servidores ya no se abren en consolas:** corren en Docker (`scripts\levantar.cmd`), `telarana-mio` en el 4173 y `telarana-ejemplo` en el 4174.
 
 **Lo siguiente es G8, el arnés del agente** ([ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md), decidido el 2026-12-04 a partir del paper *Harness²*): el arnés vive en el vault de ejemplo, con la forma de cualquier otro dato. G-46 (el arnés base en «08 · Arnés») y G-47 (`arnes.mjs` y las métricas de cada corrida) se pueden construir ya; el piloto G-48 espera que el usuario elija tres historias y un tope de tokens. La propuesta está en [`propuesta-arnes-recursivo.md`](propuesta-arnes-recursivo.md).
 
@@ -324,11 +324,11 @@ Antes de G8 no quedaban decisiones abiertas ni historias que se pudieran constru
 
 **Para arrancar una sesión nueva**, basta con pedir:
 
-> Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md`. Pregúntame cómo me fue con lo pendiente del usuario (el marcador, Ollama y el uso diario), anota en el backlog lo que falló y arréglalo, y revisa conmigo las decisiones que se tomaron sin preguntar.
+> Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md`. Pregúntame cómo me fue con lo pendiente del usuario (el marcador, Ollama y el uso diario), anota en el backlog lo que falló y arréglalo, y revisa conmigo las decisiones que se tomaron sin preguntar. Después sigue con G8, empezando por G-46.
 
 Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
-**Cifras:** 310 pruebas con `node --test`, todas pasan. `node salud.mjs ejemplos/proyecto-desde-cero` no encuentra nada (170 recursos). 282 de 282 comprobaciones en Edge con `pruebas/interfaz/verificar.js` (última corrida: 2026-12-04, con G-45) y 11 de 11 con `significado.js`, cada una en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual.
+**Cifras:** 310 pruebas con `node --test`, todas pasan. `node salud.mjs ejemplos/proyecto-desde-cero` no encuentra nada (181 recursos). 282 de 282 comprobaciones en Edge con `pruebas/interfaz/verificar.js` (última corrida: 2026-12-04, con G-45) y 11 de 11 con `significado.js`, cada una en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual.
 
 **Hechas en la versión 2:** G-01, G-02, G-04 a G-13, G-15 a G-37, G-39 a G-41 y G-43 a G-45. Descartadas: G-14 y G-42. Pendientes: G-03, G-38 y G-46 a G-50.
 
@@ -337,6 +337,7 @@ Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada 
 | Historia | Qué agregó | ADR | Commit |
 |---|---|---|---|
 | G-45 | `Dockerfile` y `docker-compose.yml`: tu vault en el 4173 y el de ejemplo en el 4174, publicados solo en `127.0.0.1`, con Ollama compartido. Sondeo para ver lo editado desde Windows, cerrojo por carpeta, carpeta exigida, Ollama del compose aceptado como local y `scripts\levantar.cmd` | [0029](adr/0029-despliegue-con-docker-compose.md) | el de G-45 |
+| G8 (decisión) | Propuesta basada en el paper *Harness²* (arXiv:2610.14224) y la decisión, tomada en Futuros del vault de ejemplo: el arnés del agente vive en el vault con la forma de cualquier otro dato (homoiconicidad). Enmienda la D-07. Historias G-46 a G-50 en el backlog; sin código todavía | [0030](adr/0030-arnes-homoiconico-en-el-vault.md) | `c13d306` |
 
 **Hecho en la sesión del 2026-12-03:**
 
