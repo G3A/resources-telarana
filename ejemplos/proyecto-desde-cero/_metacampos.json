@@ -22,5 +22,40 @@
   },
   "semana": {
     "tipo": "numero"
+  },
+  "componente": {
+    "tipo": "lista",
+    "valores": [
+      "prompt",
+      "guarda",
+      "skill",
+      "guía",
+      "script",
+      "subagente",
+      "hook"
+    ]
+  },
+  "alcance": {
+    "tipo": "lista",
+    "valores": [
+      "referencia",
+      "invariante",
+      "dominio"
+    ]
+  },
+  "pruebas_verdes": {
+    "tipo": "numero"
+  },
+  "fallas": {
+    "tipo": "numero"
+  },
+  "vueltas": {
+    "tipo": "numero"
+  },
+  "minutos": {
+    "tipo": "numero"
+  },
+  "tokens": {
+    "tipo": "numero"
   }
 }

@@ -319,19 +319,19 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 Estado al cierre de la segunda sesión del 2026-12-04. El historial está en `git log --oneline`; el último commit es el de G-51 a G-54 (los ajustes pedidos al revisar las decisiones), que también pone al día este plan. El árbol de trabajo queda limpio, en `main`. **Los servidores ya no se abren en consolas:** corren en Docker (`scripts\levantar.cmd`), `telarana-mio` en el 4173 y `telarana-ejemplo` en el 4174.
 
-**Lo siguiente es G8, el arnés del agente** (la sesión del 2026-12-04 en la tarde revisó las decisiones con el usuario e hizo G-51 a G-54, y no alcanzó a empezar G-46) ([ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md), decidido el 2026-12-04 a partir del paper *Harness²*): el arnés vive en el vault de ejemplo, con la forma de cualquier otro dato. G-46 (el arnés base en «08 · Arnés») y G-47 (`arnes.mjs` y las métricas de cada corrida) se pueden construir ya; el piloto G-48 espera que el usuario elija tres historias y un tope de tokens. La propuesta está en [`propuesta-arnes-recursivo.md`](propuesta-arnes-recursivo.md).
+**Lo siguiente es G8, el arnés del agente** (la sesión del 2026-12-04 en la tarde revisó las decisiones con el usuario, hizo G-51 a G-54 y G-46: el arnés base ya está en el vault) ([ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md), decidido el 2026-12-04 a partir del paper *Harness²*): el arnés vive en el vault de ejemplo, con la forma de cualquier otro dato. G-46 (el arnés base en «08 · Arnés») está hecho; G-47 (`arnes.mjs` y las métricas de cada corrida) se puede construir ya; el piloto G-48 espera que el usuario elija tres historias y un tope de tokens. La propuesta está en [`propuesta-arnes-recursivo.md`](propuesta-arnes-recursivo.md).
 
 Antes de G8 no quedaban decisiones abiertas ni historias que se pudieran construir sin el usuario. Las decisiones de la versión 2 se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)) y se construyó lo que destrababan. Quedan G-03 y G-38, las dos en manos del usuario (abajo).
 
 **Para arrancar una sesión nueva**, basta con pedir:
 
-> Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md`. Pregúntame cómo me fue con lo pendiente del usuario (Docker, el marcador y los ajustes nuevos), anota en el backlog lo que falló y arréglalo. Después sigue con G8, empezando por G-46.
+> Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md`. Pregúntame cómo me fue con lo pendiente del usuario (Docker, el marcador y los ajustes nuevos), anota en el backlog lo que falló y arréglalo. Después sigue con G8, por G-47.
 
 Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
-**Cifras:** 315 pruebas con `node --test`, todas pasan (en una de seis corridas falló una prueba que no se alcanzó a identificar: las nuevas pasaron 10 de 10 solas; si vuelve a pasar, anotar cuál). `node salud.mjs ejemplos/proyecto-desde-cero` no encuentra nada (181 recursos). 292 de 292 comprobaciones en Edge con `pruebas/interfaz/verificar.js` (última corrida: 2026-12-04, con G-51 a G-54) y 20 de 20 con `significado.js`, cada una en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual.
+**Cifras:** 315 pruebas con `node --test`, todas pasan (en una de seis corridas falló una prueba que no se alcanzó a identificar: las nuevas pasaron 10 de 10 solas; si vuelve a pasar, anotar cuál). `node salud.mjs ejemplos/proyecto-desde-cero` no encuentra nada (195 recursos). 292 de 292 comprobaciones en Edge con `pruebas/interfaz/verificar.js` (última corrida: 2026-12-04, con G-51 a G-54) y 20 de 20 con `significado.js`, cada una en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual.
 
-**Hechas en la versión 2:** G-01, G-02, G-04 a G-13, G-15 a G-37, G-39 a G-41, G-43 a G-45 y G-51 a G-54. Descartadas: G-14 y G-42. Pendientes: G-03, G-38 y G-46 a G-50.
+**Hechas en la versión 2:** G-01, G-02, G-04 a G-13, G-15 a G-37, G-39 a G-41, G-43 a G-46 y G-51 a G-54. Descartadas: G-14 y G-42. Pendientes: G-03, G-38 y G-47 a G-50.
 
 **Hecho en la última sesión (2026-12-04, en la tarde):** el usuario revisó una por una las 18 decisiones tomadas sin preguntar (G-20 a G-43). Confirmó 14 y pidió cambiar 4, que se hicieron:
 
@@ -342,7 +342,7 @@ Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada 
 | G-53 | La ronda «Ordenar de a uno» sobrevive a recargar la página | — |
 | G-54 | «Ajustes» elige el tema: «Como el sistema», «Claro» u «Oscuro» | [0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md) |
 
-También se marcó como archivada la pantalla 3 (Telaraña) del lienzo de diseño. Docker y el marcador quedaron sin probar por el usuario.
+Después se hizo **G-46**: el tema «08 · Arnés» del vault, con su arnés base, la biblioteca (tres lecciones pospuestas) y las plantillas, sin código nuevo. También se marcó como archivada la pantalla 3 (Telaraña) del lienzo de diseño. Docker y el marcador quedaron sin probar por el usuario.
 
 **Hecho en la sesión anterior (2026-12-04, en la mañana):**
 

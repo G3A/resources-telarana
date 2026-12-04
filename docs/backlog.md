@@ -1317,7 +1317,7 @@ Pedida por el usuario el 2026-12-04: la infraestructura como código, todo en un
 
 Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:2610.14224): el arnés que mejora a Telaraña vive en el vault de ejemplo, con la forma de cualquier otro dato (homoiconicidad). El detalle está en la [propuesta](propuesta-arnes-recursivo.md). G-46 y G-47 valen por sí solas; G-49 y G-50 se hacen solo si el piloto de G-48 cumple su criterio.
 
-#### G-46 · El arnés base dentro del vault — `Pendiente` · A · Arquitectura de información
+#### G-46 · El arnés base dentro del vault — `Hecha` · A · Arquitectura de información
 
 1. *Dado* el vault de ejemplo, *entonces* tiene el tema «08 · Arnés» con los subtemas «Arnés base» y «Biblioteca», cada uno con descripción, y «Empieza aquí» y «Estado y próximos pasos» los nombran.
 2. *Dado* `_metacampos.json`, *entonces* `componente` (prompt, guarda, skill, guía, script, subagente, hook) y `alcance` (referencia, invariante, dominio) son listas, y `pruebas_verdes`, `fallas`, `vueltas`, `minutos` y `tokens` son números.
@@ -1325,6 +1325,16 @@ Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:261
 4. *Dado* las tres lecciones de la memoria del agente (vault vivo, curl sin UTF-8, heredoc que pierde barras), *entonces* están en «Biblioteca» como `pospuesta`, hasta tener una corrida que las respalde.
 5. *Dado* el tema «Plantillas», *entonces* tiene «Corrida», «Lección» y «Decisión de arnés».
 6. Todo se crea por la API del servidor del 4174, y `node salud.mjs ejemplos/proyecto-desde-cero` sale sano.
+
+**Hecho el 2026-12-04**, con el [ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md), sin código nuevo: 14 recursos creados por la API del 4174 con un script de un solo uso (el servidor corrió con `node servidor.mjs`, porque Docker no estaba arriba).
+
+- **Temas:** «08 · Arnés», con «Arnés base» y «Biblioteca», cada uno con su descripción. El vault no tenía «Plantillas»: se creó en la raíz.
+- **Arnés base:** «Definición de «hecho»» y «Cómo se prueba» (`componente: guía`), «Nunca contra datos/» y «Markdown propio, sin dependencias» (`guarda`), todos `vigente`.
+- **Biblioteca:** las tres lecciones de la memoria, con «Cuándo aplica», «Lección» y «Evidencia», `pospuesta` y revisión el 2027-01-04. Sin preguntar: el vault vivo es `dominio`; curl y heredoc, `invariante` (pasan en cualquier tarea).
+- **Plantillas:** «Corrida», «Lección» y «Decisión de arnés».
+- **`_metacampos.json`:** `componente` y `alcance` (listas); `pruebas_verdes`, `fallas`, `vueltas`, `minutos` y `tokens` (números).
+- «Empieza aquí» suma el paso 8 («08 · Arnés») y «Estado y próximos pasos», el punto 4 de «Qué sigue». Los dos decían «siete ADR» y ya eran ocho: se corrigió.
+- **Comprobado:** `node salud.mjs ejemplos/proyecto-desde-cero` sano con 195 recursos; `node --test` 315 de 315.
 
 #### G-47 · Cargar el arnés y medir cada corrida — `Pendiente` · A · DevOps
 
