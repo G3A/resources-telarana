@@ -55,16 +55,29 @@ test('G-45.1 sin sondeo y con fs.watch mudo no se ve nada: por eso hace falta en
   } finally { await s.terminar(); }
 });
 
-test('G-45.1 sin una página que pregunte, el sondeo descansa; al volver la página, barre enseguida', async () => {
-  const s = await arrancar(ejemplo(), { sondeo: 200, sinAvisos: true });
+// Decisión del usuario (2026-12-04): mientras se mira la página no se barre; se barre cuando la página vuelve.
+test('G-45.1 la consulta normal no barre; la de una página que vuelve (revisar=1) barre y responde con lo cambiado', async () => {
+  const s = await arrancar(ejemplo(), { sondeo: 60_000, sinAvisos: true });
   try {
-    await pausa(300); // el primer barrido, al arrancar
-    await s.escribir('suelto (3).md', (await s.leer('suelto (3).md')).replace('Algo que escribí.', 'Con nadie mirando.'));
-    await pausa(900);
-    assert.ok(!(await s.pedir('/api/recursos/r3')).datos.cuerpo.includes('Con nadie mirando.'), 'sin página no barrió (uno por minuto)');
-    const v = (await s.pedir('/api/cambios')).datos.version; // vuelve la página
-    const c = await hasta(async () => { const x = (await s.pedir(`/api/cambios?desde=${v}`)).datos; return x.cambiados?.length ? x : null; }, 1000);
-    assert.deepEqual(c?.cambiados, ['r3'], 'al volver la página se vio en menos de 1 s');
+    const v = (await s.pedir('/api/cambios')).datos.version;
+    await s.escribir('suelto (3).md', (await s.leer('suelto (3).md')).replace('Algo que escribí.', 'Guardado en VS Code.'));
+    await pausa(700);
+    assert.deepEqual((await s.pedir(`/api/cambios?desde=${v}`)).datos.cambiados, [], 'la consulta de cada 1,5 s no barre');
+    const c = (await s.pedir(`/api/cambios?desde=${v}&revisar=1`)).datos; // la página recupera el foco
+    assert.deepEqual(c.cambiados, ['r3'], 'en la misma respuesta');
+    assert.ok((await s.pedir('/api/recursos/r3')).datos.cuerpo.includes('Guardado en VS Code.'));
+    // Foco y visibilidad llegan juntos: el segundo aviso no vuelve a barrer, pero ve lo del primero.
+    await s.escribir('suelto (3).md', (await s.leer('suelto (3).md')).replace('Guardado en VS Code.', 'Otra vez.'));
+    assert.deepEqual((await s.pedir(`/api/cambios?desde=${c.version}&revisar=1`)).datos.cambiados, [], 'menos de 0,5 s después no barre');
+  } finally { await s.terminar(); }
+});
+
+test('G-45.1 sin sondeo, revisar=1 no hace nada distinto: fs.watch ya avisa', async () => {
+  const s = await arrancar(ejemplo());
+  try {
+    const r = await s.pedir('/api/cambios?revisar=1');
+    assert.equal(r.estado, 200);
+    assert.equal(typeof r.datos.version, 'number');
   } finally { await s.terminar(); }
 });
 

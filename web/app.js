@@ -2456,24 +2456,37 @@ async function alCambiarPorFuera(c) {
   await intentar(pintarDetalle)();
 }
 
+// Pregunta por los cambios y los aplica. Con «revisar» (G-45), el servidor en Docker revisa antes la carpeta: lo
+// guardado desde Windows no le avisa solo. Dos consultas no se cruzan: la segunda espera a la primera.
+let consulta = Promise.resolve();
+function consultarCambios(revisar = false) {
+  consulta = consulta.then(async () => {
+    if (versionDatos === null) return;
+    const c = await api(`/api/cambios?desde=${versionDatos}${revisar ? '&revisar=1' : ''}`);
+    const cambioEntrada = Array.isArray(c.entrada) && JSON.stringify(c.entrada) !== JSON.stringify(entrada.rechazados);
+    if (cambioEntrada) entrada.rechazados = c.entrada;
+    if (c.todo || c.cambiados?.length || c.eliminados?.length) await alCambiarPorFuera(c);
+    else if (cambioEntrada && ['bandeja', 'hoy'].includes(estado.nodo)) pintarLista();
+    else if (typeof c.version === 'number') versionDatos = Math.max(versionDatos, c.version);
+  }).catch(() => { /* servidor detenido o reiniciándose: se vuelve a intentar */ });
+  return consulta;
+}
+
 async function vigilarCambios() {
-  try {
-    if (versionDatos !== null && !document.hidden) {
-      const c = await api(`/api/cambios?desde=${versionDatos}`);
-      const cambioEntrada = Array.isArray(c.entrada) && JSON.stringify(c.entrada) !== JSON.stringify(entrada.rechazados);
-      if (cambioEntrada) entrada.rechazados = c.entrada;
-      if (c.todo || c.cambiados?.length || c.eliminados?.length) await alCambiarPorFuera(c);
-      else if (cambioEntrada && ['bandeja', 'hoy'].includes(estado.nodo)) pintarLista();
-      else if (typeof c.version === 'number') versionDatos = Math.max(versionDatos, c.version);
-    }
-  } catch { /* servidor detenido o reiniciándose: se vuelve a intentar */ }
+  if (!document.hidden) await consultarCambios();
   setTimeout(vigilarCambios, CADA_CUANTO);
 }
+
+// G-45: al volver a la página (vuelve el foco a la ventana, por ejemplo desde VS Code, o la pestaña se vuelve a ver),
+// se pide revisar la carpeta. Foco y visibilidad suelen llegar juntos: el servidor barre una sola vez.
+window.addEventListener('focus', () => consultarCambios(true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) consultarCambios(true); });
 
 async function cargarTodo() {
   // La versión se pide antes que los datos: un cambio que llegue entre medio se vuelve a ver en la próxima consulta.
   // Un servidor sin G-24 (sin reiniciar) no conoce /api/cambios: la página sigue sin vigilar, como antes.
-  const cambios = await api('/api/cambios').catch(() => ({}));
+  // «revisar=1» (G-45): en Docker, el servidor revisa la carpeta antes de responder, así lo guardado desde Windows entra.
+  const cambios = await api('/api/cambios?revisar=1').catch(() => ({}));
   versionDatos = cambios.version ?? null;
   if (Array.isArray(cambios.entrada)) entrada = { carpeta: entrada.carpeta ?? (await api('/api/entrada').catch(() => ({}))).carpeta ?? null, rechazados: cambios.entrada };
   // Un servidor que aún no tiene G-20 (sin reiniciar) no conoce /api/esquema: se sigue sin tipos ni vistas.

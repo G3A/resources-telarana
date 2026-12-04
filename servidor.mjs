@@ -156,9 +156,9 @@ let version = 0, olvidadoHasta = 0, vigila = false;
 let registro = []; // [{ version, id }]
 const porFuera = new Map(); // id → versión de su último cambio externo
 const MAX_REGISTRO = 1000;
-// G-45: el sondeo barre rápido solo mientras una página pregunta por cambios (lo hace cada 1,5 s y solo si está a la
-// vista). «alConsultarCambios» lo fija iniciar() cuando hay sondeo.
-let alConsultarCambios = () => {};
+// G-45: con sondeo, una página que vuelve pide /api/cambios?revisar=1 y se barre la carpeta antes de responderle.
+// «alConsultarCambios» lo fija iniciar(); sin sondeo no hace nada (fs.watch ya avisa).
+let alConsultarCambios = () => null;
 
 // Lee un archivo de recursos/ con su fecha y tamaño. Si coinciden con la huella previa, no lo vuelve a leer.
 // Devuelve null si el archivo no existe.
@@ -1312,7 +1312,10 @@ async function atender(req, res) {
   const deFuturos = { '/api/futuros/descartar': descartar, '/api/futuros/reabrir': reabrir, '/api/futuros/elegir': elegir, '/api/futuros/quitar-eleccion': quitarEleccion };
   if (Object.hasOwn(deFuturos, ruta) && req.method === 'POST') return json(res, 200, resumen(await deFuturos[ruta](await leerJson(req))));
   if (ruta === '/api/relaciones/quitar' && req.method === 'POST') return json(res, 200, resumen(await quitarRelacion(await leerJson(req))));
-  if (ruta === '/api/cambios' && req.method === 'GET') { alConsultarCambios(); return json(res, 200, cambiosDesde(url.searchParams.get('desde'))); }
+  if (ruta === '/api/cambios' && req.method === 'GET') {
+    if (url.searchParams.get('revisar') === '1') await alConsultarCambios(); // G-45: la página volvió, se barre antes de responder
+    return json(res, 200, cambiosDesde(url.searchParams.get('desde')));
+  }
   if (ruta === '/api/entrada' && req.method === 'GET') return json(res, 200, estadoEntrada());
   if (ruta === '/api/semantica' && req.method === 'GET') return json(res, 200, semantica ? semantica.informe() : { activa: false });
   if (ruta === '/api/semantica/buscar' && req.method === 'GET') {
@@ -1574,22 +1577,21 @@ async function arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces
   // G-45: el sondeo no reemplaza a fs.watch, lo acompaña. Dentro del contenedor, fs.watch ve lo que se edita ahí; el
   // sondeo ve lo que se guarda desde Windows. Revisar todo cuesta un stat por archivo: lo que no cambió de fecha ni
   // de tamaño no se lee (leerConHuella), y lo escrito por la propia aplicación no cuenta (huellas).
-  // Un barrido de 680 archivos montados cuesta unos 0,2 s de CPU: cada «cadaSondeo» ms solo mientras una página
-  // pregunta por cambios; sin nadie mirando, uno por minuto. Al volver una página, se barre enseguida.
-  let ultimaConsulta = 0, ultimoBarrido = 0;
+  // Un barrido de 680 archivos montados cuesta unos 0,2 s de CPU. Decisión del usuario (2026-12-04): no barrer mientras
+  // se mira la página, sino cuando la página vuelve (recupera el foco, se vuelve a ver o se recarga): pide
+  // /api/cambios?revisar=1, que espera el barrido y responde con lo cambiado. Además, uno cada «cadaSondeo» ms (en
+  // Docker, uno por minuto), para lo que no pasa por la página. El marcador (G-22) avisa si la dirección ya existe:
+  // ve lo guardado desde Windows hasta un minuto después.
+  let ultimoBarrido = 0;
   const barrer = () => {
     ultimoBarrido = Date.now();
-    revisarTodo = true;
-    espera ??= setTimeout(revisar, 0);
     programarEntrada(null, 0);
+    return enCola(() => sincronizar(null));
   };
-  const SIN_PAGINA = 10_000, EN_REPOSO = 60_000;
-  const sondear = cadaSondeo ? setInterval(() => {
-    const ahora = Date.now();
-    if (ahora - ultimaConsulta < SIN_PAGINA || ahora - ultimoBarrido >= EN_REPOSO) barrer();
-  }, cadaSondeo) : null;
+  const sondear = cadaSondeo ? setInterval(() => { if (Date.now() - ultimoBarrido >= cadaSondeo * 0.9) barrer().catch((e) => console.error('No se pudieron leer los cambios hechos por fuera:', e.message)); }, cadaSondeo) : null;
   sondear?.unref();
-  alConsultarCambios = sondear ? () => { const antes = ultimaConsulta; ultimaConsulta = Date.now(); if (ultimaConsulta - antes >= SIN_PAGINA && ultimaConsulta - ultimoBarrido >= cadaSondeo) barrer(); } : () => {};
+  // Una página que vuelve dispara dos avisos seguidos (foco y visibilidad): el segundo no barre otra vez.
+  alConsultarCambios = sondear ? () => (Date.now() - ultimoBarrido < 500 ? null : barrer()) : () => null;
   if (sondear) vigila = true;
   programarEntrada(null, 0);
   // TELARANA_MODELO cambia el modelo de Ollama (por defecto embeddinggemma, ADR 0027); con otro, la caché se recalcula.
@@ -1622,7 +1624,7 @@ async function arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces
   PUERTO = servidor.address().port;
   return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, semantica: conSignificado?.informe() ?? { activa: false },
     soltarYa: cerrojo.soltarYa, // para Ctrl+C y «docker stop»: suelta el cerrojo sin esperar a nada
-    cerrar: async () => { await conSignificado?.cerrar(); await new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); clearInterval(sondear); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }); await cerrojo.soltar(); } };
+    cerrar: async () => { alConsultarCambios = () => null; await conSignificado?.cerrar(); await new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); clearInterval(sondear); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }); await cerrojo.soltar(); } };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -21,11 +21,12 @@ Lo que se midió antes de decidir, en Docker Desktop 28.1 con WSL 2 y una carpet
 - **Una imagen y tres servicios.** La imagen `telarana:local` (`node:24-alpine`, solo el código, sin dependencias, como pide el [ADR 0002](0002-sin-framework-ni-dependencias.md)) corre dos veces: `telarana-mio` con `./datos` en el 4173 y `telarana-ejemplo` con `./ejemplos/proyecto-desde-cero` en el 4174. El tercer servicio es `ollama`, con el volumen `telarana-ollama` de antes declarado como externo. El proyecto se llama `telarana`.
 - **Los datos se montan desde el disco (bind mount), no van en un volumen.** Siguen en su carpeta, fuera de git (D-05), editables desde Windows, y `respaldo.mjs` y los demás scripts siguen funcionando igual. El montaje lleva `create_host_path: false`, y el servidor, `TELARANA_EXIGIR_DATOS=1`: con una ruta mal escrita, el servidor no arranca en lugar de abrir un vault vacío.
 - **Se mantiene la seguridad del ADR 0008.** Dentro del contenedor, el servidor escucha en `TELARANA_ESCUCHAR=0.0.0.0`, pero el compose publica cada puerto solo como `127.0.0.1:N:N`. El puerto es el mismo afuera, adentro y en `TELARANA_PUERTO`, así que el control de anfitrión no cambia y el marcador de G-22 sigue apuntando al mismo lugar. Sin la variable, el servidor escucha en `127.0.0.1`, como siempre.
-- **Lo editado por fuera se ve con un sondeo que acompaña a `fs.watch`.** Con `TELARANA_SONDEO=1000`, el servidor barre `recursos/` y `entrada/` por el mismo camino de G-24: lo que no cambió de fecha ni de tamaño no se lee, y lo que escribió la propia aplicación no cuenta. `fs.watch` sigue encendido para lo que se edita dentro del contenedor. Para que el barrido no gaste CPU todo el día:
-  - barre cada segundo solo mientras una página pregunta por cambios (lo hace cada 1,5 s, y solo si está a la vista);
-  - sin ninguna página, barre una vez por minuto;
-  - cuando una página vuelve, barre en el momento;
-  - lee los archivos de a 32 en paralelo.
+- **Lo editado desde Windows se ve cuando vuelves a la página** (decisión del usuario, 2026-12-04, al revisar G-45). El servidor barre `recursos/` y `entrada/` por el mismo camino de G-24: lo que no cambió de fecha ni de tamaño no se lee, y lo que escribió la propia aplicación no cuenta. Barre en tres momentos:
+  - **cuando la página vuelve**, es decir, cuando la ventana recupera el foco (por ejemplo, al volver desde VS Code, aunque estén lado a lado), cuando la pestaña se vuelve a ver o cuando la página se recarga. La página pide `/api/cambios?revisar=1`, y el servidor barre antes de responder, así que lo cambiado llega en esa misma respuesta. Foco y visibilidad suelen llegar juntos: el segundo aviso, si llega antes de 0,5 s, no vuelve a barrer;
+  - **una vez por minuto** (`TELARANA_SONDEO=60000`), para lo que no pasa por la página, como el aviso de dirección repetida del marcador (G-22);
+  - **mientras miras la página, no barre.** Con la primera versión de G-45 barría cada segundo: veía los cambios en 1 s, pero gastaba entre 17 % y 24 % de un núcleo. El usuario prefirió no gastar eso.
+
+  `fs.watch` sigue encendido: lo editado dentro del contenedor se ve mientras miras, como siempre. Cada barrido lee los archivos de a 32 en paralelo (0,33 s en lugar de 1,5 s para 678 archivos).
 - **Un solo servidor por carpeta.** El servidor deja `_servidor.lock` en la carpeta de datos con su equipo, su proceso y un contador que sube cada 10 s (`cerrojo.mjs`). Otro servidor que lo encuentra decide si el dueño sigue vivo:
   - **en el mismo equipo**, pregunta al sistema si el proceso existe;
   - **en otro equipo** (el contenedor frente a Windows), mira si el contador sube durante 15 s. Se compara el contador y no la fecha del archivo, porque el reloj de Docker Desktop se desfasa del de Windows después de suspender el equipo.
@@ -39,13 +40,12 @@ Lo que se midió antes de decidir, en Docker Desktop 28.1 con WSL 2 y una carpet
 
 - Un cambio en el código se toma con un doble clic en `levantar.cmd` y Ctrl+F5. Los servidores arrancan solos con Docker Desktop (`restart: unless-stopped`).
 - **Comprobado contra los contenedores:**
-  - lo creado, editado o borrado desde Windows se ve en 1 s o menos, en los dos vaults;
+  - en Edge, sobre el vault de ejemplo: un apunte creado desde Windows no aparece mientras se mira la página (3 s); al devolverle el foco aparece en 0,23 s, y al borrarlo desaparece en 0,26 s;
   - lo editado dentro del contenedor (`sed -i` por `docker compose exec`) se ve en menos de 1 s, y Windows lo lee con las tildes intactas;
-  - sin páginas abiertas, cada servidor gasta cerca de 0 % de CPU;
+  - con una página abierta y sin ella, cada servidor gasta cerca de 0 % de CPU;
   - con el contenedor andando, un `node servidor.mjs` en Windows sobre la misma carpeta se niega a arrancar a los 15 s y dice quién la tiene;
   - `docker compose stop` suelta el cerrojo.
-- **Con una página abierta, el servidor de `datos/` gasta entre un 17 % y un 24 % de un núcleo** en el barrido (medido con una página que pregunta cada 1,5 s). Si la carpeta crece mucho, se puede subir `TELARANA_SONDEO` a cambio de demora. El peor caso es el sondeo, más el barrido, más la espera de la página: con 1000 ms queda en unos 2,8 s, justo por debajo de los 3 s de G-24.
-- Al abrir la página tras un rato sin mirar, la primera lista puede traer lo de hasta un minuto atrás. La consulta siguiente, 1,5 s después, trae lo cambiado por fuera.
+- **En Docker, G-24 cambia para lo guardado desde Windows.** Con Edge en primer plano y sin tocarlo, lo que guardas desde Windows no aparece hasta que vuelves a la ventana o pasa el barrido del minuto. Es lo que eligió el usuario. Si molesta, se vuelve al barrido continuo de la primera versión.
 - `_servidor.lock` aparece en la carpeta de datos mientras un servidor la tiene abierta. Está en `.gitignore`, también para el vault de ejemplo.
 - Fuera de Docker no cambia nada: sin las variables nuevas, el servidor escucha en `127.0.0.1`, no sondea y no exige `recursos/`. Lo único nuevo para todos es el cerrojo.
-- En Linux, con el mismo compose, `fs.watch` ve los cambios del equipo sin sondeo. El sondeo queda como respaldo y no estorba. Puede hacer falta ajustar el usuario del contenedor (`node`, uid 1000) a quien sea dueño de la carpeta.
+- En Linux, con el mismo compose, `fs.watch` ve los cambios del equipo sin sondeo. Los barridos quedan como respaldo y no estorban. Puede hacer falta ajustar el usuario del contenedor (`node`, uid 1000) a quien sea dueño de la carpeta.

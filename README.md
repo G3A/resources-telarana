@@ -12,7 +12,7 @@ Con Docker Desktop, doble clic en `scripts\levantar.cmd`, o en una consola:
 docker compose up -d --build
 ```
 
-Quedan abiertos tu vault (`datos/`) en <http://127.0.0.1:4173> y el vault de ejemplo en <http://127.0.0.1:4174>, más Ollama para la búsqueda por significado ([ADR 0029](docs/adr/0029-despliegue-con-docker-compose.md)). Los datos no entran a la imagen: se montan desde su carpeta, así que puedes seguir editando los `.md` desde Windows (VS Code, el Bloc de notas) o desde dentro del contenedor, y la aplicación los muestra sola en un segundo. Los puertos se publican solo en `127.0.0.1`.
+Quedan abiertos tu vault (`datos/`) en <http://127.0.0.1:4173> y el vault de ejemplo en <http://127.0.0.1:4174>, más Ollama para la búsqueda por significado ([ADR 0029](docs/adr/0029-despliegue-con-docker-compose.md)). Los datos no entran a la imagen: se montan desde su carpeta, así que puedes seguir editando los `.md` desde Windows (VS Code, el Bloc de notas) o desde dentro del contenedor. Lo guardado desde Windows aparece cuando vuelves a la página (al darle el foco a Edge o recargar); lo editado dentro del contenedor, enseguida. Los puertos se publican solo en `127.0.0.1`.
 
 - Después de cambiar el código, vuelve a dar doble clic en `levantar.cmd` y recarga la página con Ctrl+F5.
 - Para detener todo, `scripts\levantar.cmd -Detener` o `docker compose down`. Los datos y los modelos de Ollama no se borran.
