@@ -1,6 +1,7 @@
 // Servidor local de Telaraña: sirve la interfaz y lee/escribe los recursos Markdown de datos/.
 // Uso: node servidor.mjs   → http://127.0.0.1:4173
 // Solo escucha en este computador y rechaza peticiones que no vengan de su propia página.
+// En Docker (G-45, ADR 0029) escucha en TELARANA_ESCUCHAR dentro del contenedor, publicado solo en 127.0.0.1.
 
 import http from 'node:http';
 import { watch } from 'node:fs';
@@ -17,6 +18,7 @@ import { crearDiario } from './operaciones.mjs';
 import { exportarDecision } from './web/exportar.js';
 import { comprobarEnlace, copiaDeLaPagina, revisarTodos, marcaDeRevision, MAX_TEXTO } from './enlaces.mjs';
 import { crearSemantica, textoDe } from './semantica.mjs';
+import { tomarCerrojo } from './cerrojo.mjs';
 import { nombreTipo } from './web/tipos.js';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
@@ -154,6 +156,9 @@ let version = 0, olvidadoHasta = 0, vigila = false;
 let registro = []; // [{ version, id }]
 const porFuera = new Map(); // id → versión de su último cambio externo
 const MAX_REGISTRO = 1000;
+// G-45: el sondeo barre rápido solo mientras una página pregunta por cambios (lo hace cada 1,5 s y solo si está a la
+// vista). «alConsultarCambios» lo fija iniciar() cuando hay sondeo.
+let alConsultarCambios = () => {};
 
 // Lee un archivo de recursos/ con su fecha y tamaño. Si coinciden con la huella previa, no lo vuelve a leer.
 // Devuelve null si el archivo no existe.
@@ -182,8 +187,15 @@ async function sincronizar(nombres = null) {
     : [...new Set([...(await readdir(DIR_RECURSOS).catch(() => [])).filter((f) => f.endsWith('.md')), ...huellas.keys()])];
   const idDeArchivo = new Map([...indice].map(([id, r]) => [r.archivoMd, id]));
   const tocados = new Set(), leidos = [];
+  // G-45: en una carpeta montada en Docker cada stat cuesta unos 2 ms; de a 32 a la vez, revisar 680 archivos baja
+  // de 1,5 s a 0,3 s. Solo se lee en paralelo: lo que cambia el índice sigue de a uno, en el orden de la lista.
+  const lecturas = new Map();
+  for (let i = 0; i < lista.length; i += 32) {
+    const grupo = lista.slice(i, i + 32);
+    (await Promise.all(grupo.map((n) => leerConHuella(n)))).forEach((leido, j) => lecturas.set(grupo[j], leido));
+  }
   for (const nombre of lista) {
-    const leido = await leerConHuella(nombre);
+    const leido = lecturas.get(nombre);
     if (leido?.igual) continue;
     if (!leido) { // se borró o se renombró por fuera
       huellas.delete(nombre);
@@ -1300,7 +1312,7 @@ async function atender(req, res) {
   const deFuturos = { '/api/futuros/descartar': descartar, '/api/futuros/reabrir': reabrir, '/api/futuros/elegir': elegir, '/api/futuros/quitar-eleccion': quitarEleccion };
   if (Object.hasOwn(deFuturos, ruta) && req.method === 'POST') return json(res, 200, resumen(await deFuturos[ruta](await leerJson(req))));
   if (ruta === '/api/relaciones/quitar' && req.method === 'POST') return json(res, 200, resumen(await quitarRelacion(await leerJson(req))));
-  if (ruta === '/api/cambios' && req.method === 'GET') return json(res, 200, cambiosDesde(url.searchParams.get('desde')));
+  if (ruta === '/api/cambios' && req.method === 'GET') { alConsultarCambios(); return json(res, 200, cambiosDesde(url.searchParams.get('desde'))); }
   if (ruta === '/api/entrada' && req.method === 'GET') return json(res, 200, estadoEntrada());
   if (ruta === '/api/semantica' && req.method === 'GET') return json(res, 200, semantica ? semantica.informe() : { activa: false });
   if (ruta === '/api/semantica/buscar' && req.method === 'GET') {
@@ -1463,8 +1475,39 @@ async function atender(req, res) {
 // «fallarAlEscribir» es solo para las pruebas: simula un error al escribir o mover ese archivo (G-05.3).
 // «enlaces» es solo para las pruebas: { comprobar, copia } reemplazan las consultas a internet de G-30.
 // «semantica» enciende la búsqueda por significado (G-41) con { url, modelo, pedir, cada }; sin ella, manda TELARANA_SEMANTICA=1.
-export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, enlaces, semantica: conSemantica } = {}) {
+// G-45 (ADR 0029), las tres apagadas por defecto, para Docker: «escuchar» (TELARANA_ESCUCHAR) es la dirección donde se
+// escucha; «sondeo» (TELARANA_SONDEO, en ms) revisa recursos/ y entrada/ cada tanto además de fs.watch, porque lo que
+// se guarda desde Windows en una carpeta montada no avisa dentro del contenedor; «exigirDatos» (TELARANA_EXIGIR_DATOS=1)
+// no arranca si la carpeta no tiene recursos/, para no abrir un vault vacío por una ruta mal escrita.
+// «latido» y «sinAvisos» son solo para las pruebas: cada cuánto se renueva el cerrojo de la carpeta (cerrojo.mjs), y
+// un fs.watch mudo, como el de una carpeta montada desde Windows.
+export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, enlaces, semantica: conSemantica, escuchar, sondeo, exigirDatos, latido, sinAvisos } = {}) {
   configurar(datos ?? process.env.TELARANA_DATOS ?? path.join(RAIZ, 'datos'));
+  const cadaSondeo = sondeo ?? sondeoDelEntorno();
+  if ((exigirDatos ?? process.env.TELARANA_EXIGIR_DATOS === '1') && !await existe(DIR_RECURSOS)) {
+    throw Object.assign(new Error(`La carpeta de datos ${DATOS} no tiene recursos/: revisa la ruta montada. No se arranca sobre una carpeta vacía.`), { code: 'ESINDATOS' });
+  }
+  // Un solo servidor por carpeta (G-45): se toma antes de recuperar operaciones a medias, que ya escribe.
+  const cerrojo = await tomarCerrojo(DATOS, latido ? { latido } : {});
+  try {
+    return await arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces, conSemantica, escuchar, cadaSondeo, cerrojo, sinAvisos });
+  } catch (e) {
+    await cerrojo.soltar();
+    throw e;
+  }
+}
+
+function sondeoDelEntorno() {
+  const texto = process.env.TELARANA_SONDEO;
+  if (texto === undefined || texto === '' || texto === '0') return 0;
+  const n = Number(texto);
+  if (Number.isInteger(n) && n >= 200) return n;
+  console.error(`TELARANA_SONDEO=«${texto}» no es un número de milisegundos (200 o más): no se sondea.`);
+  return 0;
+}
+
+async function arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces, conSemantica, escuchar, cadaSondeo, cerrojo, sinAvisos }) {
+  const vigilar = sinAvisos ? () => ({ on() {}, close() {} }) : watch;
   obtenerVista = vistaPrevia ?? obtenerVistaPrevia;
   comprobar = enlaces?.comprobar ?? comprobarEnlace;
   traerCopia = enlaces?.copia ?? copiaDeLaPagina;
@@ -1493,7 +1536,7 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, en
     enCola(() => sincronizar(nombres)).catch((e) => console.error('No se pudieron leer los cambios hechos por fuera:', e.message));
   };
   try {
-    vigilante = watch(DIR_RECURSOS, (_tipo, nombre) => {
+    vigilante = vigilar(DIR_RECURSOS, (_tipo, nombre) => {
       if (!nombre) revisarTodo = true;
       else if (String(nombre).endsWith('.md')) pendientes.add(String(nombre));
       else return;
@@ -1523,11 +1566,31 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, en
     }, ms);
   };
   try {
-    vigilanteEntrada = watch(DIR_ENTRADA, (_tipo, nombre) => programarEntrada(nombre ? String(nombre) : null));
+    vigilanteEntrada = vigilar(DIR_ENTRADA, (_tipo, nombre) => programarEntrada(nombre ? String(nombre) : null));
     vigilanteEntrada.on('error', (e) => console.error('Se dejó de vigilar la carpeta de entrada:', e.message));
   } catch (e) {
     console.error('No se pudo vigilar la carpeta de entrada:', e.message);
   }
+  // G-45: el sondeo no reemplaza a fs.watch, lo acompaña. Dentro del contenedor, fs.watch ve lo que se edita ahí; el
+  // sondeo ve lo que se guarda desde Windows. Revisar todo cuesta un stat por archivo: lo que no cambió de fecha ni
+  // de tamaño no se lee (leerConHuella), y lo escrito por la propia aplicación no cuenta (huellas).
+  // Un barrido de 680 archivos montados cuesta unos 0,2 s de CPU: cada «cadaSondeo» ms solo mientras una página
+  // pregunta por cambios; sin nadie mirando, uno por minuto. Al volver una página, se barre enseguida.
+  let ultimaConsulta = 0, ultimoBarrido = 0;
+  const barrer = () => {
+    ultimoBarrido = Date.now();
+    revisarTodo = true;
+    espera ??= setTimeout(revisar, 0);
+    programarEntrada(null, 0);
+  };
+  const SIN_PAGINA = 10_000, EN_REPOSO = 60_000;
+  const sondear = cadaSondeo ? setInterval(() => {
+    const ahora = Date.now();
+    if (ahora - ultimaConsulta < SIN_PAGINA || ahora - ultimoBarrido >= EN_REPOSO) barrer();
+  }, cadaSondeo) : null;
+  sondear?.unref();
+  alConsultarCambios = sondear ? () => { const antes = ultimaConsulta; ultimaConsulta = Date.now(); if (ultimaConsulta - antes >= SIN_PAGINA && ultimaConsulta - ultimoBarrido >= cadaSondeo) barrer(); } : () => {};
+  if (sondear) vigila = true;
   programarEntrada(null, 0);
   // TELARANA_MODELO cambia el modelo de Ollama (por defecto embeddinggemma, ADR 0027); con otro, la caché se recalcula.
   const encender = conSemantica ?? (process.env.TELARANA_SEMANTICA === '1' ? { url: process.env.TELARANA_OLLAMA || undefined, modelo: process.env.TELARANA_MODELO || undefined, ...minimoDelEntorno(),
@@ -1550,16 +1613,26 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, en
   });
   await new Promise((resolver, rechazar) => {
     servidor.once('error', rechazar);
-    servidor.listen(puerto ?? (Number(process.env.TELARANA_PUERTO) || 4173), '127.0.0.1', resolver);
+    servidor.listen(puerto ?? (Number(process.env.TELARANA_PUERTO) || 4173), escuchar ?? (process.env.TELARANA_ESCUCHAR || '127.0.0.1'), resolver);
+  }).catch(async (e) => {
+    cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); clearInterval(sondear); vigilante?.close(); vigilanteEntrada?.close();
+    await conSignificado?.cerrar();
+    throw e;
   });
   PUERTO = servidor.address().port;
   return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, semantica: conSignificado?.informe() ?? { activa: false },
-    cerrar: async () => { await conSignificado?.cerrar(); await new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }); } };
+    soltarYa: cerrojo.soltarYa, // para Ctrl+C y «docker stop»: suelta el cerrojo sin esperar a nada
+    cerrar: async () => { await conSignificado?.cerrar(); await new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); clearInterval(sondear); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }); await cerrojo.soltar(); } };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { recursos, omitidos, url, recuperadas: halladas, semantica: sem } = await iniciar();
+    const { recursos, omitidos, url, recuperadas: halladas, semantica: sem, soltarYa, cerrar } = await iniciar();
+    // Ctrl+C en la consola y «docker stop» (SIGTERM; en un contenedor, Node es el proceso 1 y no tiene manejador por
+    // defecto): se suelta el cerrojo para poder arrancar de nuevo enseguida.
+    const salir = () => { soltarYa(); cerrar().finally(() => process.exit(0)); setTimeout(() => process.exit(0), 2000).unref(); };
+    process.once('SIGINT', salir);
+    process.once('SIGTERM', salir);
     const local = (f) => { const d = new Date(f); const dos = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`; };
     for (const r of halladas) console.log(`Operación a medias${r.fecha ? ` del ${local(r.fecha)}` : ''}: ${r.mensaje}`);
     console.log(`Telaraña: ${recursos} recursos cargados${omitidos ? ` (${omitidos} archivos omitidos por id faltante o repetido)` : ''}.`);
@@ -1567,6 +1640,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     else if (sem.error) console.log(`Búsqueda por significado apagada: ${sem.error}`);
     console.log(`Abre ${url}  ·  Ctrl+C para detener`);
   } catch (e) {
+    if (e.code === 'ELOCKED' || e.code === 'ESINDATOS') { console.error(e.message); process.exit(1); }
     if (e.code !== 'EADDRINUSE') throw e;
     console.error('El puerto ya está en uso: probablemente Telaraña sigue abierta en otra ventana.');
     console.error('Detén ese servidor (Ctrl+C en su ventana) y vuelve a iniciar este.');

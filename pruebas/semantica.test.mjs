@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { direccionLocal, textoDe, consultaDe, documentoDe, minimoDe, parecido, MODELO, VISION, PROMPT_VISION } from '../semantica.mjs';
+import { direccionLocal, localesDelEntorno, textoDe, consultaDe, documentoDe, minimoDe, parecido, MODELO, VISION, PROMPT_VISION } from '../semantica.mjs';
 import { arrancar, ejemplo, PNG } from './ayuda.mjs';
 import { vectorDe } from './interfaz/ollama-de-prueba.mjs';
 
@@ -37,6 +37,15 @@ const existe = (ruta) => access(ruta).then(() => true, () => false);
 test('solo acepta un Ollama de este computador', () => {
   for (const ok of ['http://127.0.0.1:11434', 'http://localhost:11434/', 'http://[::1]:11434']) assert.ok(direccionLocal(ok).url, ok);
   for (const no of ['http://192.168.1.5:11434', 'http://ollama.example.com', 'https://127.0.0.1:11434', 'no es url']) assert.ok(direccionLocal(no).error, no);
+});
+
+test('G-45 el nombre del servicio de Ollama en el compose se acepta solo si TELARANA_OLLAMA_LOCALES lo nombra', () => {
+  assert.ok(direccionLocal('http://ollama:11434', []).error, 'sin nombrarlo, no');
+  assert.equal(direccionLocal('http://ollama:11434', localesDelEntorno('ollama')).url, 'http://ollama:11434');
+  // Un dominio o una IP no se vuelven locales por nombrarlos: lo que se nombra es un servicio del compose.
+  assert.deepEqual(localesDelEntorno('ollama, ollama.example.com, 192.168.1.5, Otro-Servicio, , localhost'), ['ollama', 'otro-servicio']);
+  assert.ok(direccionLocal('http://ollama.example.com:11434', localesDelEntorno('ollama.example.com')).error);
+  assert.ok(direccionLocal('http://192.168.1.5:11434', localesDelEntorno('192.168.1.5')).error);
 });
 
 test('el texto de un recurso y el prefijo de la consulta y del recurso según el modelo', () => {

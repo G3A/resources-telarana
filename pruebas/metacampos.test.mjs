@@ -111,7 +111,7 @@ test('sin archivos, el esquema está vacío y nada se escribe al leerlo', async 
   await con(async (s) => {
     const r = await s.pedir('/api/esquema');
     assert.deepEqual(r.datos, { tipos: {}, vistas: [], errores: {} });
-    assert.deepEqual((await s.listar('.')).filter((f) => f.startsWith('_')), []);
+    assert.deepEqual((await s.listar('.')).filter((f) => f.startsWith('_') && f !== '_servidor.lock'), []); // el cerrojo es del servidor abierto (G-45)
   });
 });
 

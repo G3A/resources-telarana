@@ -4,7 +4,24 @@ Aplicación local para tener en un solo lugar links, notas, imágenes y PDF, org
 
 El estado, la arquitectura y lo que falta están en el [plan](docs/plan.md). Este archivo solo dice cómo empezar.
 
-## Arrancar
+## Arrancar con Docker (recomendado)
+
+Con Docker Desktop, doble clic en `scripts\levantar.cmd`, o en una consola:
+
+```
+docker compose up -d --build
+```
+
+Quedan abiertos tu vault (`datos/`) en <http://127.0.0.1:4173> y el vault de ejemplo en <http://127.0.0.1:4174>, más Ollama para la búsqueda por significado ([ADR 0029](docs/adr/0029-despliegue-con-docker-compose.md)). Los datos no entran a la imagen: se montan desde su carpeta, así que puedes seguir editando los `.md` desde Windows (VS Code, el Bloc de notas) o desde dentro del contenedor, y la aplicación los muestra sola en un segundo. Los puertos se publican solo en `127.0.0.1`.
+
+- Después de cambiar el código, vuelve a dar doble clic en `levantar.cmd` y recarga la página con Ctrl+F5.
+- Para detener todo, `scripts\levantar.cmd -Detener` o `docker compose down`. Los datos y los modelos de Ollama no se borran.
+- Lo que dicen los servidores: `docker compose logs -f telarana-mio`.
+- La primera vez, el volumen de Ollama debe existir (`docker volume create telarana-ollama`) y tener los modelos: `docker compose exec ollama ollama pull embeddinggemma` y `docker compose exec ollama ollama pull qwen3-vl:4b-instruct`. Sin GPU, quita el bloque `deploy` del servicio `ollama`.
+
+Un solo servidor abre cada carpeta: si los contenedores están andando, un `node servidor.mjs` sobre `datos/` se niega a arrancar y dice quién la tiene.
+
+## Arrancar sin Docker
 
 Necesitas Node 20 o más. No hay que instalar nada: el proyecto no tiene dependencias ([ADR 0002](docs/adr/0002-sin-framework-ni-dependencias.md)).
 
@@ -31,7 +48,7 @@ ollama pull embeddinggemma
 $env:TELARANA_SEMANTICA="1"; node servidor.mjs
 ```
 
-Al buscar aparece la ficha «Por significado». Todo queda en el computador: el servidor solo habla con un Ollama en `127.0.0.1` (otro puerto: `TELARANA_OLLAMA="http://127.0.0.1:11500"`). Con Docker en lugar de instalar Ollama:
+Al buscar aparece la ficha «Por significado». Todo queda en el computador: el servidor solo habla con un Ollama en `127.0.0.1` (otro puerto: `TELARANA_OLLAMA="http://127.0.0.1:11500"`). Con el compose, esto ya viene configurado. Para usar Ollama en Docker sin el compose:
 
 ```
 docker run -d --name telarana-ollama --gpus all -v telarana-ollama:/root/.ollama -p 127.0.0.1:11436:11434 ollama/ollama
@@ -44,6 +61,8 @@ Sin GPU, quita `--gpus all`. El modelo por defecto es `embeddinggemma` (621 MB):
 ## Ver el vault de ejemplo
 
 `ejemplos/proyecto-desde-cero/` es esta misma aplicación llevada como proyecto de software: visión, historias, ADR como decisiones de Futuros, iteraciones, pruebas y trazabilidad. Es la mejor forma de ver la aplicación en uso.
+
+Con Docker ya está abierto en el 4174. Sin Docker:
 
 ```
 $env:TELARANA_DATOS="ejemplos\proyecto-desde-cero"; $env:TELARANA_PUERTO="4174"; node servidor.mjs

@@ -30,3 +30,4 @@
 | [0026](0026-decisiones-abiertas-de-la-version-2.md) | Decisiones abiertas de la versión 2: marcador con ventana que confirma, `docs/` aparte del vault, renombrar en la interfaz, plantillas de cuerpo, sin celular | Aceptada |
 | [0027](0027-busqueda-por-significado-con-ollama.md) | Búsqueda por significado como experimento: `embeddinggemma` en Ollama (antes `qwen3-embedding:0.6b`; cinco modelos comparados), local y apagada por defecto | Aceptada (experimento) |
 | [0028](0028-imagenes-descritas-por-un-modelo-de-vision.md) | Buscar imágenes por lo que se ve en ellas: `qwen3-vl:4b-instruct` las describe en el mismo Ollama local, y la descripción entra a la búsqueda por significado | Aceptada |
+| [0029](0029-despliegue-con-docker-compose.md) | Desplegar con docker compose: tu vault en el 4173 y el de ejemplo en el 4174, publicados solo en 127.0.0.1, con sondeo para ver lo editado desde Windows y un cerrojo por carpeta | Aceptada |

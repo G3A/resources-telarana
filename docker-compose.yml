@@ -1,0 +1,75 @@
+# G-45 · Telaraña en Docker (ADR 0029): tu vault en el 4173, el vault de ejemplo en el 4174 y Ollama para la
+# búsqueda por significado. Se levanta con scripts\levantar.cmd o con `docker compose up -d --build`.
+#
+# Reglas que revisa pruebas/docker.test.mjs:
+#   - todo puerto se publica como "127.0.0.1:N:N": nadie de la red llega al servidor (ADR 0008);
+#   - el puerto de afuera es el de adentro y el de TELARANA_PUERTO: el control de anfitrión acepta solo 127.0.0.1:<puerto>,
+#     y el marcador del navegador (G-22) sigue apuntando al mismo lugar;
+#   - cada carpeta se monta con create_host_path: false: si la ruta está mal, el contenedor no arranca, en vez de abrir
+#     un vault vacío.
+
+# El nombre de la carpeta lleva «ñ», que Compose no admite como nombre de proyecto.
+name: telarana
+
+x-telarana: &telarana
+  build: .
+  image: telarana:local
+  restart: unless-stopped
+  init: true
+  stop_grace_period: 10s
+
+services:
+  telarana-mio:
+    <<: *telarana
+    hostname: telarana-mio # así lo nombra el cerrojo si otro servidor intenta abrir la misma carpeta
+    environment:
+      TELARANA_PUERTO: "4173"
+      TELARANA_SEMANTICA: "1"
+      TELARANA_OLLAMA: http://ollama:11434
+      TELARANA_OLLAMA_LOCALES: ollama
+    ports:
+      - "127.0.0.1:4173:4173"
+    volumes:
+      - type: bind
+        source: ./datos
+        target: /datos
+        bind:
+          create_host_path: false
+
+  telarana-ejemplo:
+    <<: *telarana
+    hostname: telarana-ejemplo
+    environment:
+      TELARANA_PUERTO: "4174"
+      TELARANA_SEMANTICA: "1"
+      TELARANA_OLLAMA: http://ollama:11434
+      TELARANA_OLLAMA_LOCALES: ollama
+    ports:
+      - "127.0.0.1:4174:4174"
+    volumes:
+      - type: bind
+        source: ./ejemplos/proyecto-desde-cero
+        target: /datos
+        bind:
+          create_host_path: false
+
+  # Telaraña no espera a Ollama (sin depends_on): si no arranca o no hay GPU, la búsqueda por significado queda
+  # apagada y lo demás funciona igual.
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11436:11434"
+    volumes:
+      - telarana-ollama:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+volumes:
+  # El volumen del contenedor telarana-ollama de antes, con embeddinggemma y qwen3-vl ya descargados. Al ser
+  # externo, `docker compose down -v` no lo borra.
+  telarana-ollama:
+    external: true

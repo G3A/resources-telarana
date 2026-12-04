@@ -30,3 +30,7 @@ _entrada-procesada/
 # Caché de la búsqueda por significado (G-41): vectores que Ollama recalcula; también en el vault de ejemplo.
 _semantica.json
 _semantica.json.tmp
+
+# Cerrojo del servidor que tiene abierta la carpeta (G-45): estado de un proceso, también en el vault de ejemplo.
+_servidor.lock
+_servidor.lock.*.tmp

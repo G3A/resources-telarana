@@ -1255,7 +1255,54 @@ Con texto, EmbeddingGemma 2 bajaba de 9 a 6 de 10. Entre los modelos de visión,
 
 **Falta del usuario:**
 - Reiniciar el servidor con la búsqueda encendida. La primera vez describe las 48 imágenes de `datos/` en segundo plano (unas 2,4 horas con una GPU de 4 GB).
-- El contenedor `telarana-ollama` se detuvo solo una vez durante las pruebas: si `Ollama no responde`, `docker start telarana-ollama`.
+- El contenedor `telarana-ollama` se detuvo solo una vez durante las pruebas: si `Ollama no responde`, `docker start telarana-ollama`. *Desde G-45 ese contenedor no existe: Ollama es el servicio `ollama` del compose, con el mismo volumen.*
+
+#### G-45 · Desplegar con docker compose — `Hecha` · M · DevOps
+
+Pedida por el usuario el 2026-12-04: la infraestructura como código, todo en un `docker-compose.yml`, con su vault en un puerto y el de ejemplo en otro. Puso una condición: que no se pierda la edición desde Windows ni desde dentro del contenedor Linux.
+
+1. *Dado* `docker compose up -d --build`, *entonces* `datos/` se abre en <http://127.0.0.1:4173> y el vault de ejemplo en <http://127.0.0.1:4174>, cada uno en su contenedor y con Ollama compartido.
+2. *Dado* un `.md` creado, editado o borrado desde Windows, o desde dentro del contenedor, *cuando* la página está abierta, *entonces* se ve en menos de 3 s, como pide G-24.
+3. Ningún puerto queda abierto a la red: todos se publican solo en `127.0.0.1`, y el control de anfitrión del ADR 0008 sigue igual.
+4. *Dado* una ruta de datos mal escrita, *entonces* el contenedor no arranca, en vez de abrir un vault vacío.
+5. *Dado* un servidor que ya tiene abierta una carpeta, *cuando* otro intenta abrirla, sea en Windows o en un contenedor, *entonces* el segundo no arranca y dice quién la tiene.
+6. Fuera de Docker, sin las variables nuevas, todo funciona como antes.
+
+**Hecho el 2026-12-04**, con el [ADR 0029](adr/0029-despliegue-con-docker-compose.md). Antes de decidir se midió que lo guardado desde Windows en una carpeta montada da 0 avisos a `fs.watch` dentro del contenedor. Lo editado adentro sí avisa.
+
+- **`Dockerfile`, `.dockerignore`, `docker-compose.yml`:** la imagen `telarana:local` sobre `node:24-alpine`, con solo el código, y tres servicios: `telarana-mio`, `telarana-ejemplo` y `ollama`, este con el volumen `telarana-ollama` de antes, declarado externo. Las carpetas se montan desde el disco con `create_host_path: false`, y los puertos se publican como `127.0.0.1:N:N`.
+- **`servidor.mjs`:**
+  - `TELARANA_ESCUCHAR`: dónde escucha; por defecto, `127.0.0.1`.
+  - `TELARANA_SONDEO`: barre `recursos/` y `entrada/` además de `fs.watch`, cada segundo mientras una página pregunta, una vez por minuto sin páginas, y enseguida cuando una página vuelve. Lee de a 32 archivos en paralelo.
+  - `TELARANA_EXIGIR_DATOS`: no arranca sin `recursos/`.
+  - Ctrl+C y SIGTERM sueltan el cerrojo.
+- **`cerrojo.mjs`:** `_servidor.lock`, con un contador de latidos, para que haya un solo servidor por carpeta. En el mismo equipo pregunta si el proceso vive; en otro, mira si el contador sube. Está en `.gitignore`.
+- **`semantica.mjs`:** `TELARANA_OLLAMA_LOCALES` acepta como locales los servicios del compose que nombre. Solo nombres de una palabra, nunca un dominio ni una IP.
+- **`scripts\levantar.cmd`:** abre Docker Desktop si hace falta, avisa si un `node servidor.mjs` ocupa los puertos, levanta, espera a que los servidores estén sanos y limpia las imágenes viejas. Con `-Detener`, baja todo.
+
+**Comprobado:**
+- `pruebas/docker.test.mjs`, 15 pruebas, cinco corridas sin fallas:
+  - el sondeo con `fs.watch` mudo encuentra lo creado, editado y borrado, y sin sondeo no se ve nada;
+  - lo escrito por la aplicación no cuenta como cambio por fuera;
+  - el sondeo descansa sin página y barre al volver;
+  - la carpeta de entrada también se sondea;
+  - dónde se escucha, y que el control de anfitrión sigue rechazando otros Host;
+  - la carpeta exigida;
+  - el cerrojo: dueño vivo, soltar al cerrar, abandonado en este equipo o en otro, y contador que sube;
+  - el compose: solo `127.0.0.1`, el mismo puerto afuera y adentro, y montajes sin crear la carpeta.
+- Una prueba nueva en `semantica.test.mjs`. `node --test`: 309 de 309.
+- **Contra los contenedores** (un script que escribe desde Windows y con `sed -i` por `docker compose exec`):
+  - lo hecho desde Windows se ve en 1 s o menos en los dos vaults, y lo hecho dentro del contenedor, en menos de 1 s, con las tildes intactas al leerlo desde Windows;
+  - sin páginas abiertas, cerca de 0 % de CPU;
+  - `node servidor.mjs` en Windows sobre `datos/` se niega a arrancar a los 15 s: «ya la usa el proceso 7 en «telarana-mio»»;
+  - `docker compose stop` suelta el cerrojo, y `levantar.cmd` termina con los dos servidores sanos.
+- **Dos tropiezos encontrados al probar:**
+  - el ADR 0027 rechazaba el Ollama del compose por llamarse `ollama` (de ahí `TELARANA_OLLAMA_LOCALES`);
+  - barrer de a un archivo tardaba 1,5 s y daba hasta 4 s de demora (de ahí la lectura en paralelo y el sondeo según haya página).
+
+**Falta del usuario:**
+- Usar `scripts\levantar.cmd` en lugar de las dos consolas, y recargar las páginas abiertas con Ctrl+F5.
+- Probar con VS Code o el Bloc de notas: editar un `.md` de `datos/recursos/` y ver que la aplicación lo muestra sola.
 
 ---
 

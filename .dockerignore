@@ -1,0 +1,14 @@
+# G-45: la imagen lleva solo el código. Los datos se montan; nada personal entra a la imagen.
+datos/
+respaldos/
+ejemplos/
+pruebas/
+docs/
+scripts/
+.git/
+.playwright-cli/
+.env
+.env.*
+**/_operaciones/
+**/_semantica.json
+**/_servidor.lock

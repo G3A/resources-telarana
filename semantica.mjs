@@ -21,12 +21,18 @@ const RESULTADOS = 30;
 // Qwen3-Embedding pide la instrucción solo en la consulta, y en inglés aunque el texto sea de otro idioma.
 const INSTRUCCION = 'Instruct: Given a search query, retrieve the saved notes, links and documents that match its meaning\nQuery: ';
 
-// Nada sale del computador: solo se acepta una dirección local.
-export function direccionLocal(texto) {
+// Nada sale del computador: solo se acepta una dirección local. En Docker (G-45, ADR 0029), Ollama es otro contenedor
+// del mismo compose, en su red interna: su nombre de servicio se acepta solo si TELARANA_OLLAMA_LOCALES lo nombra, y
+// solo un nombre de una palabra (como «ollama»), nunca un dominio ni una IP.
+export function localesDelEntorno(texto = process.env.TELARANA_OLLAMA_LOCALES) {
+  return String(texto ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z][a-z0-9-]*$/.test(x) && x !== 'localhost');
+}
+
+export function direccionLocal(texto, locales = localesDelEntorno()) {
   let u;
   try { u = new URL(texto); } catch { return { error: `«${texto}» no es una dirección.` }; }
   if (u.protocol !== 'http:') return { error: `Ollama se llama por http local; «${texto}» no lo es.` };
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) return { error: `La búsqueda por significado solo usa un Ollama de este computador (127.0.0.1, localhost o [::1]), no «${u.hostname}».` };
+  if (!['127.0.0.1', 'localhost', '[::1]', ...locales].includes(u.hostname)) return { error: `La búsqueda por significado solo usa un Ollama de este computador (127.0.0.1, localhost o [::1]), no «${u.hostname}».` };
   return { url: u.origin };
 }
 

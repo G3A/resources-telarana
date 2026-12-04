@@ -1,6 +1,6 @@
 # Plan de Telaraña de recursos
 
-Actualizado el 2026-12-03. Las decisiones detrás de este plan están en [`adr/`](adr/README.md) y los mockups en el [lienzo de diseño](https://claude.ai/artifact/PacN52LzqT4ZNxDMSmQw3J).
+Actualizado el 2026-12-04. Las decisiones detrás de este plan están en [`adr/`](adr/README.md) y los mockups en el [lienzo de diseño](https://claude.ai/artifact/PacN52LzqT4ZNxDMSmQw3J).
 
 ## Objetivo
 
@@ -26,7 +26,7 @@ Tener en un solo lugar los links, textos e imágenes que el usuario se envió a 
 | 9d · Mitigar los riesgos de esas correcciones | Fichas «En:» para acotar la lista de un tema grande a lo directo o a un subtema; el extracto nombra lo incrustado («Título» o «Título › Sección»); PDF de varias páginas comprobado incrustado y en otra pestaña; la verificación de interfaz trae sus propios datos de prueba | Hechas el 2026-12-02 en la noche; 99 pruebas y 144 de 144 comprobaciones en Edge |
 | 10 · Telaraña | Vista de grafo | Hecha el 2026-12-02 como G-19, después de que G-18 definiera su pregunta (la trazabilidad); a mano en SVG, sin librería ([ADR 0016](adr/0016-telarana-grafo-a-mano.md)) |
 | Diferido | Motor de funciones, conexiones, código como datos, «Convertir en producto» | Solo diseñado ([ADR 0009](adr/0009-alcance-de-la-primera-version.md)) |
-| **V2** · Que el conocimiento evolucione | Proteger lo construido, links y relaciones con tipo, captura, tiempo y repaso, pulir y explorar | 43 historias en el bloque G del [backlog](backlog.md), definidas el 2026-12-02 (G-43 se sumó el 2026-12-03). Las decisiones abiertas se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)). Hechas 38; G-14 y G-42 descartadas; quedan G-03 (espera un repositorio remoto) y G-38 (uso con material real), las dos del usuario. Cómo seguir: «Para continuar en una nueva sesión» |
+| **V2** · Que el conocimiento evolucione | Proteger lo construido, links y relaciones con tipo, captura, tiempo y repaso, pulir y explorar | 45 historias en el bloque G del [backlog](backlog.md), definidas el 2026-12-02 (G-43 y G-44 se sumaron el 2026-12-03, y G-45, el despliegue con docker compose, el 2026-12-04). Las decisiones abiertas se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)). Hechas 41; G-14 y G-42 descartadas; quedan G-03 (espera un repositorio remoto) y G-38 (uso con material real), las dos del usuario. Cómo seguir: «Para continuar en una nueva sesión» |
 
 ## Los datos hoy
 
@@ -65,15 +65,20 @@ Sin confirmar: que el identificador `48:notes` siga funcionando si se vuelve a r
 
 ### N2 · Contenedores
 
+Desde G-45 ([ADR 0029](adr/0029-despliegue-con-docker-compose.md)), el servidor y Ollama corren en `docker compose`: la misma imagen dos veces, `telarana-mio` sobre `datos/` en el 4173 y `telarana-ejemplo` sobre el vault de ejemplo en el 4174, con los puertos publicados solo en `127.0.0.1` y las carpetas montadas desde el disco. Sin Docker, el servidor arranca igual con `node servidor.mjs`.
+
 ```mermaid
 flowchart LR
     U["Usuario"]:::persona
     subgraph local["Telaraña · computador del usuario"]
         WEB["Interfaz web<br/>HTML, CSS y JS nativos"]:::spa
-        SRV["Servidor local<br/>Node, sin dependencias · 127.0.0.1:4173"]:::cont
+        subgraph dc["docker compose · proyecto telarana"]
+            SRV["Servidor local<br/>Node, sin dependencias · telarana-mio 127.0.0.1:4173<br/>(telarana-ejemplo, el mismo en el 4174)"]:::cont
+            OL["Ollama · servicio ollama<br/>embeddinggemma y qwen3-vl"]:::ext
+        end
         SCR["Scripts de línea de comandos<br/>extraer, enriquecer, unir, clasificar"]:::cont
-        MD[("Carpeta datos/<br/>Markdown + YAML, imágenes")]:::cont
-        OL["Ollama local · opcional<br/>embeddinggemma"]:::ext
+        MD[("Carpeta datos/<br/>Markdown + YAML, imágenes<br/>montada en /datos")]:::cont
+        ED["Otro editor<br/>VS Code, Bloc de notas"]:::ext
     end
     G["Microsoft Graph<br/>(sincronización desactivada)"]:::ext
     P["Sitios web de los links"]:::ext
@@ -82,7 +87,8 @@ flowchart LR
     P -.->|"marcador del navegador · abre /capturar"| WEB
     U -->|ejecuta| SCR
     WEB -->|"REST / JSON + cabecera propia"| SRV
-    SRV -->|lee y escribe archivos| MD
+    SRV -->|"lee y escribe archivos · fs.watch + sondeo (G-45)"| MD
+    ED -->|edita .md desde Windows| MD
     SRV -.->|"POST /api/embed · solo con TELARANA_SEMANTICA=1"| OL
     SRV -->|"HTTP GET sin sesión · solo «Traer datos de la página»"| P
     SCR -->|lee y escribe archivos| MD
@@ -108,6 +114,9 @@ flowchart LR
 | `clasificar.mjs` | Clasifica la Bandeja por temas (`--aplicar`, `--muestra`) |
 | `semantica.mjs` | La búsqueda por significado, apagada por defecto (G-41): pide los vectores a un Ollama local, los guarda en `_semantica.json` y busca por parecido ([ADR 0027](adr/0027-busqueda-por-significado-con-ollama.md)). Desde G-44, un modelo de visión del mismo Ollama describe las imágenes y la descripción entra a la búsqueda ([ADR 0028](adr/0028-imagenes-descritas-por-un-modelo-de-vision.md)) |
 | `salud.mjs` | La salud de una carpeta de datos (G-43): referencias rotas, valores de metacampos casi iguales o fuera de su tipo, temas sin descripción y lo abierto sin fecha de revisión. Solo lee; `node salud.mjs [carpeta]` sale con 1 si encuentra algo |
+| `Dockerfile`, `.dockerignore`, `docker-compose.yml` | El despliegue (G-45, [ADR 0029](adr/0029-despliegue-con-docker-compose.md)): la imagen `telarana:local` con solo el código, y tres servicios: `telarana-mio` (4173), `telarana-ejemplo` (4174) y `ollama`. `pruebas/docker.test.mjs` revisa que los puertos queden en `127.0.0.1`, que el de afuera sea el de adentro y que los montajes no creen la carpeta |
+| `cerrojo.mjs` | Un solo servidor por carpeta de datos (G-45): `_servidor.lock` con un contador de latidos. Sirve también entre Windows y un contenedor |
+| `scripts/` | `levantar.cmd` levanta el compose con doble clic (`-Detener` lo baja). `compactar-docker.cmd` devuelve a la unidad el espacio libre del disco de Docker Desktop |
 | `operaciones.mjs` | El diario de operaciones del servidor (G-05, G-06): anota antes de escribir lo que hará una operación de varios archivos, la revierte al arrancar si quedó a medias y guarda el historial con el que funciona «Deshacer» ([ADR 0018](adr/0018-diario-de-operaciones.md)) |
 | `respaldo.mjs` | Lo usan `unir`, `clasificar` y `enriquecer`: copia `recursos/` e `imagenes/` a `respaldos/<script>-<fecha>/` antes de escribir y se detiene si la copia falla (G-04). `TELARANA_RESPALDOS` cambia la carpeta |
 | `package.json` | Sin dependencias: declara que los `.js` son módulos ES y los comandos `npm start` y `npm test` |
@@ -145,7 +154,7 @@ El cuerpo es Markdown y puede incrustar otros recursos: `![[id|Título]]` (todo)
 
 ## Cómo se prueba
 
-- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 293 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`; solo `pruebas/salud.test.mjs` lee el vault de ejemplo, sin escribirlo, y exige que salga sano (G-43). `pruebas/ejemplo.test.mjs` genera un vault de demostración completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota (G-02). También comprueba que el script no puede escribir sobre el vault vivo (G-12).
+- **Servidor, scripts, intérprete de Markdown y reglas de Futuros:** `node --test` en la raíz del proyecto. Son 309 pruebas, no instalan nada y usan carpetas temporales, nunca `datos/`; solo `pruebas/salud.test.mjs` lee el vault de ejemplo, sin escribirlo, y exige que salga sano (G-43). `pruebas/ejemplo.test.mjs` genera un vault de demostración completo con la API y revisa que cada ADR sea una decisión elegida y que ninguna incrustación quede rota (G-02). También comprueba que el script no puede escribir sobre el vault vivo (G-12).
 - **Interfaz:** `node pruebas/interfaz/preparar.mjs` copia los datos y da los pasos para correr 282 comprobaciones en Edge con playwright-cli ([detalle](../pruebas/interfaz/LEEME.md)). Última corrida: 2026-12-03, dos corridas sobre copias nuevas, 282 de 282 en las dos. La búsqueda por significado encendida (G-41) se verifica aparte con `significado.js` y un Ollama de prueba: 11 de 11 en dos corridas. Con G-05 y G-06, una corrida se colgó dentro de playwright-cli sin dar resultados, sin causa identificada. Desde G-09 ninguna comprobación espera un tiempo fijo. La copia lleva datos de prueba agregados (relleno en la Bandeja, un tema con recursos «por cercanía», una imagen en la papelera y una operación a medias que el servidor debe revertir al arrancar), así no depende de cómo estén los datos reales.
 - **Vault de ejemplo:** es vivo y no se regenera. Para abrirlo: `$env:TELARANA_DATOS="ejemplos\proyecto-desde-cero"; $env:TELARANA_PUERTO="4174"; node servidor.mjs`. `node ejemplos/crear-ejemplo.mjs` crea una demostración nueva en una carpeta temporal (la ruta y cómo abrirla, en el puerto 4175, salen al final); `--rehacer` solo vuelve a crear una carpeta que el script marcó con `.demo-telarana`.
 
@@ -307,7 +316,7 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre de la sesión del 2026-12-03. El historial está en `git log --oneline`; el último commit es `G-43` (salud del vault), que también pone al día este plan. El árbol de trabajo queda limpio, en `main`.
+Estado al cierre de la sesión del 2026-12-04. El historial está en `git log --oneline`; el último commit es `G-45` (despliegue con docker compose), que también pone al día este plan. El árbol de trabajo queda limpio, en `main`. **Los servidores ya no se abren en consolas:** corren en Docker (`scripts\levantar.cmd`), `telarana-mio` en el 4173 y `telarana-ejemplo` en el 4174.
 
 **No quedan decisiones abiertas ni historias que se puedan construir sin el usuario.** Las decisiones de la versión 2 se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)) y se construyó lo que destrababan. Quedan G-03 y G-38, las dos en manos del usuario (abajo).
 
@@ -317,11 +326,17 @@ Estado al cierre de la sesión del 2026-12-03. El historial está en `git log --
 
 Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
-**Cifras:** 293 pruebas con `node --test`, todas pasan. `node salud.mjs ejemplos/proyecto-desde-cero` no encuentra nada (170 recursos). 282 de 282 comprobaciones en Edge con `pruebas/interfaz/verificar.js` y 11 de 11 con `significado.js`, cada una en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual.
+**Cifras:** 309 pruebas con `node --test`, todas pasan. `node salud.mjs ejemplos/proyecto-desde-cero` no encuentra nada (170 recursos). 282 de 282 comprobaciones en Edge con `pruebas/interfaz/verificar.js` y 11 de 11 con `significado.js`, cada una en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual.
 
-**Hechas en la versión 2:** G-01, G-02, G-04 a G-13, G-15 a G-37, G-39 a G-41, G-43 y G-44. Descartadas: G-14 y G-42. Pendientes: G-03 y G-38.
+**Hechas en la versión 2:** G-01, G-02, G-04 a G-13, G-15 a G-37, G-39 a G-41 y G-43 a G-45. Descartadas: G-14 y G-42. Pendientes: G-03 y G-38.
 
-**Hecho en la última sesión (2026-12-03):**
+**Hecho en la última sesión (2026-12-04):**
+
+| Historia | Qué agregó | ADR | Commit |
+|---|---|---|---|
+| G-45 | `Dockerfile` y `docker-compose.yml`: tu vault en el 4173 y el de ejemplo en el 4174, publicados solo en `127.0.0.1`, con Ollama compartido. Sondeo para ver lo editado desde Windows, cerrojo por carpeta, carpeta exigida, Ollama del compose aceptado como local y `scripts\levantar.cmd` | [0029](adr/0029-despliegue-con-docker-compose.md) | el de G-45 |
+
+**Hecho en la sesión del 2026-12-03:**
 
 | Historia | Qué agregó | ADR | Commit |
 |---|---|---|---|
@@ -334,11 +349,12 @@ Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada 
 
 **Pendiente del usuario antes de seguir usando la aplicación:**
 
-- **Reiniciar los servidores abiertos y recargar con Ctrl+F5, las dos cosas juntas:** el de `datos/` y el del vault en el 4174. Sin reiniciar, no existen `/capturar` (G-22) ni `/api/semantica`; una página nueva con un servidor viejo sigue funcionando, con la búsqueda por significado apagada.
+- **Usar Docker en lugar de las consolas (G-45):** doble clic en `scripts\levantar.cmd` cada vez que cambie el código, y Ctrl+F5 en las páginas abiertas. El servidor de consola del 4174 se detuvo el 2026-12-04 para que lo reemplazara el contenedor, y el contenedor suelto `telarana-ollama` se borró: su volumen, con los dos modelos, lo usa ahora el servicio `ollama`. Si abres un `node servidor.mjs` sobre `datos/` con los contenedores andando, se niega a arrancar. Es a propósito.
+- **Revisar las decisiones de G-45 que se tomaron sin preguntar:** `node:24-alpine`; sondeo de 1 s con página abierta y de 1 minuto sin ella; Telaraña no espera a Ollama; `init: true`; el cerrojo da por muerto a un dueño de otro equipo a los 15 s sin latidos; `TELARANA_OLLAMA_LOCALES`.
 - **Probar el marcador de verdad (G-22):** Bandeja → «el marcador «Guardar en Telaraña»» → arrastrarlo a la barra de favoritos de Edge (Ctrl+Mayús+B la muestra) y pulsarlo en una página cualquiera. Se verificó corriendo su código en la página, porque el navegador manejado por script no tiene barra de favoritos. Si el navegador bloquea la ventana emergente, hay que permitirla para esa página.
 - **Usar la búsqueda por significado sobre `datos/` (G-41), si se quiere:** el modelo por defecto es `embeddinggemma` y ya está en Docker (`docker start telarana-ollama`, puerto 11436). Se arranca con `$env:TELARANA_SEMANTICA="1"; $env:TELARANA_OLLAMA="http://127.0.0.1:11436"; node servidor.mjs`. Con el vault de ejemplo, de 10 consultas sin palabras en común, el resultado esperado salió entre los 3 primeros en 9 (en el primer puesto, en 8). Indexó 114 recursos en unos 30 a 50 s; con unos 680 recursos, unos 5 minutos la primera vez. Solo se muestra lo que tiene un parecido de 0,22 o más (`TELARANA_MINIMO` lo cambia); si nada alcanza, la lista lo dice. Para comparar otro modelo: `ollama pull` en el contenedor y `TELARANA_MODELO` (tabla en G-41).
 - **Leer el vault de ejemplo al día (G-43):** reiniciar el servidor del 4174 no hace falta; basta recargar. Empieza por «Empieza aquí» y «Estado y próximos pasos». Si quieres, corre `node salud.mjs` sobre `datos/` (41 hallazgos, casi todos temas sin descripción).
-- **Probar G-24 con un editor real:** abrir un `.md` de `datos/recursos/` en VS Code o el Bloc de notas, guardarlo y ver que la aplicación lo muestra sola. Se verificó con un script que escribe el archivo, no con un editor.
+- **Probar G-24 con un editor real:** abrir un `.md` de `datos/recursos/` en VS Code o el Bloc de notas, guardarlo y ver que la aplicación lo muestra sola. Se verificó con un script que escribe el archivo, no con un editor. Desde G-45 se comprobó también contra el contenedor: escribiendo desde Windows y con `sed -i` dentro del contenedor.
 - **Revisar las decisiones que se tomaron sin preguntar** (están en cada ADR o en el backlog):
   - G-21: las palabras «apunte» y «mensaje»; la telaraña usa A y M.
   - G-22: la ventana se cierra sola 2,5 s después de guardar; el link va siempre a la Bandeja; la descripción sale de la página (`meta description` u `og:description`), sin que el servidor la consulte.
@@ -378,7 +394,8 @@ Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada 
 ## Riesgos y dudas abiertas
 
 - **La interfaz se verificó con script, no con uso real.** Los PDF se vieron bien en Edge el 2026-12-02, en el vault de ejemplo: uno de 3 páginas incrustado abre en la página pedida (`#page=2`) y «Abrir el PDF en otra pestaña» lo muestra en el visor («1 de 3»). Eran PDF generados con texto simple; falta uno escaneado o pesado, de los que el usuario sube de verdad. La vista de una entrada de la papelera (C-08) el usuario la confirmó en su servidor el 2026-12-02, después de reiniciarlo.
-- **Un cambio en `servidor.mjs` exige reiniciar el servidor** (Ctrl+C y `node servidor.mjs`); un cambio en `web/` basta con recargar la página con Ctrl+F5. «Recargar datos» solo vuelve a leer `datos/`, no el código.
+- **Un cambio en `servidor.mjs` exige reiniciar el servidor:** con Docker, `scripts\levantar.cmd`; sin Docker, Ctrl+C y `node servidor.mjs`. Un cambio en `web/` también entra a la imagen, así que con Docker también pide `levantar.cmd`; sin Docker, basta con recargar la página con Ctrl+F5. «Recargar datos» solo vuelve a leer `datos/`, no el código.
+- **El sondeo de Docker gasta CPU mientras una página está abierta (G-45):** entre un 17 % y un 24 % de un núcleo con los 678 recursos de `datos/`, porque cada `stat` a través del montaje cuesta unos 2 ms. Sin páginas abiertas, cerca de 0 %. Si la carpeta crece mucho, se puede subir `TELARANA_SONDEO` a cambio de demora: con la página preguntando cada 1,5 s, 1000 ms es lo máximo que mantiene el peor caso por debajo de los 3 s de G-24 ([ADR 0029](adr/0029-despliegue-con-docker-compose.md)).
 - **Cambios hechos por fuera (G-24):** se ven solos los de `recursos/`; los de `_metacampos.json`, `_vistas.json`, la papelera y los adjuntos siguen pidiendo «Recargar datos». `fs.watch` puede no avisar en una carpeta de red o sincronizada (OneDrive): para eso queda «Recargar datos». Falta probarlo con un editor real ([ADR 0020](adr/0020-cambios-hechos-por-fuera.md)).
 - **Las notas ahora se interpretan como Markdown.** Las notas importadas de Teams no se escribieron pensando en eso: alguna puede verse distinta (por ejemplo, una línea que empieza por `- ` o `1. ` pasa a ser lista). El texto guardado no cambia; solo cómo se muestra.
 - **El intérprete de Markdown es propio y parcial:** no hay tablas, y las imágenes de otros sitios se muestran como enlace.
