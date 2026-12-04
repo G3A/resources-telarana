@@ -57,5 +57,8 @@
   },
   "tokens": {
     "tipo": "numero"
+  },
+  "permisos": {
+    "tipo": "numero"
   }
 }

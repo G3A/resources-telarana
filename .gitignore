@@ -38,3 +38,7 @@ _servidor.lock.*.tmp
 # Ajustes de cada computador (G-51): si la búsqueda por significado está encendida; también en el vault de ejemplo.
 _ajustes.json
 _ajustes.json.*.tmp
+
+# Arnés del agente (G-47): los hooks de este computador y las skills que arnes.mjs proyecta desde el vault de ejemplo.
+.claude/settings.local.json
+.claude/skills/

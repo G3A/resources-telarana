@@ -5,7 +5,7 @@ titulo: "Estado y próximos pasos"
 padres: ["local-1796241533032-55723c"]
 metacampos: {}
 creado: "2026-12-03T17:28:24.339Z"
-modificado: "2026-12-04T21:51:38.958Z"
+modificado: "2026-12-04T22:05:40.520Z"
 revisar: "2026-12-17"
 ---
 
@@ -26,7 +26,7 @@ Semana 10. Las iteraciones 1 a 4 están cerradas: importar, organizar, Futuros, 
 1. Probar Futuros con una decisión real.
 2. Instalar el modelo y decidir con el uso si la búsqueda por significado sirve.
 3. Revisar la Bandeja: cada recurso, a un tema o a la papelera.
-4. **Arnés del agente:** el tema «08 · Arnés» ya tiene su arnés base, la biblioteca con tres lecciones pospuestas y las plantillas «Corrida», «Lección» y «Decisión de arnés» (G-46). Sigue cargarlo en cada sesión y medir cada corrida (G-47).
+4. **Arnés del agente:** el tema «08 · Arnés» ya tiene su arnés base, la biblioteca con tres lecciones pospuestas y las plantillas «Corrida», «Lección» y «Decisión de arnés» (G-46). Desde G-47 se carga al empezar cada sesión y cada sesión se mide: «08 · Arnés / Corridas» tiene las siete de línea base. Sigue el piloto del paso contrastivo (G-48), que espera elegir tres historias y un tope de tokens.
 
 ## Cómo saber si el vault está sano
 `node salud.mjs ejemplos/proyecto-desde-cero`, desde la carpeta del repositorio. Ver [[local-1796241533798-9bebc3|Estrategia de pruebas]].

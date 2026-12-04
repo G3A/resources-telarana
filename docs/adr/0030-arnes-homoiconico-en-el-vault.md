@@ -77,3 +77,10 @@ búsqueda, la revisión y el registro de decisiones que el vault ya tiene.
 - (−) El paso contrastivo cuesta unas 3,5 veces una historia en tokens. Por eso se limita a las grandes, empieza con un
   piloto de tres historias y tiene criterio de éxito.
 - El trabajo queda en el backlog como G-46 a G-50.
+
+## Ampliación del 2026-12-04 · Cómo se carga y se mide (G-47)
+
+- **Dónde van los hooks:** en `.claude/settings.local.json`, por decisión del usuario: dentro del repositorio, fuera de git y solo en este computador. Quien clone el repositorio no los ejecuta. Se suman a los del plugin `sdlc-ia`, que ya escribe la captura (`.ia/captura`).
+- **`SessionStart` → `node arnes.mjs`:** entrega el arnés base y las lecciones vigentes como contexto, y proyecta las skills a `.claude/skills/` (fuera de git). Lee los archivos del vault, sin el servidor.
+- **`Stop` → `node arnes.mjs --stop`, en segundo plano:** corre `node --test` (unos 8 s) solo si el código cambió desde la última vez y anota cuántas pasan y fallan.
+- **`scripts/metricas-arnes.mjs`:** resume cada sesión en números y, con `--crear`, la guarda como corrida en «08 · Arnés / Corridas». Las 7 sesiones anteriores quedaron como línea base.

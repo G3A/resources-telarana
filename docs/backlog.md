@@ -1336,7 +1336,7 @@ Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:261
 - «Empieza aquí» suma el paso 8 («08 · Arnés») y «Estado y próximos pasos», el punto 4 de «Qué sigue». Los dos decían «siete ADR» y ya eran ocho: se corrigió.
 - **Comprobado:** `node salud.mjs ejemplos/proyecto-desde-cero` sano con 195 recursos; `node --test` 315 de 315.
 
-#### G-47 · Cargar el arnés y medir cada corrida — `Pendiente` · A · DevOps
+#### G-47 · Cargar el arnés y medir cada corrida — `Hecha` · A · DevOps
 
 1. *Dado* que empieza una sesión de Claude Code en el repositorio, *cuando* corre el hook `SessionStart`, *entonces* `arnes.mjs` entrega como contexto los componentes `vigente` de «Arnés base» y el título y «Cuándo aplica» de cada lección vigente, leídos con `leerRecurso` y sin el servidor.
 2. *Dado* un componente `skill` vigente, *entonces* `arnes.mjs` lo proyecta a `.claude/skills/<slug>/SKILL.md` con la cabecera «generado desde el vault: no editar aquí», y esa carpeta está en `.gitignore`.
@@ -1344,6 +1344,15 @@ Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:261
 4. *Dado* una sesión capturada, *cuando* corro `scripts/metricas-arnes.mjs`, *entonces* da fallas de herramienta, pedidos de permiso, vueltas (ediciones al mismo archivo tras una falla), minutos hasta el primer verde y tokens, y puede crear la corrida en el vault por la API.
 5. Ninguna corrida guarda prompts, textos de recursos ni rutas personales: solo números y el id de la sesión.
 6. Las 7 sesiones ya capturadas quedan como corridas de línea base.
+
+**Hecho el 2026-12-04**, con el [ADR 0030 ampliado](adr/0030-arnes-homoiconico-en-el-vault.md). El usuario decidió que los hooks vayan en `.claude/settings.local.json`: dentro del repositorio pero fuera de git, solo en este computador.
+
+- **`arnes.mjs`:** sin argumentos (hook `SessionStart`) lee el vault con `leerRecurso`, entrega como `additionalContext` los componentes vigentes de «Arnés base» y el título y «Cuándo aplica» de las lecciones vigentes, proyecta los componentes `skill` a `.claude/skills/<slug>/SKILL.md` con la marca «generado desde el vault» (borra los que dejaron de estar vigentes y no toca lo que no tiene la marca) y anota en la captura cuántos componentes cargó. Con `--stop` (hook `Stop`, en segundo plano con `async`) corre `node --test` solo si cambió la firma del árbol (HEAD, diff y archivos sin versionar) y anota cuántas pasan y fallan. Nunca bloquea la sesión.
+- **`scripts/metricas-arnes.mjs`:** de la captura y del transcript (los dos en este computador) saca fallas, permisos, vueltas, minutos hasta el primer verde, tokens (entrada, escritura en caché y salida; sin las lecturas de caché) y pruebas verdes. `--crear` guarda la corrida en «08 · Arnés / Corridas» por la API del 4174; una sesión que ya tiene corrida no se repite.
+- **Línea base (criterio 6):** las 7 sesiones cerradas, como corridas en el vault. Van de 336 mil a 1,7 millones de tokens, de 0 a 6 fallas y de 0 a 10 vueltas.
+- **Sin preguntar:** el subtema «Corridas» dentro de «08 · Arnés» (la propuesta las ponía en el tema de la iteración, y la línea base no tiene iteración); el metacampo `permisos` (número); qué cuenta como vuelta (editar un archivo ya editado con una falla de cualquier herramienta entre medio); los tokens sin las lecturas de caché.
+- **Comprobado:** 8 pruebas nuevas en `pruebas/arnes.test.mjs` (la suite tiene 323): qué entra del vault, el vault de ejemplo, la proyección de skills, el hook `SessionStart` y uno roto que no bloquea, el hook `Stop` que no repite con el mismo árbol (con un `node --test` de mentira), los números de una sesión y que solo salen números. `salud.mjs`: sano con 203 recursos.
+- **Falta comprobar:** que Claude Code cargue el hook en la próxima sesión. Si lo hace, `.ia/captura/<sesión>.jsonl` tiene una línea `"evento":"Arnes"` y, después de cada turno con cambios, una `"evento":"Stop"`.
 
 #### G-48 · Piloto del paso contrastivo en tres historias — `Pendiente` · A · Liderazgo técnico
 
