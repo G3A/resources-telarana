@@ -1361,7 +1361,7 @@ Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:261
 3. *Dado* los tres diffs de código, *entonces* un agente que no ve las opciones los compara contra la definición de «hecho» antes de elegir.
 4. *Dado* el camino elegido, *entonces* lleva motivo y los descartados el suyo.
 5. **Criterio de éxito:** en dos de tres historias, el camino elegido mejora tres criterios sin empeorar ninguno. Si no, G-49 y G-50 se descartan con una decisión que diga por qué.
-6. Falta del usuario: elegir las tres historias y el tope de tokens por historia.
+6. ~~Falta del usuario: elegir las tres historias y el tope de tokens por historia.~~ Elegidas el 2026-12-04: G-55 (respaldo automático de lo que se cambia desde la interfaz), G-56 («Deshacer» en Futuros y en las relaciones) y G-57 (tablas en las notas), todas de prioridad A. El tope es de 1,5 millones de tokens por variante, unos 4,5 millones por historia; una variante que llega al tope se corta y cuenta como la peor en «Tokens».
 
 #### G-49 · La salud del vault exige evidencia — `Pendiente` · M · QA
 
@@ -1428,6 +1428,44 @@ Cambia una decisión de G-37: el tema oscuro seguía al sistema sin interruptor.
 **Hecho el 2026-12-04**, con el [ADR 0025](adr/0025-sistema-de-diseno-y-modo-oscuro.md) enmendado. `web/tema.js`, un script clásico en `index.html` y `capturar.html`, pone `data-tema` en `<html>` antes de pintar; «Ajustes» y la paleta lo cambian y lo recuerdan en el navegador. La hoja tiene el oscuro bajo `prefers-color-scheme` (salvo con «Claro») y forzado con `:root[data-tema="oscuro"]`.
 
 - **Comprobado:** 1 prueba nueva en `pruebas/contraste.test.mjs` (el oscuro elegido es igual al del sistema). En Edge, 6 comprobaciones nuevas: las tres opciones, «Oscuro» con el sistema en claro, al recargar sigue y ya estaba puesto al terminar de leerse la página, la ventana del marcador también, «Claro» con el sistema en oscuro y vuelta a «Como el sistema».
+
+### G10 · Las historias del piloto del arnés (G-48)
+
+Elegidas por el usuario el 2026-12-04, a partir de los riesgos que el plan ya tenía anotados. Son distintas a propósito: protección de datos en el servidor, un mecanismo que ya existe y crece, e intérprete más pantalla. Así, si el arnés mejora en dos de las tres, no es por un solo tipo de trabajo. Cada una se construye con el paso contrastivo de G-48: tres variantes (referencia, invariante y dominio), cada una con un tope de 1,5 millones de tokens, siempre sobre copias y nunca sobre `datos/`. Una variante que llega al tope se corta y cuenta como la peor en «Tokens».
+
+#### G-55 · Respaldo automático de lo que se cambia desde la interfaz — `Pendiente` · A · DevOps
+
+Hoy `datos/` está fuera de git (D-05) y sus únicas copias son las de `respaldos/`, que solo hacen los scripts (G-04). Lo que se edita, mueve o une desde la pantalla no se respalda; solo lo eliminado va a la papelera.
+
+1. *Dado* que el servidor arranca, *cuando* el último respaldo de la interfaz tiene más de un día, *entonces* copia `recursos/`, `imagenes/` y `archivos/` a `respaldos/interfaz-<fecha>/` antes de aceptar escrituras, y comprueba que la copia tenga los mismos archivos, como `respaldo.mjs`.
+2. *Dado* que el servidor sigue abierto, *entonces* repite la copia una vez al día, y solo si algo cambió desde la anterior.
+3. *Dado* más de N respaldos de la interfaz (N = 14 por defecto, cambiable por variable de entorno), *entonces* borra los más viejos. Los de los scripts no se tocan.
+4. *Dado* que la copia falla (disco lleno, carpeta sin permiso), *entonces* el servidor lo dice en la consola y en la interfaz, y sigue funcionando.
+5. *Dado* un respaldo, *entonces* `node respaldo.mjs --restaurar <carpeta> --en <destino>` lo copia a otra carpeta para revisarlo, sin pisar `datos/`.
+6. Las pruebas usan `TELARANA_DATOS` y `TELARANA_RESPALDOS` en carpetas temporales.
+
+#### G-56 · «Deshacer» en Futuros y en las relaciones — `Pendiente` · A · Desarrollador senior
+
+Desde G-06, «Deshacer» cubre editar, anidar, mover, eliminar, unir y restaurar, pero no las relaciones con tipo, la evidencia ni descartar, elegir o reabrir en Futuros ([ADR 0018](adr/0018-diario-de-operaciones.md)). Una elección equivocada no tiene vuelta atrás desde el historial.
+
+1. *Dado* que relaciono dos recursos, conecto o quito evidencia, descarto o reabro una etapa, elijo un camino o quito la elección, *entonces* la operación queda en el historial con su descripción y el aviso ofrece «Deshacer».
+2. *Dado* «Deshacer» sobre cualquiera de ellas, *entonces* los archivos vuelven a como estaban, también después de reiniciar el servidor.
+3. *Dado* que un archivo de esa operación cambió después, *entonces* se niega a deshacer y dice por qué, como las demás operaciones.
+4. *Dado* que el proceso se corta en medio de una de ellas, *entonces* el servidor la revierte al arrancar (G-05).
+5. Deshacer una elección deja la decisión como estaba antes, incluido su historial de elecciones (G-15).
+
+#### G-57 · Tablas en las notas — `Pendiente` · A · UX
+
+El intérprete de Markdown es propio ([ADR 0011](adr/0011-incrustaciones-y-markdown-propio.md)) y deja las tablas como texto: una tabla pegada en una nota se ve con barras.
+
+1. *Dado* una nota con una tabla con barras (fila de títulos, fila de guiones y filas de datos), *entonces* el detalle la muestra como tabla, con negrita, código, links y menciones `[[…]]` dentro de las celdas.
+2. *Dado* `:---`, `:---:` o `---:` en la fila de guiones, *entonces* cada columna se alinea a la izquierda, al centro o a la derecha.
+3. *Dado* `\|` dentro de una celda, *entonces* es una barra del texto y no separa columnas.
+4. *Dado* una tabla mal formada (sin la fila de guiones, o con otra cantidad de columnas), *entonces* se ve como texto, como hoy, y el resto de la nota se ve igual.
+5. *Dado* una sección o un bloque incrustado que tiene una tabla, *entonces* la incrustación también la muestra como tabla.
+6. El extracto de la lista y la búsqueda por significado leen el texto de las celdas, sin las barras.
+7. A 420 px, una tabla ancha se desplaza dentro de su recuadro y la página no se desplaza a lo ancho.
+8. El texto sigue entrando como texto, nunca como HTML (ADR 0011); los dos temas cumplen el contraste de G-35.
 
 ---
 
