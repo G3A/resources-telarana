@@ -26,7 +26,7 @@ Tener en un solo lugar los links, textos e imágenes que el usuario se envió a 
 | 9d · Mitigar los riesgos de esas correcciones | Fichas «En:» para acotar la lista de un tema grande a lo directo o a un subtema; el extracto nombra lo incrustado («Título» o «Título › Sección»); PDF de varias páginas comprobado incrustado y en otra pestaña; la verificación de interfaz trae sus propios datos de prueba | Hechas el 2026-12-02 en la noche; 99 pruebas y 144 de 144 comprobaciones en Edge |
 | 10 · Telaraña | Vista de grafo | Hecha el 2026-12-02 como G-19, después de que G-18 definiera su pregunta (la trazabilidad); a mano en SVG, sin librería ([ADR 0016](adr/0016-telarana-grafo-a-mano.md)) |
 | Diferido | Motor de funciones, conexiones, código como datos, «Convertir en producto» | Solo diseñado ([ADR 0009](adr/0009-alcance-de-la-primera-version.md)) |
-| **V2** · Que el conocimiento evolucione | Proteger lo construido, links y relaciones con tipo, captura, tiempo y repaso, pulir y explorar | 45 historias en el bloque G del [backlog](backlog.md), definidas el 2026-12-02 (G-43 y G-44 se sumaron el 2026-12-03, y G-45, el despliegue con docker compose, el 2026-12-04). Las decisiones abiertas se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)). Hechas 41; G-14 y G-42 descartadas; quedan G-03 (espera un repositorio remoto) y G-38 (uso con material real), las dos del usuario. Cómo seguir: «Para continuar en una nueva sesión» |
+| **V2** · Que el conocimiento evolucione | Proteger lo construido, links y relaciones con tipo, captura, tiempo y repaso, pulir y explorar | 45 historias en el bloque G del [backlog](backlog.md), definidas el 2026-12-02 (G-43 y G-44 se sumaron el 2026-12-03, y G-45, el despliegue con docker compose, el 2026-12-04). Las decisiones abiertas se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)). Hechas 41; G-14 y G-42 descartadas; quedan G-03 (espera un repositorio remoto) y G-38 (uso con material real), las dos del usuario. El 2026-12-04 se sumó G8, el arnés del agente en el vault de ejemplo (G-46 a G-50, [ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md)). Cómo seguir: «Para continuar en una nueva sesión» |
 
 ## Los datos hoy
 
@@ -318,7 +318,9 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 Estado al cierre de la sesión del 2026-12-04. El historial está en `git log --oneline`; el último commit es `G-45` (despliegue con docker compose), que también pone al día este plan. El árbol de trabajo queda limpio, en `main`. **Los servidores ya no se abren en consolas:** corren en Docker (`scripts\levantar.cmd`), `telarana-mio` en el 4173 y `telarana-ejemplo` en el 4174.
 
-**No quedan decisiones abiertas ni historias que se puedan construir sin el usuario.** Las decisiones de la versión 2 se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)) y se construyó lo que destrababan. Quedan G-03 y G-38, las dos en manos del usuario (abajo).
+**Lo siguiente es G8, el arnés del agente** ([ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md), decidido el 2026-12-04 a partir del paper *Harness²*): el arnés vive en el vault de ejemplo, con la forma de cualquier otro dato. G-46 (el arnés base en «08 · Arnés») y G-47 (`arnes.mjs` y las métricas de cada corrida) se pueden construir ya; el piloto G-48 espera que el usuario elija tres historias y un tope de tokens. La propuesta está en [`propuesta-arnes-recursivo.md`](propuesta-arnes-recursivo.md).
+
+Antes de G8 no quedaban decisiones abiertas ni historias que se pudieran construir sin el usuario. Las decisiones de la versión 2 se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)) y se construyó lo que destrababan. Quedan G-03 y G-38, las dos en manos del usuario (abajo).
 
 **Para arrancar una sesión nueva**, basta con pedir:
 
@@ -328,7 +330,7 @@ Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada 
 
 **Cifras:** 310 pruebas con `node --test`, todas pasan. `node salud.mjs ejemplos/proyecto-desde-cero` no encuentra nada (170 recursos). 282 de 282 comprobaciones en Edge con `pruebas/interfaz/verificar.js` (última corrida: 2026-12-04, con G-45) y 11 de 11 con `significado.js`, cada una en dos corridas sobre copias nuevas. En el vault vivo, «Huecos» muestra 1 caso real: la «Prueba de acceso a Graph», que fue un experimento manual.
 
-**Hechas en la versión 2:** G-01, G-02, G-04 a G-13, G-15 a G-37, G-39 a G-41 y G-43 a G-45. Descartadas: G-14 y G-42. Pendientes: G-03 y G-38.
+**Hechas en la versión 2:** G-01, G-02, G-04 a G-13, G-15 a G-37, G-39 a G-41 y G-43 a G-45. Descartadas: G-14 y G-42. Pendientes: G-03, G-38 y G-46 a G-50.
 
 **Hecho en la última sesión (2026-12-04):**
 

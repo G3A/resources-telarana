@@ -1,6 +1,6 @@
 # ADR 0026 · Decisiones abiertas de la versión 2: captura, fuente de la documentación, nombres, plantillas y celular
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada; la D-07 se enmendó el 2026-12-04 en el [ADR 0030](0030-arnes-homoiconico-en-el-vault.md) (el vault de ejemplo es también la fuente del arnés del agente)
 - **Fecha:** 2026-12-03
 
 ## Contexto

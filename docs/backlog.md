@@ -4,7 +4,7 @@ Actualizado el 2026-12-02. Complementa el [plan](plan.md): allí está el estado
 
 ## Cómo leerlo
 
-- **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G7.
+- **Nivel de detalle.** Los bloques A, B y C están detallados con criterios y tareas. Los bloques D y E se construyen a nivel de historia. El bloque F se detalla cuando le llegue el turno, porque va a cambiar con el uso. El bloque G es la versión 2: cada historia con sus criterios, agrupadas en G1 a G8 (G8, el arnés del agente, se sumó el 2026-12-04).
 - **Estados.** `Por verificar` (el código existe, nadie comprobó los criterios), `Pendiente`, `Bloqueada` (espera una decisión), `Hecha`.
 - **Cómo se comprobó.** Los bloques A, B, C, D y E se cerraron el 2026-12-02 con dos tipos de evidencia: las pruebas automáticas (`node --test`, hoy 163 pruebas) y una verificación de la interfaz en Edge manejada por un script ([`pruebas/interfaz/`](../pruebas/interfaz/LEEME.md), hoy 171 comprobaciones). Falta lo que ningún script reemplaza: que el usuario la use con sus datos reales.
 - **Criterios.** En formato *Dado / Cuando / Entonces*. Una historia está terminada cuando se cumplen todos.
@@ -26,7 +26,7 @@ A (verificar lo construido) → B (revisar la clasificación) → C (crear recur
 
 A, B, C, D y E están hechos. F (telaraña) quedó pospuesto por el usuario el 2026-12-02: se retoma cuando, tras usar la aplicación, haya una pregunta que el árbol no resuelva. G-18 propone esa pregunta (la trazabilidad), y F pasa a ser G-19.
 
-Versión 2 (bloque G): G1 (proteger) → G2 (una sola fuente) → G3 (conectar) → G4 (capturar) → G5 (tiempo) → G6 y G7 según el uso. Dentro de cada grupo, primero la prioridad A. Las decisiones D-05 (datos fuera de git) y D-06 (vault vivo) se tomaron el 2026-12-02.
+Versión 2 (bloque G): G1 (proteger) → G2 (una sola fuente) → G3 (conectar) → G4 (capturar) → G5 (tiempo) → G6 y G7 según el uso; G8 (el arnés del agente, ADR 0030) en paralelo, empezando por G-46 y G-47. Dentro de cada grupo, primero la prioridad A. Las decisiones D-05 (datos fuera de git) y D-06 (vault vivo) se tomaron el 2026-12-02.
 
 ---
 
@@ -1311,6 +1311,50 @@ Pedida por el usuario el 2026-12-04: la infraestructura como código, todo en un
 - Usar `scripts\levantar.cmd` en lugar de las dos consolas, y recargar las páginas abiertas con Ctrl+F5.
 - Probar con VS Code o el Bloc de notas: editar un `.md` de `datos/recursos/`, volver a Edge y ver que la aplicación lo muestra sola.
 
+### G8 · El arnés del agente, en el vault ([ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md))
+
+Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:2610.14224): el arnés que mejora a Telaraña vive en el vault de ejemplo, con la forma de cualquier otro dato (homoiconicidad). El detalle está en la [propuesta](propuesta-arnes-recursivo.md). G-46 y G-47 valen por sí solas; G-49 y G-50 se hacen solo si el piloto de G-48 cumple su criterio.
+
+#### G-46 · El arnés base dentro del vault — `Pendiente` · A · Arquitectura de información
+
+1. *Dado* el vault de ejemplo, *entonces* tiene el tema «08 · Arnés» con los subtemas «Arnés base» y «Biblioteca», cada uno con descripción, y «Empieza aquí» y «Estado y próximos pasos» los nombran.
+2. *Dado* `_metacampos.json`, *entonces* `componente` (prompt, guarda, skill, guía, script, subagente, hook) y `alcance` (referencia, invariante, dominio) son listas, y `pruebas_verdes`, `fallas`, `vueltas`, `minutos` y `tokens` son números.
+3. *Dado* «Arnés base», *entonces* tiene un apunte por componente: la definición de «hecho», «nunca contra `datos/`», «Markdown propio, sin dependencias» y cómo se prueba.
+4. *Dado* las tres lecciones de la memoria del agente (vault vivo, curl sin UTF-8, heredoc que pierde barras), *entonces* están en «Biblioteca» como `pospuesta`, hasta tener una corrida que las respalde.
+5. *Dado* el tema «Plantillas», *entonces* tiene «Corrida», «Lección» y «Decisión de arnés».
+6. Todo se crea por la API del servidor del 4174, y `node salud.mjs ejemplos/proyecto-desde-cero` sale sano.
+
+#### G-47 · Cargar el arnés y medir cada corrida — `Pendiente` · A · DevOps
+
+1. *Dado* que empieza una sesión de Claude Code en el repositorio, *cuando* corre el hook `SessionStart`, *entonces* `arnes.mjs` entrega como contexto los componentes `vigente` de «Arnés base» y el título y «Cuándo aplica» de cada lección vigente, leídos con `leerRecurso` y sin el servidor.
+2. *Dado* un componente `skill` vigente, *entonces* `arnes.mjs` lo proyecta a `.claude/skills/<slug>/SKILL.md` con la cabecera «generado desde el vault: no editar aquí», y esa carpeta está en `.gitignore`.
+3. *Dado* que termina un turno del agente, *cuando* corre el hook `Stop`, *entonces* `.ia/captura` recibe el resultado de `node --test` (cuántas pasan y fallan).
+4. *Dado* una sesión capturada, *cuando* corro `scripts/metricas-arnes.mjs`, *entonces* da fallas de herramienta, pedidos de permiso, vueltas (ediciones al mismo archivo tras una falla), minutos hasta el primer verde y tokens, y puede crear la corrida en el vault por la API.
+5. Ninguna corrida guarda prompts, textos de recursos ni rutas personales: solo números y el id de la sesión.
+6. Las 7 sesiones ya capturadas quedan como corridas de línea base.
+
+#### G-48 · Piloto del paso contrastivo en tres historias — `Pendiente` · A · Liderazgo técnico
+
+1. *Dado* una historia grande o de prioridad A, *cuando* empieza, *entonces* existe en Futuros la decisión «Arnés para HU-xx · ¿Qué cambiar?», con tres opciones (referencia, invariante, dominio) y los criterios Pruebas verdes, Fallas, Vueltas, Minutos y Tokens.
+2. *Dado* las tres opciones, *entonces* cada una corre en su worktree, con el mismo modelo y sobre una copia de prueba, nunca sobre `datos/`. Cada una deja una corrida unida por `evidencia` a favor o en contra, y sus consecuencias con `lleva_a`.
+3. *Dado* los tres diffs de código, *entonces* un agente que no ve las opciones los compara contra la definición de «hecho» antes de elegir.
+4. *Dado* el camino elegido, *entonces* lleva motivo y los descartados el suyo.
+5. **Criterio de éxito:** en dos de tres historias, el camino elegido mejora tres criterios sin empeorar ninguno. Si no, G-49 y G-50 se descartan con una decisión que diga por qué.
+6. Falta del usuario: elegir las tres historias y el tope de tokens por historia.
+
+#### G-49 · La salud del vault exige evidencia — `Pendiente` · M · QA
+
+1. *Dado* una lección `vigente` sin una relación `evidencia` `a_favor` hacia una corrida, *cuando* corro `salud.mjs`, *entonces* aparece como `leccionSinEvidencia`.
+2. *Dado* una decisión de arnés con camino elegido y alguna opción sin corrida, *entonces* aparece como `decisionDeArnesSinCorridas`.
+3. *Dado* una lección que dos historias seguidas no muestra efecto, *entonces* pasa a `pospuesta`. Toda lección lleva `revisar`.
+4. Cada regla tiene en `pruebas/salud.test.mjs` un caso que la cumple y otro que no, y el vault de ejemplo sale sano.
+
+#### G-50 · Promover lecciones al arnés base — `Pendiente` · B · Arquitectura de software
+
+1. *Dado* cinco historias cerradas desde la última revisión, *cuando* hay lecciones con evidencia en tres o más, *entonces* cada una se propone como decisión «¿Promover la lección X?».
+2. *Dado* que se elige promoverla, *entonces* se mueve con «Mover a…» a «Arnés base», queda en el diario de operaciones y se puede deshacer.
+3. Nada entra a «Arnés base» sin una decisión elegida.
+
 ---
 
 ## Decisiones que bloquean
@@ -1323,7 +1367,7 @@ Pedida por el usuario el 2026-12-04: la infraestructura como código, todo en un
 | D-04 | Si los metacampos tendrán plantillas heredadas por tema | G-28 | **Tomada el 2026-12-02:** se dejan libres, clave y valor por recurso, como están. Sin plantillas ni herencia. El 2026-12-03 el usuario confirmó que no incluye las plantillas de cuerpo: G-28 se hace. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |
 | D-05 | Si `datos/` entra al repositorio git o se excluye | — | **Tomada el 2026-12-02:** fuera. El repositorio lleva el código, `docs/`, `pruebas/` y el vault de ejemplo; `datos/`, `respaldos/` y `.playwright-cli/` están en `.gitignore`. Los datos reales se siguen protegiendo con los respaldos (G-04) |
 | D-06 | Si el vault que describe la aplicación es generado o vivo | — | **Tomada el 2026-12-02:** vivo. Se edita con la aplicación y queda en git; `crear-ejemplo.mjs` pasa a hacer solo demostraciones (G-12) |
-| D-07 | Hacia dónde va la fuente única entre `docs/` y el vault | G-14 | **Tomada el 2026-12-03:** no hay fuente única. `docs/` es la documentación del proyecto; un vault es una carpeta de trabajo fuera del repositorio; el de ejemplo se queda como demostración. G-14 se descarta y G-13 se cierra. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |
+| D-07 | Hacia dónde va la fuente única entre `docs/` y el vault | G-14 | **Tomada el 2026-12-03:** no hay fuente única. `docs/` es la documentación del proyecto; un vault es una carpeta de trabajo fuera del repositorio; el de ejemplo se queda como demostración. G-14 se descarta y G-13 se cierra. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md). **Enmendada el 2026-12-04:** el vault de ejemplo es además la fuente del arnés del agente; `docs/` no cambia. Ver [ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md) |
 | D-08 | Cómo autoriza el servidor al marcador del navegador | G-22 | **Tomada el 2026-12-03:** una ventana de la aplicación que pide confirmar; el ADR 0008 no cambia. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |
 | D-09 | Si `texto` y `nota` se unifican | G-21 | **Tomada el 2026-12-03:** renombrar solo en la interfaz; los archivos no cambian. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |
 | D-10 | Si la aplicación acepta recursos desde el celular | G-42 | **Tomada el 2026-12-03:** no; el servidor sigue solo en `127.0.0.1` y G-42 se descarta. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |
