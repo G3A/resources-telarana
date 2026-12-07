@@ -35,14 +35,6 @@
       "hook"
     ]
   },
-  "alcance": {
-    "tipo": "lista",
-    "valores": [
-      "referencia",
-      "invariante",
-      "dominio"
-    ]
-  },
   "pruebas_verdes": {
     "tipo": "numero"
   },
@@ -60,5 +52,14 @@
   },
   "permisos": {
     "tipo": "numero"
+  },
+  "alcance": {
+    "tipo": "lista",
+    "valores": [
+      "referencia",
+      "invariante",
+      "dominio",
+      "compuesto"
+    ]
   }
 }
