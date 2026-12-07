@@ -1300,6 +1300,39 @@ async (page) => {
     await nodo('Bandeja').click();
   });
 
+  await seccion('G-55 · Respaldo automático fallido', async () => {
+    // preparar.mjs arranca el servidor con TELARANA_RESPALDOS en un archivo: la copia del arranque falla y el servidor sigue.
+    await page.reload();
+    await filas().first().waitFor();
+    const dicho = await aviso('No se pudo hacer el respaldo automático');
+    ok('G-55.4 al cargar, la interfaz avisa que el respaldo automático falló', dicho, await page.locator('#aviso').textContent());
+    await nodo('Historial').click();
+    const bloque = page.locator('#lista .respaldo-fallido');
+    await bloque.waitFor({ timeout: 4000 });
+    const texto = await bloque.textContent();
+    ok('G-55.4 «Historial» muestra por qué falló el respaldo y que la aplicación sigue funcionando', /El respaldo automático falló:.*No se pudo hacer el respaldo automático.*sigue funcionando/s.test(texto), texto.slice(0, 160));
+    const n = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Nota G55 de prueba', cuerpo: 'Se guarda aunque el respaldo falle.' });
+    ok('G-55.4 con el respaldo fallido se sigue guardando', Boolean(n?.id) && Boolean(await uno(n.id)));
+    // Una falla nueva de la revisión de cada hora se avisa con la página abierta: llega en la consulta de cambios. El
+    // reloj del servidor no se puede adelantar desde aquí, así que se agrega una falla a la respuesta real.
+    await page.route('**/api/cambios**', async (ruta) => {
+      const real = await ruta.fetch();
+      const cuerpo = await real.json();
+      cuerpo.respaldo = { ...cuerpo.respaldo, error: { fecha: '2099-01-01T10:00:00.000Z', mensaje: 'No se pudo hacer el respaldo automático en la revisión de las 10 (simulado)' } };
+      await ruta.fulfill({ response: real, json: cuerpo });
+    });
+    // La página pregunta cada 10 s (G-52) y al volver a la ventana (G-45): se le avisa que volvió, sin esperar.
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    const enVivo = await aviso('revisión de las 10 (simulado)');
+    const bloqueEnVivo = await hasta(async () => /revisión de las 10/.test(await page.locator('#lista .respaldo-fallido').textContent().catch(() => '')));
+    await page.unroute('**/api/cambios**');
+    ok('G-55.4 una falla nueva con la página abierta se avisa sin recargar, y «Historial» se pone al día', enVivo && Boolean(bloqueEnVivo), await page.locator('#aviso').textContent());
+    await pedir('/api/eliminar', { ids: [n.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => e.titulo === 'Nota G55 de prueba').map((e) => e.archivo) });
+    await recargar();
+    await nodo('Bandeja').click();
+  });
+
   await seccion('G-29 · Fecha de modificación', async () => {
     const parchar = (id, cuerpo) => page.evaluate(async ([i, c]) => (await fetch(`/api/recursos/${i}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify(c) })).json(), [id, cuerpo]);
     const original = (await uno('relleno-bandeja-05')).titulo;
@@ -1371,24 +1404,26 @@ async (page) => {
 
     // «Sigue vigente» y «Archivar» desde la selección.
     const primero = async () => (await grupo('Sin tocar').locator('.fila .titulo').first().textContent());
+    // Dos recursos pueden tener el mismo título (en datos/ los hay): cada uno se reconoce por el repaso que recibió.
+    const conRepaso = async (titulo, accion) => (await todos()).find((r) => r.titulo === titulo && r.repasos?.at(-1)?.accion === accion);
     const vigente = await primero();
-    const idVigente = (await todos()).find((r) => r.titulo === vigente && !r.archivado)?.id;
     await grupo('Sin tocar').locator('.fila').first().getByRole('button', { name: /^Sigue vigente/ }).click();
     await aviso('Sigue vigente');
     const archivar = await hasta(async () => { const t = await primero(); return t !== vigente ? t : null; });
-    const idArchivado = (await todos()).find((r) => r.titulo === archivar && !r.archivado)?.id;
     await grupo('Sin tocar').locator('.fila').first().getByRole('button', { name: /^Archivar/ }).click();
     await aviso('Archivado');
-    const [rv, ra] = [await uno(idVigente), await uno(idArchivado)];
+    const [rv, ra] = [await conRepaso(vigente, 'vigente'), await conRepaso(archivar, 'archivado')];
     const quedan = await grupo('Sin tocar').locator('.fila .titulo').allTextContents();
     ok('G-31.3 «Sigue vigente» y «Archivar» los sacan de «Hoy» y quedan registradas',
-      !quedan.includes(vigente) && !quedan.includes(archivar) && Boolean(rv.modificado) && rv.repasos.at(-1).accion === 'vigente' && Boolean(ra.archivado) && ra.repasos.at(-1).accion === 'archivado', `${vigente} · ${archivar}`);
+      quedan.filter((t) => t === vigente).length <= (await todos()).filter((r) => r.titulo === vigente && r.id !== rv?.id).length
+      && quedan.filter((t) => t === archivar).length <= (await todos()).filter((r) => r.titulo === archivar && r.id !== ra?.id).length
+      && Boolean(rv?.modificado) && Boolean(ra?.archivado) && (await todos()).filter((r) => r.titulo === archivar && r.archivado).length === 1, `${vigente} · ${archivar}`);
     await page.setViewportSize({ width: 420, height: 800 });
     const ancho = await page.evaluate(() => [document.scrollingElement.scrollWidth, window.innerWidth]);
     ok('Hoy en 420 px: sin desplazamiento horizontal', ancho[0] <= ancho[1], `${ancho[0]}/${ancho[1]}`);
     await page.setViewportSize({ width: 1366, height: 900 });
 
-    await pedir('/api/repaso', { id: idArchivado, accion: 'desarchivado' });
+    await pedir('/api/repaso', { id: ra?.id, accion: 'desarchivado' });
     await pedir('/api/eliminar', { ids: [n.id] });
     await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => e.titulo === 'Decisión G31 de prueba').map((e) => e.archivo) });
     await recargar();

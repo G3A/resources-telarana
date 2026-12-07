@@ -228,3 +228,11 @@ test('G-45.2 cada servidor de Telaraña usa el mismo puerto adentro y afuera, y 
     assert.match(texto, /target:\s*\/datos/, `${nombre} la monta en /datos`);
   }
 });
+
+test('G-55 en Docker solo tu vault respalda lo que se cambia desde la interfaz, en respaldos/ del equipo y fuera de los datos', async () => {
+  const todos = await servicios();
+  assert.match(todos['telarana-mio'], /TELARANA_RESPALDOS:\s*\/respaldos/);
+  assert.match(todos['telarana-mio'], /source:\s*\.\/respaldos\s+target:\s*\/respaldos/);
+  assert.match(todos['telarana-ejemplo'], /TELARANA_RESPALDOS_INTERFAZ:\s*"0"/, 'el vault de ejemplo está en git: no respalda');
+  assert.doesNotMatch(await readFile(new URL('../Dockerfile', import.meta.url), 'utf8'), /TELARANA_RESPALDOS/, 'la imagen no decide dónde van los respaldos');
+});

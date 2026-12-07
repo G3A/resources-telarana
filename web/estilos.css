@@ -147,7 +147,7 @@ a { color: var(--acento); }
 .fila.operacion { flex-wrap: wrap; }
 .fila.operacion .descripcion { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
 .fila.operacion .nota { display: block; color: var(--tenue); font-size: var(--t-s); white-space: normal; }
-.recuperadas { display: flex; flex-direction: column; gap: var(--e-1); margin: 0 0 var(--e-4); padding: var(--e-3) var(--e-5); border-left: 3px solid var(--ambar-linea); background: var(--ambar-fondo); color: var(--ambar-tinta); font-size: var(--t-m); }
+.recuperadas, .respaldo-fallido { display: flex; flex-direction: column; gap: var(--e-1); margin: 0 0 var(--e-4); padding: var(--e-3) var(--e-5); border-left: 3px solid var(--ambar-linea); background: var(--ambar-fondo); color: var(--ambar-tinta); font-size: var(--t-m); }
 .tipo-meta {display: flex; flex-direction: column; gap: var(--e-2); padding: var(--e-4) 0; border-top: 1px solid var(--borde); }
 .tipo-meta .linea { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-3); }
 .tipo-meta select { margin-left: auto; }

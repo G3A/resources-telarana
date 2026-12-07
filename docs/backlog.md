@@ -1354,7 +1354,7 @@ Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:261
 - **Comprobado:** 8 pruebas nuevas en `pruebas/arnes.test.mjs` (la suite tiene 323): qué entra del vault, el vault de ejemplo, la proyección de skills, el hook `SessionStart` y uno roto que no bloquea, el hook `Stop` que no repite con el mismo árbol (con un `node --test` de mentira), los números de una sesión y que solo salen números. `salud.mjs`: sano con 203 recursos.
 - **Falta comprobar:** que Claude Code cargue el hook en la próxima sesión. Si lo hace, `.ia/captura/<sesión>.jsonl` tiene una línea `"evento":"Arnes"` y, después de cada turno con cambios, una `"evento":"Stop"`.
 
-#### G-48 · Piloto del paso contrastivo en tres historias — `Pendiente` · A · Liderazgo técnico
+#### G-48 · Piloto del paso contrastivo en tres historias — `En curso` (1 de 3) · A · Liderazgo técnico
 
 1. *Dado* una historia grande o de prioridad A, *cuando* empieza, *entonces* existe en Futuros la decisión «Arnés para HU-xx · ¿Qué cambiar?», con tres opciones (referencia, invariante, dominio) y los criterios Pruebas verdes, Fallas, Vueltas, Minutos y Tokens.
 2. *Dado* las tres opciones, *entonces* cada una corre en su worktree, con el mismo modelo y sobre una copia de prueba, nunca sobre `datos/`. Cada una deja una corrida unida por `evidencia` a favor o en contra, y sus consecuencias con `lleva_a`.
@@ -1433,7 +1433,7 @@ Cambia una decisión de G-37: el tema oscuro seguía al sistema sin interruptor.
 
 Elegidas por el usuario el 2026-12-04, a partir de los riesgos que el plan ya tenía anotados. Son distintas a propósito: protección de datos en el servidor, un mecanismo que ya existe y crece, e intérprete más pantalla. Así, si el arnés mejora en dos de las tres, no es por un solo tipo de trabajo. Cada una se construye con el paso contrastivo de G-48: tres variantes (referencia, invariante y dominio), cada una con un tope de 1,5 millones de tokens, siempre sobre copias y nunca sobre `datos/`. Una variante que llega al tope se corta y cuenta como la peor en «Tokens».
 
-#### G-55 · Respaldo automático de lo que se cambia desde la interfaz — `Pendiente` · A · DevOps
+#### G-55 · Respaldo automático de lo que se cambia desde la interfaz — `Hecha` · A · DevOps
 
 Hoy `datos/` está fuera de git (D-05) y sus únicas copias son las de `respaldos/`, que solo hacen los scripts (G-04). Lo que se edita, mueve o une desde la pantalla no se respalda; solo lo eliminado va a la papelera.
 
@@ -1443,6 +1443,36 @@ Hoy `datos/` está fuera de git (D-05) y sus únicas copias son las de `respaldo
 4. *Dado* que la copia falla (disco lleno, carpeta sin permiso), *entonces* el servidor lo dice en la consola y en la interfaz, y sigue funcionando.
 5. *Dado* un respaldo, *entonces* `node respaldo.mjs --restaurar <carpeta> --en <destino>` lo copia a otra carpeta para revisarlo, sin pisar `datos/`.
 6. Las pruebas usan `TELARANA_DATOS` y `TELARANA_RESPALDOS` en carpetas temporales.
+
+**Hecho el 2026-12-04**, con el [ADR 0031](adr/0031-respaldo-automatico-de-la-interfaz.md), como primera historia del piloto G-48.
+
+- **Cómo se construyó:**
+  - Tres subagentes con el mismo modelo, cada uno en su worktree, con el arnés base y, según la opción, nada más (referencia), tres reglas generales (invariante) o un mapa del código (dominio).
+  - Un revisor que no sabía qué opción era cada una eligió la de dominio.
+  - Se integró su código con lo mejor de las otras dos y los arreglos que pidió el revisor (ver el ADR 0031).
+- **Números de las corridas:**
+
+  | | Referencia | Invariante | Dominio |
+  |---|---|---|---|
+  | Pruebas verdes | 334 | 338 | 332 |
+  | Fallas | 1 | 2 | 0 |
+  | Vueltas | 0 | 0 | 0 |
+  | Minutos hasta el primer verde | 7,7 | 6,8 | 5,8 |
+  | Tokens | 193.889 | 193.228 | 192.109 |
+  | Revisión ciega | 3.ª | 2.ª | 1.ª |
+
+  Comparada con la referencia, la de dominio mejora fallas, minutos y tokens (en tokens, −0,9 %: casi empate) y empeora «Pruebas verdes» en 2. Esa cifra cuenta cuántas pruebas escribió cada una, no si pasaron: las tres pasaron todas. Al pie de la letra, G-55 **no cumple** el criterio de éxito de G-48 («sin empeorar ninguno»). La decisión, con sus corridas, evidencia y motivos, está en Futuros del vault: «Arnés para G-55 · ¿Qué cambiar?».
+- **Lo que quedó:**
+  - `respaldo.mjs`: `respaldarInterfaz()`, la ficha `_respaldo.json` con `hecho_por`, el tope por carpeta de datos (`TELARANA_RESPALDOS_INTERFAZ`; con `0`, apagado) y `--restaurar` con rutas reales.
+  - `servidor.mjs`: la copia al arrancar, antes de abrir el puerto, y la revisión cada hora en la cola. El estado va en `/api/operaciones` y en cada `/api/cambios`.
+  - `web/app.js`: el aviso al cargar y con la página abierta, y el bloque de «Historial».
+  - En Docker, `./respaldos` montado aparte, y el vault de ejemplo sin respaldo.
+- **Sin preguntar:** también al arrancar se copia solo si algo cambió; «algo cambió» es una huella de ruta, tamaño y fecha (un cambio con el mismo tamaño y la misma fecha no se ve); el tope cuenta por carpeta de datos; la revisión es cada hora.
+- **Comprobado:**
+  - 18 pruebas en `pruebas/respaldo-interfaz.test.mjs` y 1 en `pruebas/docker.test.mjs`. La suite tiene 336, y después de correrla `respaldos/` del repositorio no tiene ninguna copia nueva.
+  - En Edge, 4 comprobaciones nuevas: la falla del arranque avisada al cargar, «Historial», que se sigue guardando, y una falla nueva avisada con la página abierta. 296 de 296 en dos corridas seguidas sobre copias nuevas.
+  - En el camino, dos tropiezos ajenos a G-55. Una corrida se cortó porque playwright-cli cerró el navegador (como ya había pasado con G-05). Además, G-31.3 falló el 2026-12-07: la selección «sin tocar» cambia con la fecha y tomó uno de los dos recursos de `datos/` titulados «Page moved | ZAPTEST.AI»; la prueba los buscaba por el título. Ahora reconoce cada uno por el repaso que recibió.
+- **Falta comprobar:** cuánto tarda la copia sobre `datos/` real (unos 680 archivos), y que en Docker `./respaldos` reciba las copias.
 
 #### G-56 · «Deshacer» en Futuros y en las relaciones — `Pendiente` · A · Desarrollador senior
 

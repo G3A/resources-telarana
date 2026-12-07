@@ -20,6 +20,7 @@ import { comprobarEnlace, copiaDeLaPagina, revisarTodos, marcaDeRevision, MAX_TE
 import { crearSemantica, textoDe, MODELO } from './semantica.mjs';
 import { tomarCerrojo } from './cerrojo.mjs';
 import { nombreTipo } from './web/tipos.js';
+import { respaldarInterfaz, respaldosDeInterfaz, carpetaDeRespaldos, maximoDelEntorno } from './respaldo.mjs';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(RAIZ, 'web');
@@ -33,6 +34,9 @@ let comprobar = comprobarEnlace, traerCopia = copiaDeLaPagina; // G-30; las prue
 let encolar = (tarea) => tarea(); // la cola de escrituras de iniciar(), para las rutas que esperan a internet fuera de ella
 let diario; // operaciones de varios archivos: recuperación al arrancar y «Deshacer» persistente (G-05, G-06, ADR 0018)
 let recuperadas = []; // lo que el último arranque encontró a medias y qué hizo con ello
+// G-55 (ADR 0031): el último respaldo automático de esta carpeta, cuándo se revisó por última vez y, si la última copia
+// falló, por qué. La interfaz lo lee en /api/operaciones y, con la página abierta, en cada /api/cambios.
+let respaldoAuto = { ultimo: null, revisado: null, error: null, apagado: false, noBorrados: [] };
 let fallaSimulada = null; // solo pruebas: (nombre de archivo) → true para simular un error al escribirlo o moverlo
 
 function configurar(datos) {
@@ -485,7 +489,7 @@ async function listarOperaciones() {
     const problema = await diario.comprobar(r, nombreDeArchivo);
     operaciones.push({ id: r.id, fecha: r.fecha, tipo: r.tipo, descripcion: r.descripcion, deshecha: Boolean(r.deshecha), sePuede: !problema, motivo: problema?.mensaje ?? null });
   }
-  return { operaciones, recuperadas };
+  return { operaciones, recuperadas, respaldo: respaldoAuto };
 }
 
 // ---------- Reglas ----------
@@ -1342,7 +1346,9 @@ async function atender(req, res) {
   if (ruta === '/api/relaciones/quitar' && req.method === 'POST') return json(res, 200, resumen(await quitarRelacion(await leerJson(req))));
   if (ruta === '/api/cambios' && req.method === 'GET') {
     if (url.searchParams.get('revisar') === '1') await alConsultarCambios(); // G-45: la página volvió, se barre antes de responder
-    return json(res, 200, cambiosDesde(url.searchParams.get('desde')));
+    // G-55.4: el estado del respaldo viaja con cada consulta, así una falla de la revisión de cada hora se avisa con la
+    // página abierta.
+    return json(res, 200, { ...cambiosDesde(url.searchParams.get('desde')), respaldo: respaldoAuto });
   }
   if (ruta === '/api/entrada' && req.method === 'GET') return json(res, 200, estadoEntrada());
   if (ruta === '/api/semantica' && req.method === 'GET') return json(res, 200, semantica ? semantica.informe() : { activa: false, modelo: comoEncender?.modelo ?? MODELO });
@@ -1513,7 +1519,10 @@ async function atender(req, res) {
 // no arranca si la carpeta no tiene recursos/, para no abrir un vault vacío por una ruta mal escrita.
 // «latido» y «sinAvisos» son solo para las pruebas: cada cuánto se renueva el cerrojo de la carpeta (cerrojo.mjs), y
 // un fs.watch mudo, como el de una carpeta montada desde Windows.
-export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, enlaces, semantica: conSemantica, escuchar, sondeo, exigirDatos, latido, sinAvisos } = {}) {
+// «respaldo» (G-55, ADR 0031) cambia el respaldo automático: { base, maximo, ahora, cada }. Sin él, la carpeta es la de
+// TELARANA_RESPALDOS (o respaldos/), se guardan TELARANA_RESPALDOS_INTERFAZ (o 14), con el reloj real, y se revisa cada
+// hora. Las pruebas pasan una carpeta temporal, un reloj propio y una revisión más seguida.
+export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, enlaces, semantica: conSemantica, escuchar, sondeo, exigirDatos, latido, sinAvisos, respaldo } = {}) {
   configurar(datos ?? process.env.TELARANA_DATOS ?? path.join(RAIZ, 'datos'));
   const cadaSondeo = sondeo ?? sondeoDelEntorno();
   if ((exigirDatos ?? process.env.TELARANA_EXIGIR_DATOS === '1') && !await existe(DIR_RECURSOS)) {
@@ -1522,7 +1531,7 @@ export async function iniciar({ datos, puerto, vistaPrevia, fallarAlEscribir, en
   // Un solo servidor por carpeta (G-45): se toma antes de recuperar operaciones a medias, que ya escribe.
   const cerrojo = await tomarCerrojo(DATOS, latido ? { latido } : {});
   try {
-    return await arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces, conSemantica, escuchar, cadaSondeo, cerrojo, sinAvisos });
+    return await arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces, conSemantica, escuchar, cadaSondeo, cerrojo, sinAvisos, respaldo });
   } catch (e) {
     await cerrojo.soltar();
     throw e;
@@ -1538,7 +1547,7 @@ function sondeoDelEntorno() {
   return 0;
 }
 
-async function arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces, conSemantica, escuchar, cadaSondeo, cerrojo, sinAvisos }) {
+async function arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces, conSemantica, escuchar, cadaSondeo, cerrojo, sinAvisos, respaldo }) {
   const vigilar = sinAvisos ? () => ({ on() {}, close() {} }) : watch;
   obtenerVista = vistaPrevia ?? obtenerVistaPrevia;
   comprobar = enlaces?.comprobar ?? comprobarEnlace;
@@ -1547,6 +1556,30 @@ async function arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces
   fallaSimulada = fallarAlEscribir ?? null;
   // Antes de leer nada: lo que quedó a medias si el servidor se cortó en mitad de una operación (G-05).
   recuperadas = await diario.recuperar([DIR_RECURSOS, DIR_PAPELERA, DATOS]);
+  // G-55: con lo recuperado ya en su lugar y antes de aceptar escrituras, el respaldo del día, si toca. Si falla, se
+  // dice en la consola y en la interfaz, y el servidor arranca igual.
+  const comoRespaldar = { base: respaldo?.base ?? carpetaDeRespaldos(), maximo: respaldo?.maximo ?? maximoDelEntorno() };
+  const reloj = respaldo?.ahora ?? (() => new Date());
+  respaldoAuto = { ultimo: null, revisado: null, error: null, apagado: false, noBorrados: [] };
+  // Devuelve el texto para la consola si hizo una copia; el del arranque lo escribe quien llama a iniciar().
+  const respaldarSiToca = async () => {
+    const ahora = reloj();
+    try {
+      const r = await respaldarInterfaz(DATOS, { ...comoRespaldar, ahora });
+      respaldoAuto = { ultimo: r.ultimo ? { carpeta: r.ultimo.carpeta, fecha: r.ultimo.fecha } : null, revisado: ahora.toISOString(), error: null,
+        apagado: r.motivo === 'apagado', noBorrados: r.noBorrados ?? [] };
+      if (!r.hecho) return null;
+      const borrados = r.borrados.length === 1 ? ' (se borró el más viejo de la interfaz)' : r.borrados.length ? ` (se borraron los ${r.borrados.length} más viejos de la interfaz)` : '';
+      return `Respaldo automático: ${r.archivos} archivos en ${r.carpeta}${borrados}.`;
+    } catch (e) {
+      // El último respaldo bueno sigue siendo útil saberlo aunque esta copia falle (por ejemplo, la del arranque).
+      const bueno = respaldoAuto.ultimo ?? (await respaldosDeInterfaz(comoRespaldar.base, DATOS).catch(() => [])).at(-1) ?? null;
+      respaldoAuto = { ...respaldoAuto, ultimo: bueno ? { carpeta: bueno.carpeta, fecha: bueno.fecha } : null, revisado: ahora.toISOString(), error: { fecha: ahora.toISOString(), mensaje: e.message } };
+      console.error(`${e.message}. El servidor sigue funcionando; se vuelve a intentar en la próxima revisión.`);
+      return null;
+    }
+  };
+  const respaldoDelArranque = await respaldarSiToca();
   rechazadosEntrada.clear();
   const omitidos = await cargar();
   version = olvidadoHasta = Date.now();
@@ -1557,6 +1590,12 @@ async function arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces
   let cola = Promise.resolve();
   const enCola = (tarea) => { const p = cola.then(tarea, tarea); cola = p.catch(() => {}); return p; };
   encolar = enCola;
+  // G-55.2: mientras el servidor sigue abierto, se revisa cada hora si toca el respaldo del día. Va en la cola, así la
+  // copia no se cruza con una escritura a mitad.
+  let respaldando = null, cerradoRespaldo = false;
+  const revisarRespaldo = setInterval(() => { if (!cerradoRespaldo && !respaldando) respaldando = enCola(async () => { if (cerradoRespaldo) return; const texto = await respaldarSiToca(); if (texto) console.log(texto); }).finally(() => { respaldando = null; }); }, respaldo?.cada ?? 60 * 60 * 1000);
+  revisarRespaldo.unref();
+  const pararRespaldo = async () => { cerradoRespaldo = true; clearInterval(revisarRespaldo); await respaldando; };
   // G-24: vigila recursos/ y, poco después del primer aviso del sistema, lee lo que cambió. Los temporales de las
   // escrituras atómicas (.tmp) se ignoran; sin nombre de archivo, se revisa la carpeta completa.
   let pendientes = new Set(), revisarTodo = false, espera = null, vigilante = null;
@@ -1649,19 +1688,20 @@ async function arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces
     servidor.once('error', rechazar);
     servidor.listen(puerto ?? (Number(process.env.TELARANA_PUERTO) || 4173), escuchar ?? (process.env.TELARANA_ESCUCHAR || '127.0.0.1'), resolver);
   }).catch(async (e) => {
+    await pararRespaldo();
     cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); clearInterval(sondear); vigilante?.close(); vigilanteEntrada?.close();
     await semantica?.cerrar(); await cerrandoSemantica;
     throw e;
   });
   PUERTO = servidor.address().port;
-  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, semantica: semantica?.informe() ?? { activa: false },
+  return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, respaldoHecho: respaldoDelArranque, semantica: semantica?.informe() ?? { activa: false },
     soltarYa: cerrojo.soltarYa, // para Ctrl+C y «docker stop»: suelta el cerrojo sin esperar a nada
-    cerrar: async () => { alConsultarCambios = () => null; await semantica?.cerrar(); await cerrandoSemantica; await new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); clearInterval(sondear); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }); await cerrojo.soltar(); } };
+    cerrar: async () => { alConsultarCambios = () => null; await semantica?.cerrar(); await cerrandoSemantica; await new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); clearInterval(sondear); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }); await pararRespaldo(); await cerrojo.soltar(); } };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { recursos, omitidos, url, recuperadas: halladas, semantica: sem, soltarYa, cerrar } = await iniciar();
+    const { recursos, omitidos, url, recuperadas: halladas, respaldoHecho, semantica: sem, soltarYa, cerrar } = await iniciar();
     // Ctrl+C en la consola y «docker stop» (SIGTERM; en un contenedor, Node es el proceso 1 y no tiene manejador por
     // defecto): se suelta el cerrojo para poder arrancar de nuevo enseguida.
     const salir = () => { soltarYa(); cerrar().finally(() => process.exit(0)); setTimeout(() => process.exit(0), 2000).unref(); };
@@ -1669,6 +1709,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.once('SIGTERM', salir);
     const local = (f) => { const d = new Date(f); const dos = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`; };
     for (const r of halladas) console.log(`Operación a medias${r.fecha ? ` del ${local(r.fecha)}` : ''}: ${r.mensaje}`);
+    if (respaldoHecho) console.log(respaldoHecho);
     console.log(`Telaraña: ${recursos} recursos cargados${omitidos ? ` (${omitidos} archivos omitidos por id faltante o repetido)` : ''}.`);
     if (sem.activa) console.log(`Búsqueda por significado encendida: ${sem.modelo} en ${sem.ollama} (G-41)${sem.imagenes ? `; imágenes descritas con ${sem.imagenes.vision} (G-44)` : ""}.`);
     else if (sem.error) console.log(`Búsqueda por significado apagada: ${sem.error}`);

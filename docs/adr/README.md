@@ -32,3 +32,4 @@
 | [0028](0028-imagenes-descritas-por-un-modelo-de-vision.md) | Buscar imágenes por lo que se ve en ellas: `qwen3-vl:4b-instruct` las describe en el mismo Ollama local, y la descripción entra a la búsqueda por significado | Aceptada |
 | [0029](0029-despliegue-con-docker-compose.md) | Desplegar con docker compose: tu vault en el 4173 y el de ejemplo en el 4174, publicados solo en 127.0.0.1, con sondeo para ver lo editado desde Windows y un cerrojo por carpeta | Aceptada |
 | [0030](0030-arnes-homoiconico-en-el-vault.md) | El arnés del agente vive en el vault de ejemplo, con la forma de cualquier otro dato (homoiconicidad), y se mejora por contraste como en *Harness²*; enmienda la D-07 | Aceptada |
+| [0031](0031-respaldo-automatico-de-la-interfaz.md) | Respaldo automático de lo que se cambia desde la interfaz: una copia al día, si algo cambió, con las últimas 14 | Aceptada |

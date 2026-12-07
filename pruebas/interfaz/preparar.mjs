@@ -18,6 +18,10 @@ const png = (b64) => Buffer.from(b64, 'base64');
 await writeFile(path.join(base, 'punto.png'), png('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
 await writeFile(path.join(base, 'Informe de prueba.pdf'), '%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
 await writeFile(path.join(base, 'falso.png'), 'no soy una imagen');
+// G-55.4: los respaldos automáticos del servidor apuntan a un archivo, no a una carpeta. La copia del arranque falla, la
+// interfaz lo avisa y la aplicación sigue funcionando. Así, además, la verificación nunca escribe en respaldos/.
+const respaldosQueFallan = path.join(base, 'respaldos-no-es-carpeta');
+await writeFile(respaldosQueFallan, 'Telaraña no puede crear respaldos aquí dentro: así se prueba el aviso de G-55.4.\n');
 
 // Dos archivos «creados por fuera» después de arrancar el servidor: uno con dirección rara y otro con id repetido.
 const recurso = (campos) => `---\n${Object.entries(campos).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n')}\n---\n\n`;
@@ -72,7 +76,7 @@ await writeFile(path.join(base, 'verificar.js'), guion);
 
 console.log(`Copia de datos en ${datos}\n`);
 console.log('1) En una terminal (PowerShell), arranca el servidor sobre la copia:');
-console.log(`   $env:TELARANA_DATOS="${datos}"; $env:TELARANA_PUERTO="4188"; node servidor.mjs\n`);
+console.log(`   $env:TELARANA_DATOS="${datos}"; $env:TELARANA_PUERTO="4188"; $env:TELARANA_RESPALDOS="${respaldosQueFallan}"; node servidor.mjs\n`);
 console.log('2) En otra, con el servidor ya arriba, crea los archivos «por fuera». Queda abierta como «otro editor» (G-24)');
 console.log('   y se cierra sola al detener el servidor:');
 console.log(`   node "${crearPorFuera}"\n`);

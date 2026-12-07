@@ -37,6 +37,12 @@ Para usar otra carpeta u otro puerto, en PowerShell:
 $env:TELARANA_DATOS="ruta\a\los\datos"; $env:TELARANA_PUERTO="4180"; node servidor.mjs
 ```
 
+Lo que cambias desde la interfaz se respalda solo ([ADR 0031](docs/adr/0031-respaldo-automatico-de-la-interfaz.md)): al arrancar y una vez al día, si algo cambió, el servidor copia `recursos/`, `imagenes/` y `archivos/` a `respaldos/interfaz-<fecha>/` (otra carpeta con `TELARANA_RESPALDOS`) y guarda los últimos 14 (`TELARANA_RESPALDOS_INTERFAZ` cambia la cantidad). Para revisar uno sin tocar tus datos:
+
+```
+node respaldo.mjs --restaurar interfaz-20261204-090000 --en "ruta\a\una\carpeta\nueva"
+```
+
 El servidor solo escucha en `127.0.0.1`. Un cambio en `servidor.mjs` exige reiniciarlo; un cambio en `web/` basta con recargar la página con Ctrl+F5.
 
 ## Búsqueda por significado (experimento)

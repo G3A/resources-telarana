@@ -16,9 +16,13 @@ const RAIZ = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SCRIPT = path.join(RAIZ, 'ejemplos', 'crear-ejemplo.mjs');
 const RECURSOS_ESPERADOS = 124; // cambia solo si cambia crear-ejemplo.mjs
 
+// crear-ejemplo.mjs levanta el servidor, que hace su respaldo automático (G-55): va a una carpeta temporal.
+const RESPALDOS = path.join(os.tmpdir(), `telarana-ejemplo-respaldos-${process.pid}`);
+test.after(() => rm(RESPALDOS, { recursive: true, force: true }));
 function ejecutar(...args) {
   return new Promise((resolver) => {
-    execFile(process.execPath, [SCRIPT, ...args], { cwd: RAIZ, timeout: 120_000 }, (error, stdout, stderr) => resolver({ error, stdout, stderr }));
+    const env = { ...process.env, TELARANA_RESPALDOS: RESPALDOS };
+    execFile(process.execPath, [SCRIPT, ...args], { cwd: RAIZ, timeout: 120_000, env }, (error, stdout, stderr) => resolver({ error, stdout, stderr }));
   });
 }
 
@@ -33,7 +37,7 @@ test('el vault de ejemplo se genera completo y coherente en una carpeta temporal
   assert.match(stdout, new RegExp(`Listo: ${RECURSOS_ESPERADOS} recursos`), stdout);
 
   // Se revisa con el mismo servidor que usa la aplicación, como lo vería la interfaz.
-  const srv = await iniciar({ datos: destino, puerto: 0 });
+  const srv = await iniciar({ datos: destino, puerto: 0, respaldo: { base: path.join(base, 'respaldos') } });
   t.after(() => srv.cerrar());
   const pedir = async (ruta) => (await fetch(srv.url + ruta)).json();
   const resumenes = await pedir('/api/recursos');

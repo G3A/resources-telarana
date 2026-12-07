@@ -27,6 +27,9 @@ services:
       TELARANA_SEMANTICA: "1"
       TELARANA_OLLAMA: http://ollama:11434
       TELARANA_OLLAMA_LOCALES: ollama
+      # G-55 (ADR 0031): el respaldo automático de lo que se cambia desde la interfaz va a respaldos/ del equipo, junto a
+      # los de los scripts y fuera de la carpeta de datos: si los datos se dañan, sus respaldos no se van con ellos.
+      TELARANA_RESPALDOS: /respaldos
     ports:
       - "127.0.0.1:4173:4173"
     volumes:
@@ -35,6 +38,12 @@ services:
         target: /datos
         bind:
           create_host_path: false
+      # respaldos/ sí se crea si falta: es donde se copia, no lo que se abre.
+      - type: bind
+        source: ./respaldos
+        target: /respaldos
+        bind:
+          create_host_path: true
 
   telarana-ejemplo:
     <<: *telarana
@@ -44,6 +53,8 @@ services:
       TELARANA_SEMANTICA: "1"
       TELARANA_OLLAMA: http://ollama:11434
       TELARANA_OLLAMA_LOCALES: ollama
+      # G-55: el vault de ejemplo está en git; no hace respaldos automáticos.
+      TELARANA_RESPALDOS_INTERFAZ: "0"
     ports:
       - "127.0.0.1:4174:4174"
     volumes:

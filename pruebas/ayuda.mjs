@@ -25,9 +25,12 @@ export async function carpetaDePrueba(recursos = {}, otros = {}) {
   return datos;
 }
 
+// G-55: el respaldo automático del servidor va a una carpeta temporal propia, nunca a respaldos/ del proyecto.
 export async function arrancar(recursos = {}, { otros = {}, ...opciones } = {}) {
   const datos = await carpetaDePrueba(recursos, otros);
-  let s = await iniciar({ datos, puerto: 0, ...opciones });
+  const respaldos = await mkdtemp(path.join(os.tmpdir(), 'telarana-respaldos-'));
+  const conRespaldo = (o) => ({ ...o, respaldo: { base: respaldos, ...o.respaldo } });
+  let s = await iniciar(conRespaldo({ datos, puerto: 0, ...opciones }));
   const pedir = async (ruta, { metodo = 'GET', cuerpo, cabeceras, binario } = {}) => {
     const r = await fetch(s.url + ruta, {
       method: metodo,
@@ -40,19 +43,19 @@ export async function arrancar(recursos = {}, { otros = {}, ...opciones } = {}) 
     return { estado: r.status, datos: datosJson, texto, cabeceras: r.headers };
   };
   return {
-    ...s, datos, pedir,
+    ...s, datos, respaldos, pedir,
     // Cierra y vuelve a arrancar sobre la misma carpeta, como un reinicio. «entre» corre con el servidor cerrado
     // (por ejemplo, para dejar una operación a medias). Devuelve lo que devuelve iniciar().
     async reiniciar(nuevas = {}, entre = null) {
       await s.cerrar();
       if (entre) await entre();
-      s = await iniciar({ datos, puerto: 0, ...nuevas });
+      s = await iniciar(conRespaldo({ datos, puerto: 0, ...nuevas }));
       return s;
     },
     leer: (nombre) => readFile(path.join(datos, 'recursos', nombre), 'utf8'),
     listar: (sub) => readdir(path.join(datos, sub)).catch(() => []),
     escribir: (nombre, texto) => writeFile(path.join(datos, 'recursos', nombre), texto, 'utf8'),
-    async terminar() { await s.cerrar(); await rm(datos, { recursive: true, force: true }); },
+    async terminar() { await s.cerrar(); await rm(datos, { recursive: true, force: true }); await rm(respaldos, { recursive: true, force: true }); },
   };
 }
 

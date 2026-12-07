@@ -481,10 +481,12 @@ const deshacer = (id, mensaje) => (id ? { texto: 'Deshacer', hacer: intentar(asy
 
 // ---------- Historial de operaciones (G-05 y G-06) ----------
 
-let historial = { operaciones: [], recuperadas: [] };
+let historial = { operaciones: [], recuperadas: [], respaldo: null };
 let avisoDeRecuperadas = false;
-// Un servidor sin G-05 y G-06 (sin reiniciar) no tiene /api/operaciones: el historial queda vacío.
-const pedirHistorial = () => api('/api/operaciones').catch(() => ({ operaciones: [], recuperadas: [] }));
+let avisoDeRespaldo = null; // la fecha del último respaldo fallido ya avisado (G-55.4): cada falla se avisa una vez
+// Un servidor sin G-05 y G-06 (sin reiniciar) no tiene /api/operaciones: el historial queda vacío. Uno sin G-55 no
+// manda «respaldo».
+const pedirHistorial = () => api('/api/operaciones').then((x) => ({ respaldo: null, ...x })).catch(() => ({ operaciones: [], recuperadas: [], respaldo: null }));
 async function refrescarHistorial() {
   historial = await pedirHistorial();
   pintarArbol();
@@ -516,7 +518,36 @@ function pintarHistorial() {
     historial.recuperadas.length ? h('div', { class: 'recuperadas' },
       h('strong', {}, 'Al arrancar, el servidor encontró operaciones a medias:'),
       ...historial.recuperadas.map((x) => h('div', {}, `${x.fecha ? `${hora(x.fecha)} · ` : ''}${x.mensaje}`))) : null,
+    lineaDeRespaldo(historial.respaldo),
     ...(filas.length ? filas : [h('div', { class: 'vacio' }, 'Todavía no hay operaciones guardadas.')]));
+}
+
+// El texto de una falla del respaldo que todavía no se avisó, o null; cada falla se avisa una sola vez (G-55.4).
+function falloNuevoDeRespaldo(respaldo) {
+  const fallo = respaldo?.error;
+  if (!fallo || fallo.fecha === avisoDeRespaldo) return null;
+  avisoDeRespaldo = fallo.fecha;
+  return `${fallo.mensaje}. La aplicación sigue funcionando.`;
+}
+
+// El respaldo automático de lo que se cambia aquí (G-55, ADR 0031): si el último falló, a la vista y en ámbar; si no,
+// cuándo fue el último y dónde quedó.
+function lineaDeRespaldo(respaldo) {
+  if (!respaldo || respaldo.apagado) return null;
+  const sinBorrar = respaldo.noBorrados?.length ? h('div', { class: 'respaldo-fallido', role: 'status', 'data-respaldo-sin-borrar': '' },
+    h('strong', {}, respaldo.noBorrados.length === 1 ? 'No se pudo borrar un respaldo viejo:' : `No se pudieron borrar ${respaldo.noBorrados.length} respaldos viejos:`),
+    ...respaldo.noBorrados.map((x) => h('div', {}, `${x.carpeta} · ${x.mensaje}`)),
+    h('div', {}, 'El respaldo nuevo sí se hizo; esos siguen ocupando espacio hasta que se borren a mano.')) : null;
+  const linea = lineaDeRespaldoSinAvisos(respaldo);
+  return sinBorrar ? h('div', {}, linea, sinBorrar) : linea;
+}
+function lineaDeRespaldoSinAvisos(respaldo) {
+  const ultimo = respaldo.ultimo ? `El último bueno es del ${hora(respaldo.ultimo.fecha)}, en ${respaldo.ultimo.carpeta}.` : 'Todavía no hay ningún respaldo automático de esta carpeta.';
+  if (respaldo.error) return h('div', { class: 'respaldo-fallido', role: 'status' },
+    h('strong', {}, 'El respaldo automático falló:'),
+    h('div', {}, `${hora(respaldo.error.fecha)} · ${respaldo.error.mensaje}`),
+    h('div', {}, `${ultimo} La aplicación sigue funcionando; el servidor lo vuelve a intentar cada hora.`));
+  return respaldo.ultimo ? h('p', { class: 'tenue respaldo' }, `Respaldo automático: una copia al día de recursos, imágenes y archivos, si algo cambió. ${ultimo}`) : null;
 }
 
 // ---------- Hoy (G-31) ----------
@@ -2523,6 +2554,14 @@ function consultarCambios(revisar = false) {
   consulta = consulta.then(async () => {
     if (versionDatos === null) return;
     const c = await api(`/api/cambios?desde=${versionDatos}${revisar ? '&revisar=1' : ''}`);
+    // G-55.4: una falla de la revisión de cada hora se avisa con la página abierta, sin esperar a recargar.
+    if (c.respaldo) {
+      const cambioRespaldo = JSON.stringify(c.respaldo) !== JSON.stringify(historial.respaldo);
+      historial.respaldo = c.respaldo;
+      const fallo = falloNuevoDeRespaldo(c.respaldo);
+      if (fallo) avisar(`${fallo} Detalle en «Historial».`, true);
+      if (cambioRespaldo && estado.nodo === 'historial') pintarLista();
+    }
     const cambioEntrada = Array.isArray(c.entrada) && JSON.stringify(c.entrada) !== JSON.stringify(entrada.rechazados);
     if (cambioEntrada) entrada.rechazados = c.entrada;
     if (c.todo || c.cambiados?.length || c.eliminados?.length) await alCambiarPorFuera(c);
@@ -2555,11 +2594,16 @@ async function cargarTodo() {
     api('/api/esquema').catch(() => ({ tipos: {}, vistas: [], errores: { vistas: 'Reinicia el servidor para ver las vistas guardadas y los tipos de metacampos.' } })),
     pedirHistorial()]);
   reindexar();
-  // Lo que el servidor revirtió al arrancar (G-05.2) se avisa una vez por página; queda a la vista en «Historial».
+  // Lo que el servidor revirtió al arrancar (G-05.2) se avisa una vez por página; queda a la vista en «Historial». Un
+  // respaldo automático fallido (G-55.4), una vez por falla. Si llegan juntos, van en el mismo aviso: uno no tapa al otro.
+  const alArrancar = [];
   if (historial.recuperadas.length && !avisoDeRecuperadas) {
     avisoDeRecuperadas = true;
-    avisar(`Al arrancar, el servidor encontró ${historial.recuperadas.length === 1 ? 'una operación' : `${historial.recuperadas.length} operaciones`} a medias: ${historial.recuperadas.map((x) => x.mensaje).join(' ')} Detalle en «Historial».`, true);
+    alArrancar.push(`Al arrancar, el servidor encontró ${historial.recuperadas.length === 1 ? 'una operación' : `${historial.recuperadas.length} operaciones`} a medias: ${historial.recuperadas.map((x) => x.mensaje).join(' ')}`);
   }
+  const fallo = falloNuevoDeRespaldo(historial.respaldo);
+  if (fallo) alArrancar.push(fallo);
+  if (alArrancar.length) avisar(`${alArrancar.join(' ')} Detalle en «Historial».`, true);
   const enPapelera = new Set(papelera.map((e) => e.archivo));
   for (const a of [...marcadosPapelera]) if (!enPapelera.has(a)) marcadosPapelera.delete(a);
   if (estado.detalle && !porId.has(estado.detalle)) estado.detalle = null;
