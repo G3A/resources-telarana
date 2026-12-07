@@ -319,15 +319,22 @@ El 2026-12-02 el usuario decidió dejar `datos/` fuera de git (D-05) y que el va
 
 ### Para continuar en una nueva sesión
 
-Estado al cierre de la segunda sesión del 2026-12-04. El historial está en `git log --oneline`; el último commit es el de G-51 a G-54 (los ajustes pedidos al revisar las decisiones), que también pone al día este plan. El árbol de trabajo queda limpio, en `main`. **Los servidores ya no se abren en consolas:** corren en Docker (`scripts\levantar.cmd`), `telarana-mio` en el 4173 y `telarana-ejemplo` en el 4174.
+Estado al cierre de la sesión del 2026-12-07. El historial está en `git log --oneline`; el último commit es el de G-56, que también pone al día este plan. El árbol de trabajo queda limpio, en `main`. **Los servidores ya no se abren en consolas:** corren en Docker (`scripts\levantar.cmd`), `telarana-mio` en el 4173 y `telarana-ejemplo` en el 4174. Docker todavía no lo ha probado el usuario.
 
-**Lo siguiente es G8, el arnés del agente** (la sesión del 2026-12-04 en la tarde revisó las decisiones con el usuario, hizo G-51 a G-54, G-46 y G-47: el arnés base está en el vault, se carga al empezar cada sesión y cada sesión se mide) ([ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md), decidido el 2026-12-04 a partir del paper *Harness²*): el arnés vive en el vault de ejemplo, con la forma de cualquier otro dato. G-46 (el arnés base en «08 · Arnés») y G-47 (`arnes.mjs` y las métricas de cada corrida) están hechos; el piloto G-48 ya tiene sus tres historias, elegidas por el usuario el 2026-12-04: G-55 (respaldo automático de lo que se cambia desde la interfaz), G-56 («Deshacer» en Futuros y en las relaciones) y G-57 (tablas en las notas), con un tope de 1,5 millones de tokens por variante. La propuesta está en [`propuesta-arnes-recursivo.md`](propuesta-arnes-recursivo.md).
+**Lo siguiente es terminar el piloto G-48 con G-57 (tablas en las notas)**, la última de sus tres historias ([ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md), [propuesta](propuesta-arnes-recursivo.md)). G-55 y G-56 ya se hicieron así, y ninguna cumplió el criterio de éxito («el camino elegido mejora tres criterios sin empeorar ninguno»). En G-55 ganó el arnés de dominio y en G-56 el invariante. Al terminar G-57 se evalúa G-48 con las tres: si no cumple en dos de tres, G-49 y G-50 se descartan con una decisión en Futuros que diga por qué. Los números de cada historia están en el backlog.
 
-Antes de G8 no quedaban decisiones abiertas ni historias que se pudieran construir sin el usuario. Las decisiones de la versión 2 se tomaron el 2026-12-03 ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)) y se construyó lo que destrababan. Quedan G-03 y G-38, las dos en manos del usuario (abajo).
+**Cómo se corre una historia del piloto** (los scripts de G-55 y G-56 eran de un solo uso y no quedaron):
+1. Arrancar el servidor del vault **con el respaldo apagado**: `$env:TELARANA_DATOS="ejemplos\proyecto-desde-cero"; $env:TELARANA_PUERTO="4174"; $env:TELARANA_RESPALDOS_INTERFAZ="0"; node servidor.mjs` (si Docker está arriba, ya lo está en el 4174).
+2. En Futuros, por la API: la decisión «Arnés para G-57 · ¿Qué cambiar?» (clase `tecnica`, criterios Pruebas verdes, Fallas, Vueltas, Minutos y Tokens, en «08 · Arnés») y tres opciones con su `alcance`: referencia (el arnés base), invariante (las tres reglas de G-55: pruebas primero en rojo, nada de heredoc con barras, `fetch` y no `curl`) y dominio (un mapa del código que toca la historia; para G-57, `web/markdown.js`, su paso a texto plano, las incrustaciones, `pruebas/markdown.test.mjs` y el CSS).
+3. Tres subagentes con el mismo modelo, cada uno en su worktree (`isolation: "worktree"`), con el mismo pedido: el texto de `node arnes.mjs` más lo de su opción, la historia del backlog y las condiciones (sin navegador, sin tocar `datos/`, `ejemplos/`, `docs/plan.md`, `docs/backlog.md` ni `LEEME.md`, sin los puertos 4173, 4174 y 4188, un commit, y el tope de 1,5 millones de tokens).
+4. Medir cada uno con `scripts/metricas-arnes.mjs agent-<id>` y `TELARANA_TRANSCRIPTS` apuntando a `~/.claude/projects/<proyecto>/<sesión>/subagents`. Correr `node --test` en cada worktree, y crear una corrida por variante en «08 · Arnés / Corridas», con solo números y el id.
+5. Un revisor que no sepa qué variante es cada una compara los tres diffs, con nombres A, B y C mezclados, contra la historia y la definición de «hecho».
+6. En Futuros: la evidencia de cada opción a su corrida (a favor la elegida), una consecuencia por opción, el descarte de las otras dos con su motivo y la elección. Commit del vault.
+7. Integrar la elegida con `git merge --squash`, aplicar lo que pidió el revisor y tomar lo bueno de las otras. Después, `node --test`, dos corridas de `verificar.js` y la documentación, y un commit de la historia. Los pasos de `verificar.js` que vienen de una variante nunca se corrieron: hay que correrlos antes de darlos por buenos (en G-56, uno buscaba un botón con otro nombre).
 
 **Para arrancar una sesión nueva**, basta con pedir:
 
-> Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md`. Pregúntame cómo me fue con lo pendiente del usuario (Docker, el marcador y los ajustes nuevos), anota en el backlog lo que falló y arréglalo. Revisa conmigo si el hook del arnés cargó (una línea «Arnes» en la captura de la sesión). Después sigue con el piloto G-48 por G-57, la última, igual que G-55 y G-56: una decisión de arnés en Futuros, tres variantes en worktrees, una corrida por variante, revisión ciega e integración. Al terminar, se evalúa el criterio de éxito de G-48 con las tres.
+> Lee la sección "Para continuar en una nueva sesión" de `docs/plan.md`. Pregúntame cómo me fue con lo pendiente del usuario (Docker con `scripts\levantar.cmd`, el respaldo automático de G-55 en `respaldos/`, el marcador y los ajustes), anota en el backlog lo que falló y arréglalo. Revisa conmigo si el hook del arnés cargó: una línea «Arnes» en `.ia/captura/<sesión>.jsonl`. Pregúntame si borro los worktrees de G-55 y G-56 en `.claude\worktrees\`. Después termina el piloto G-48 con G-57, siguiendo «Cómo se corre una historia del piloto», y al final evalúa su criterio de éxito con las tres historias.
 
 Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada historia está en el [backlog](backlog.md) y las decisiones, en [`adr/`](adr/README.md).
 
@@ -335,7 +342,7 @@ Si el usuario trae un repositorio remoto, se sigue con G-03. El detalle de cada 
 
 **Hechas en la versión 2:** G-01, G-02, G-04 a G-13, G-15 a G-37, G-39 a G-41, G-43 a G-47 y G-51 a G-56. Descartadas: G-14 y G-42. Pendientes: G-03, G-38, G-48 (en curso: 2 de 3), G-49, G-50 y G-57.
 
-**Hecho en la última sesión (2026-12-04, en la tarde):** el usuario revisó una por una las 18 decisiones tomadas sin preguntar (G-20 a G-43). Confirmó 14 y pidió cambiar 4, que se hicieron:
+**Hecho en las sesiones del 2026-12-04 (tarde) y del 2026-12-07:** el usuario revisó una por una las 18 decisiones tomadas sin preguntar (G-20 a G-43). Confirmó 14 y pidió cambiar 4, que se hicieron:
 
 | Historia | Qué cambió | ADR |
 |---|---|---|
@@ -369,6 +376,9 @@ Después se hizo **G-47**: `arnes.mjs` carga el arnés al empezar cada sesión y
 | G-43 | `salud.mjs` y su prueba; el vault de ejemplo, al día y sano: iteración 3 cerrada, iteración 4 con HU-08 a HU-12 y los ADR 0026 y 0027, «Estado y próximos pasos», tareas con «Implementa a», tipos de metacampo y referencias corregidas | — | el de G-43 |
 
 **Pendiente del usuario antes de seguir usando la aplicación:**
+
+- **Ver el respaldo automático de G-55 con tus datos:** al levantar con `scripts\levantar.cmd`, `respaldos/` debe recibir una carpeta `interfaz-<fecha>` (la consola del contenedor dice cuántos archivos copió). Falta medir cuánto tarda con los unos 680 recursos de `datos/`. Para revisar uno sin tocar nada: `node respaldo.mjs --restaurar interfaz-<fecha> --en <carpeta nueva>`.
+- **Probar «Deshacer» de G-56:** elegir un camino en una decisión de Futuros y pulsar «Deshacer» en el aviso, o deshacerlo desde «Historial».
 
 - **Usar Docker en lugar de las consolas (G-45):** doble clic en `scripts\levantar.cmd` cada vez que cambie el código, y Ctrl+F5 en las páginas abiertas. Hace falta ahora para tomar G-51 a G-54; al 2026-12-04 en la tarde seguía sin probarse. El servidor de consola del 4174 se detuvo el 2026-12-04 para que lo reemplazara el contenedor, y el contenedor suelto `telarana-ollama` se borró: su volumen, con los dos modelos, lo usa ahora el servicio `ollama`. Si abres un `node servidor.mjs` sobre `datos/` con los contenedores andando, se niega a arrancar. Es a propósito.
 - **Decisiones de G-45, revisadas con el usuario el 2026-12-04:** lo guardado desde Windows se ve al volver a la página (foco, pestaña o recarga), no mientras se mira; Ollama siempre encendido; búsqueda por significado en los dos vaults; arranque automático con Docker Desktop. Quedan como están, sin preguntar: `node:24-alpine`, `init: true`, el cerrojo de 15 s entre equipos y `TELARANA_OLLAMA_LOCALES`.
