@@ -78,6 +78,13 @@ búsqueda, la revisión y el registro de decisiones que el vault ya tiene.
   piloto de tres historias y tiene criterio de éxito.
 - El trabajo queda en el backlog como G-46 a G-50.
 
+## Ampliación del 2026-12-07 · El piloto no cumplió su criterio (G-48)
+
+- **Resultado:** en las tres historias del piloto (G-55, G-56 y G-57), el camino elegido mejoró unos criterios y empeoró otros. Ninguna cumplió «mejora tres sin empeorar ninguno»: cero de tres, cuando se pedían dos. Ganó dominio en G-55 y G-57, e invariante en G-56.
+- **Decisión, tomada en Futuros del vault de ejemplo** («¿Seguir con G-49 y G-50 después del piloto del arnés?»): G-49 y G-50 se descartan. «Arnés base» queda como está, y las lecciones de la Biblioteca siguen pospuestas.
+- **Lo que sigue en pie:** el arnés base en el vault, su carga con `arnes.mjs` y la medida de cada sesión (G-46 y G-47). El paso contrastivo se puede usar a mano en una historia grande, porque en las tres historias integrar lo mejor de tres variantes dio un resultado mejor que cualquiera de ellas.
+- **Por qué no alcanzó:** con una sola corrida por variante, los números son ruidosos. «Pruebas verdes» cuenta las pruebas escritas, no la cobertura, y «minutos» castiga escribir las pruebas primero. Además, en G-56 los números y la revisión ciega no coincidieron.
+
 ## Ampliación del 2026-12-04 · Cómo se carga y se mide (G-47)
 
 - **Dónde van los hooks:** en `.claude/settings.local.json`, por decisión del usuario: dentro del repositorio, fuera de git y solo en este computador. Quien clone el repositorio no los ejecuta. Se suman a los del plugin `sdlc-ia`, que ya escribe la captura (`.ia/captura`).

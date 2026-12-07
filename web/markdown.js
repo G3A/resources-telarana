@@ -103,7 +103,78 @@ function sinId(texto) {
   return m ? { texto: texto.slice(0, m.index).replace(/[ \t]+$/, ''), id: m[1] } : { texto, id: null };
 }
 
-// Bloques de primer nivel: titulo, parrafo, lista, cita, codigo y regla.
+// ---------- Tablas (G-57) ----------
+
+// Corta una fila de tabla en celdas. «\|» es una barra del texto; una barra dentro de `código` o de [[…]] tampoco separa.
+// Las barras del borde son opcionales. Devuelve null si la línea no tiene ninguna barra que separe.
+function celdasDe(linea) {
+  const s = linea.trim();
+  const celdas = [];
+  let actual = '', separa = false;
+  for (let k = 0; k < s.length; k++) {
+    const c = s[k];
+    if (c === '\\' && s[k + 1] === '|') { actual += '|'; k++; }
+    else if (c === '`') {
+      let n = 1;
+      while (s[k + n] === '`') n++;
+      const marca = '`'.repeat(n);
+      const cierre = s.indexOf(marca, k + n);
+      if (cierre < 0) { actual += marca; k += n - 1; continue; }
+      actual += s.slice(k, cierre + n).replace(/\\\|/g, '|');
+      k = cierre + n - 1;
+    } else if (c === '[' && s[k + 1] === '[' && /^\[\[[^[\]]+\]\]/.test(s.slice(k))) { // el alias de [[id|Título]] tampoco separa
+      const cierre = s.indexOf(']]', k) + 2;
+      actual += s.slice(k, cierre).replace(/\\\|/g, '|');
+      k = cierre - 1;
+    } else if (c === '|') { celdas.push(actual); actual = ''; separa = true; }
+    else actual += c;
+  }
+  celdas.push(actual);
+  if (!separa) return null;
+  if (s.startsWith('|')) celdas.shift();
+  if (/(^|[^\\])\|$/.test(s) && celdas.length > 1 && celdas.at(-1).trim() === '') celdas.pop();
+  return celdas.map((x) => x.trim());
+}
+
+const RE_GUIONES = /^:?-+:?$/;
+
+// La fila de guiones: una alineación por columna ('izquierda', 'centro', 'derecha' o null), o null si no lo es.
+function alineacionesDe(linea) {
+  const celdas = celdasDe(linea);
+  if (!celdas || !celdas.length || !celdas.every((c) => RE_GUIONES.test(c))) return null;
+  return celdas.map((c) => (c.startsWith(':') && c.endsWith(':') ? 'centro' : c.endsWith(':') ? 'derecha' : c.startsWith(':') ? 'izquierda' : null));
+}
+
+// Si en la línea i empieza una tabla bien formada, la devuelve con la línea donde termina; si no, null.
+// Bien formada: fila de títulos, fila de guiones y filas de datos, todas con la misma cantidad de columnas.
+// Si algo no calza, la tabla entera se queda como texto.
+function tablaEn(lineas, i) {
+  if (i + 1 >= lineas.length || empiezaOtro(lineas[i])) return null;
+  const titulos = celdasDe(lineas[i]);
+  // Una tabla con solo títulos lleva su id al final de la fila de guiones: ahí lo pone marcarBloque.
+  const guiones = sinId(lineas[i + 1]);
+  const alineacion = titulos && alineacionesDe(guiones.texto);
+  if (!alineacion || alineacion.length !== titulos.length) return null;
+  if (guiones.id) return { tabla: { tipo: 'tabla', titulos, alineacion, filas: [], id: guiones.id }, hasta: i + 2 };
+  const filas = [];
+  let j = i + 2, id = null;
+  while (j < lineas.length && lineas[j].trim() && !empiezaOtro(lineas[j])) {
+    const { texto, id: idFila } = sinId(lineas[j]);
+    const celdas = celdasDe(texto);
+    if (!celdas) break; // una línea sin barras ya no es parte de la tabla
+    if (celdas.length !== titulos.length) return null;
+    filas.push(celdas);
+    id = idFila;
+    j++;
+    if (id) break; // el id de bloque cierra la tabla
+  }
+  return { tabla: { tipo: 'tabla', titulos, alineacion, filas, id }, hasta: j };
+}
+
+// Las celdas de una tabla, de arriba abajo y de izquierda a derecha.
+const celdasDeTabla = (b) => [...b.titulos, ...b.filas.flat()];
+
+// Bloques de primer nivel: titulo, parrafo, lista, cita, codigo, regla y tabla.
 // «desde» y «hasta» son líneas del texto (hasta sin incluir) y «crudo» es el bloque tal como está escrito.
 export function bloquesDe(texto) {
   const lineas = String(texto ?? '').split(/\r?\n/);
@@ -144,9 +215,12 @@ export function bloquesDe(texto) {
       const ultimo = sinId(items.at(-1).texto);
       items.at(-1).texto = ultimo.texto;
       agregar({ tipo: 'lista', ordenada, items, id: ultimo.id }, desde, i);
+    } else if ((m = tablaEn(lineas, i))) {
+      i = m.hasta;
+      agregar(m.tabla, desde, i);
     } else {
       const parrafo = [];
-      while (i < lineas.length && lineas[i].trim() && !(parrafo.length && empiezaOtro(lineas[i]))) parrafo.push(lineas[i++]);
+      while (i < lineas.length && lineas[i].trim() && !(parrafo.length && (empiezaOtro(lineas[i]) || tablaEn(lineas, i)))) parrafo.push(lineas[i++]);
       const junto = parrafo.join('\n');
       const soloId = junto.trim().match(RE_SOLO_ID);
       const previo = bloques.at(-1);
@@ -172,6 +246,7 @@ function referenciasDe(texto, tipo) {
     for (const b of bloques) {
       if (b.tipo === 'titulo' || b.tipo === 'parrafo') dePiezas(enLinea(b.texto));
       else if (b.tipo === 'lista') for (const it of b.items) dePiezas(enLinea(it.texto));
+      else if (b.tipo === 'tabla') for (const celda of celdasDeTabla(b)) dePiezas(enLinea(celda));
       else if (b.tipo === 'cita') deBloques(b.bloques);
     }
   };
@@ -201,6 +276,7 @@ export function textoPlano(texto, nombrar = () => null) {
     for (const b of bloques) {
       if (b.tipo === 'titulo' || b.tipo === 'parrafo') dePiezas(enLinea(b.texto));
       else if (b.tipo === 'lista') for (const it of b.items) { dePiezas(enLinea(it.texto)); partes.push(' '); }
+      else if (b.tipo === 'tabla') for (const celda of celdasDeTabla(b)) { dePiezas(enLinea(celda)); partes.push(' '); } // sin las barras
       else if (b.tipo === 'cita') deBloques(b.bloques);
       else if (b.tipo === 'codigo') partes.push(b.texto);
       partes.push(' ');
@@ -223,12 +299,14 @@ export function extraerParte(texto, { seccion = null, bloque = null } = {}) {
   return lineas.slice(bloques[k].desde, siguiente ? siguiente.desde : lineas.length).join('\n').replace(/\s+$/, '');
 }
 
-// Lo que el autocompletado puede ofrecer de un recurso: sus secciones y sus bloques (párrafos y listas).
+const BLOQUES_MARCABLES = new Set(['parrafo', 'lista', 'tabla']);
+
+// Lo que el autocompletado puede ofrecer de un recurso: sus secciones y sus bloques (párrafos, listas y tablas).
 export function candidatosDe(texto) {
   const bloques = bloquesDe(texto);
   const secciones = [...new Set(bloques.filter((b) => b.tipo === 'titulo' && b.texto && !/[|[\]#^]/.test(b.texto)).map((b) => b.texto))];
-  const visibles = bloques.filter((b) => b.tipo === 'parrafo' || b.tipo === 'lista').map((b) => ({
-    texto: (b.tipo === 'lista' ? b.items.map((it) => it.texto).join(' · ') : b.texto).replace(/\s+/g, ' ').trim(),
+  const visibles = bloques.filter((b) => BLOQUES_MARCABLES.has(b.tipo)).map((b) => ({
+    texto: (b.tipo === 'lista' ? b.items.map((it) => it.texto).join(' · ') : b.tipo === 'tabla' ? `Tabla: ${b.titulos.join(' · ')}` : b.texto).replace(/\s+/g, ' ').trim(),
     id: b.id ?? null,
     crudo: b.crudo,
   }));
@@ -239,7 +317,7 @@ export function candidatosDe(texto) {
 // Devuelve null si ese bloque ya no está en el texto.
 export function marcarBloque(texto, crudo, idNuevo) {
   const buscado = String(crudo ?? '').split(/\r?\n/).join('\n');
-  const b = bloquesDe(texto).find((x) => (x.tipo === 'parrafo' || x.tipo === 'lista') && x.crudo === buscado);
+  const b = bloquesDe(texto).find((x) => BLOQUES_MARCABLES.has(x.tipo) && x.crudo === buscado);
   if (!b) return null;
   if (b.id) return { texto, id: b.id };
   const lineas = String(texto).split(/\r?\n/);

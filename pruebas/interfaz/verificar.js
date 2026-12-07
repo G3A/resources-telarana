@@ -736,6 +736,61 @@ async (page) => {
     await recargar();
   });
 
+  await seccion('G-57 · Tablas en las notas', async () => {
+    const ancha = `| ${Array.from({ length: 12 }, (_, k) => `Columna ancha número ${k + 1}`).join(' | ')} |\n|${' --- |'.repeat(12)}\n| ${Array.from({ length: 12 }, (_, k) => `valor${k + 1}`).join(' | ')} |`;
+    const destino = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Destino G57 de prueba', cuerpo: 'Texto del destino.' });
+    const tablas = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Tablas G57 de prueba', cuerpo: [
+      '# Precios', '',
+      '| Ítem | **Quién** | Costo |', '|:---|:---:|---:|', `| \`a|b\` | x \\| y <b>no</b> | [[${destino.id}|Destino]] |`, '| [sitio](https://example.org/g57) | dos | 3 |', '',
+      'Mal formada:', '', '| a | b |', '| 1 | 2 |', '', 'Fin del texto.', '', '# Ancha', '', ancha,
+    ].join('\n') });
+    const fuente = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Fuente G57 de prueba', cuerpo: `Antes ![[${tablas.id}#Precios|Tablas G57 de prueba]]` });
+    await recargar();
+    try { // si algo falla, la limpieza igual corre: los tres apuntes no deben llegar a las secciones de la Bandeja
+    // Por el título de la fila: «Fuente G57» incrusta la tabla con su alias y también sale al buscar «Tablas G57».
+    const filaDe = (t) => filas().filter({ has: page.locator('.abrir', { hasText: new RegExp(`^${t}`) }) }).first();
+    const abrirPorTitulo = async (t) => { await nodo('Bandeja').click(); await buscar(t); await filaDe(t).locator('.abrir').click(); await page.waitForFunction((x) => document.querySelector('#detalle .titulo-edit')?.value === x, t); await buscar(''); };
+    await abrirPorTitulo('Tablas G57 de prueba');
+    await detalleListo();
+    const tabla = page.locator('#detalle .md > .tabla table').first();
+    await tabla.waitFor();
+    const celdas = tabla.locator('tbody tr').first().locator('td');
+    ok('G-57.1 la tabla se ve como tabla, con negrita, código, links y menciones en las celdas',
+      (await tabla.locator('thead th').count()) === 3 && (await tabla.locator('tbody tr').count()) === 2 && (await tabla.locator('th strong', { hasText: /^Quién$/ }).count()) === 1
+      && (await celdas.nth(0).locator('code').textContent()) === 'a|b' && (await celdas.nth(2).locator('button.mencion').textContent()) === 'Destino G57 de prueba'
+      && (await tabla.locator('a[href="https://example.org/g57"]').count()) === 1, await tabla.textContent());
+    const alineacion = await tabla.locator('tbody tr').first().locator('td').evaluateAll((tds) => tds.map((td) => getComputedStyle(td).textAlign));
+    ok('G-57.2 cada columna se alinea según la fila de guiones', alineacion.join() === 'left,center,right', alineacion.join());
+    ok('G-57.3 y G-57.8 \\| es una barra del texto y el HTML de una celda entra como texto',
+      (await celdas.nth(1).textContent()) === 'x | y <b>no</b>' && (await tabla.locator('b').count()) === 0, await celdas.nth(1).textContent());
+    const md = page.locator('#detalle .md').first();
+    ok('G-57.4 la tabla mal formada se ve como texto y el resto de la nota igual',
+      (await md.locator('.parrafo', { hasText: '| a | b |' }).count()) === 1 && /Fin del texto\./.test(await md.textContent()) && (await md.locator(':scope > .tabla').count()) === 2);
+    await nodo('Bandeja').click();
+    await buscar('Tablas G57 de prueba');
+    const extracto = await hasta(async () => { const t = await filaDe('Tablas G57 de prueba').textContent().catch(() => ''); return /Ítem Quién Costo/.test(t) ? t : null; });
+    ok('G-57.6 el extracto de la lista lee las celdas sin las barras', Boolean(extracto) && !/\| Ítem/.test(extracto), (extracto ?? '').slice(0, 120));
+    await buscar('');
+    await abrirPorTitulo('Fuente G57 de prueba');
+    await page.waitForFunction(() => document.querySelector('#detalle .md .incrustacion-cuerpo .tabla table'), null, { timeout: 4000 }).catch(() => {});
+    const incrustada = page.locator('#detalle .md .incrustacion-cuerpo');
+    ok('G-57.5 la sección incrustada muestra la tabla como tabla', (await incrustada.locator('.tabla table thead th').count()) === 3 && !/\|:---/.test(await incrustada.textContent()));
+    await abrirPorTitulo('Tablas G57 de prueba');
+    await page.setViewportSize({ width: 420, height: 800 });
+    const recuadro = page.locator('#detalle .md > .tabla').last();
+    await recuadro.waitFor();
+    const medidas = await recuadro.evaluate((e) => [e.scrollWidth, e.clientWidth, document.scrollingElement.scrollWidth, window.innerWidth]);
+    ok('G-57.7 en 420 px la tabla ancha se desplaza dentro de su recuadro y la página no se desplaza a lo ancho', medidas[0] > medidas[1] && medidas[2] <= medidas[3], medidas.join('/'));
+    const nombre = [await recuadro.getAttribute('role'), await recuadro.getAttribute('tabindex'), await recuadro.getAttribute('aria-label')];
+    ok('G-57.7 el recuadro se puede desplazar con el teclado y dice su tamaño', nombre.join('/') === 'region/0/Tabla de 12 columnas y 1 fila', nombre.join('/'));
+    } finally {
+      await page.setViewportSize({ width: 1366, height: 900 });
+      await pedir('/api/eliminar', { ids: [tablas.id, fuente.id, destino.id] });
+      await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => / G57 de prueba$/.test(e.titulo)).map((e) => e.archivo) });
+      await recargar();
+    }
+  });
+
   await seccion('G-17 · Relaciones con tipo', async () => {
     const historia = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Historia G17 de prueba', cuerpo: 'Una historia.' });
     const tarea = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Tarea G17 de prueba', cuerpo: 'Una tarea.' });

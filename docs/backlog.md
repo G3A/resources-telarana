@@ -1354,7 +1354,17 @@ Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:261
 - **Comprobado:** 8 pruebas nuevas en `pruebas/arnes.test.mjs` (la suite tiene 323): qué entra del vault, el vault de ejemplo, la proyección de skills, el hook `SessionStart` y uno roto que no bloquea, el hook `Stop` que no repite con el mismo árbol (con un `node --test` de mentira), los números de una sesión y que solo salen números. `salud.mjs`: sano con 203 recursos.
 - **Falta comprobar:** que Claude Code cargue el hook en la próxima sesión. Si lo hace, `.ia/captura/<sesión>.jsonl` tiene una línea `"evento":"Arnes"` y, después de cada turno con cambios, una `"evento":"Stop"`.
 
-#### G-48 · Piloto del paso contrastivo en tres historias — `En curso` (2 de 3) · A · Liderazgo técnico
+#### G-48 · Piloto del paso contrastivo en tres historias — `Hecha (no cumplió su criterio)` · A · Liderazgo técnico
+
+**Cerrado el 2026-12-07**, con G-55, G-56 y G-57. **No cumplió el criterio de éxito: cero de tres** (se pedían dos). Por eso G-49 y G-50 se descartaron, con la decisión «¿Seguir con G-49 y G-50 después del piloto del arnés?» en Futuros del vault de ejemplo ([ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md), ampliación del 2026-12-07).
+
+| Historia | Elegida en la revisión ciega | Mejora frente a la referencia | Empeora |
+|---|---|---|---|
+| G-55 | dominio | fallas, minutos, tokens | pruebas verdes |
+| G-56 | invariante | pruebas verdes, tokens | fallas, vueltas, minutos |
+| G-57 | dominio | fallas, minutos, tokens | pruebas verdes, vueltas |
+
+Lo que dejó: el arnés que gana depende de la historia y no hay una lección que se repita; los números de una sola corrida no siguieron a la calidad (en G-56, la más rápida fue la peor en la revisión); y el paso contrastivo sí sirvió como forma de trabajo, porque en las tres historias la integración de lo mejor de las tres variantes superó a cada una.
 
 1. *Dado* una historia grande o de prioridad A, *cuando* empieza, *entonces* existe en Futuros la decisión «Arnés para HU-xx · ¿Qué cambiar?», con tres opciones (referencia, invariante, dominio) y los criterios Pruebas verdes, Fallas, Vueltas, Minutos y Tokens.
 2. *Dado* las tres opciones, *entonces* cada una corre en su worktree, con el mismo modelo y sobre una copia de prueba, nunca sobre `datos/`. Cada una deja una corrida unida por `evidencia` a favor o en contra, y sus consecuencias con `lleva_a`.
@@ -1363,14 +1373,18 @@ Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:261
 5. **Criterio de éxito:** en dos de tres historias, el camino elegido mejora tres criterios sin empeorar ninguno. Si no, G-49 y G-50 se descartan con una decisión que diga por qué.
 6. ~~Falta del usuario: elegir las tres historias y el tope de tokens por historia.~~ Elegidas el 2026-12-04: G-55 (respaldo automático de lo que se cambia desde la interfaz), G-56 («Deshacer» en Futuros y en las relaciones) y G-57 (tablas en las notas), todas de prioridad A. El tope es de 1,5 millones de tokens por variante, unos 4,5 millones por historia; una variante que llega al tope se corta y cuenta como la peor en «Tokens».
 
-#### G-49 · La salud del vault exige evidencia — `Pendiente` · M · QA
+#### G-49 · La salud del vault exige evidencia — `Descartada (G-48)` · M · QA
+
+Descartada el 2026-12-07: el piloto G-48 no cumplió su criterio de éxito. La decisión, en Futuros del vault de ejemplo.
 
 1. *Dado* una lección `vigente` sin una relación `evidencia` `a_favor` hacia una corrida, *cuando* corro `salud.mjs`, *entonces* aparece como `leccionSinEvidencia`.
 2. *Dado* una decisión de arnés con camino elegido y alguna opción sin corrida, *entonces* aparece como `decisionDeArnesSinCorridas`.
 3. *Dado* una lección que dos historias seguidas no muestra efecto, *entonces* pasa a `pospuesta`. Toda lección lleva `revisar`.
 4. Cada regla tiene en `pruebas/salud.test.mjs` un caso que la cumple y otro que no, y el vault de ejemplo sale sano.
 
-#### G-50 · Promover lecciones al arnés base — `Pendiente` · B · Arquitectura de software
+#### G-50 · Promover lecciones al arnés base — `Descartada (G-48)` · B · Arquitectura de software
+
+Descartada el 2026-12-07, por el mismo motivo que G-49.
 
 1. *Dado* cinco historias cerradas desde la última revisión, *cuando* hay lecciones con evidencia en tres o más, *entonces* cada una se propone como decisión «¿Promover la lección X?».
 2. *Dado* que se elige promoverla, *entonces* se mueve con «Mover a…» a «Arnés base», queda en el diario de operaciones y se puede deshacer.
@@ -1509,7 +1523,7 @@ Desde G-06, «Deshacer» cubre editar, anidar, mover, eliminar, unir y restaurar
     - El paso de elegir falló una vez sin causa clara. Ahora dice qué parte falla.
     - C-06.7 («Deshacer» de un lote) falló una vez. No lo toca ninguna historia de hoy y no se repitió.
 
-#### G-57 · Tablas en las notas — `Pendiente` · A · UX
+#### G-57 · Tablas en las notas — `Hecha` · A · UX
 
 El intérprete de Markdown es propio ([ADR 0011](adr/0011-incrustaciones-y-markdown-propio.md)) y deja las tablas como texto: una tabla pegada en una nota se ve con barras.
 
@@ -1521,6 +1535,34 @@ El intérprete de Markdown es propio ([ADR 0011](adr/0011-incrustaciones-y-markd
 6. El extracto de la lista y la búsqueda por significado leen el texto de las celdas, sin las barras.
 7. A 420 px, una tabla ancha se desplaza dentro de su recuadro y la página no se desplaza a lo ancho.
 8. El texto sigue entrando como texto, nunca como HTML (ADR 0011); los dos temas cumplen el contraste de G-35.
+
+**Hecho el 2026-12-07**, con el [ADR 0011 ampliado](adr/0011-incrustaciones-y-markdown-propio.md), como tercera y última historia del piloto G-48.
+
+- **Cómo se construyó:** igual que G-55 y G-56. Un revisor a ciegas eligió la variante **dominio**: la única que cumplía los ocho criterios, y la más correcta en los casos límite. Por ejemplo, una barra dentro de código o de `[[id|Título]]` no separa columnas, una tabla puede ir bajo un párrafo o dentro de una cita, y el `^id` va al final o en la línea de abajo. En la referencia, una barra dentro de código rompía la tabla. En la invariante, un `^id` al final de la fila la deshacía, y un paso de `verificar.js` fallaba.
+- **Números de las corridas:**
+
+  | | Referencia | Invariante | Dominio |
+  |---|---|---|---|
+  | Pruebas verdes | 356 | 360 | 355 |
+  | Fallas | 4 | 0 | 3 |
+  | Vueltas | 1 | 0 | 2 |
+  | Minutos hasta el primer verde | 3,8 | 6,0 | 2,9 |
+  | Tokens | 142.002 | 131.429 | 112.287 |
+  | Revisión ciega | 2.ª | 3.ª | 1.ª |
+
+  La elegida, frente a la referencia, mejora fallas, minutos y tokens (−20,9 %), y empeora pruebas verdes (en 1) y vueltas. G-57 **no cumple** el criterio de éxito de G-48. La invariante mejoró cuatro criterios y empeoró solo los minutos (escribió primero las pruebas y las vio en rojo, como pedía su regla), pero fue la última en la revisión.
+- **Al medir:** `scripts/metricas-arnes.mjs` solo contaba las corridas de `node --test` hechas por Bash. Dos variantes corrieron la suite por PowerShell y quedaban sin pruebas verdes ni minutos. Ahora cuenta las dos (con su prueba en `pruebas/arnes.test.mjs`).
+- **Al integrar:**
+  - Lo que pidió el revisor: una tabla con solo títulos lleva el `^id` en la fila de guiones y sigue siendo tabla al marcarla como bloque; el recuadro tiene `role="region"`, foco con el teclado y un nombre («Tabla de 12 columnas y 1 fila»). En el ADR se dejó escrito que un `^id` en una fila del medio cierra la tabla.
+  - De la referencia: `pintarTabla` como función aparte, el ancho mínimo de una incrustación dentro de una celda, y las pruebas de una mención en una celda, de una tabla dentro de código y del HTML de una celda.
+  - De la invariante: la prueba de la búsqueda por significado con un Ollama falso y la de cinco tablas mal formadas que dejan igual el resto de la nota.
+- **Lo que encontró Edge, y no las pruebas:**
+  - A 420 px, la tabla se desplazaba por dentro, pero el detalle crecía al ancho mínimo de la tabla y la página se desplazaba a lo ancho (460 de 420). Se arregló con `contain: inline-size` en el recuadro.
+  - El paso que abría «Tablas G57» por la búsqueda abría «Fuente G57», que la incrusta con ese mismo alias. Ahora abre por el título de la fila, y la limpieza corre aunque la sección falle. Antes, una falla dejaba sus apuntes en la Bandeja y hacía fallar G-26.1.
+- **Sin preguntar:** una tabla mal formada queda entera como texto (no se rellenan celdas como en GFM); una barra dentro de código no separa (en GFM sí); una tabla puede cortar el párrafo de arriba y termina en la primera línea sin barras; el autocompletado la ofrece como «Tabla: títulos…».
+- **Comprobado:**
+  - 11 pruebas nuevas en `pruebas/markdown.test.mjs` y 1 en `pruebas/arnes.test.mjs`. La suite tiene 360.
+  - En Edge, 8 comprobaciones nuevas. Dos corridas sobre copias nuevas con el código final, 307 de 307 en cada una. En medio hubo otra corrida en la que **C-06.7 («Deshacer» después de eliminar) volvió a fallar**, la segunda vez después de G-56, y arrastró al resto de C-06. No la toca G-57. Si se repite, hay que mirarla: falla al esperar el aviso «volvió a su lugar».
 
 ---
 

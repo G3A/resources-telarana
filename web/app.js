@@ -401,6 +401,17 @@ function pintarEnLinea(piezas, ctx) {
   });
 }
 
+// Una tabla (G-57): se desplaza dentro de su recuadro, no la página. El recuadro recibe el foco para poder desplazarlo con
+// el teclado, y su nombre dice el tamaño a los lectores de pantalla. Cada celda entra como texto en línea.
+function pintarTabla(b, ctx) {
+  const celda = (etiqueta, texto, k) => h(etiqueta, { class: b.alineacion[k] ? `alinear-${b.alineacion[k]}` : null, scope: etiqueta === 'th' ? 'col' : null }, ...pintarEnLinea(enLinea(texto), ctx));
+  const filas = b.filas.length === 1 ? '1 fila' : `${b.filas.length} filas`;
+  return h('div', { class: 'tabla', tabindex: '0', role: 'region', 'aria-label': `Tabla de ${b.titulos.length} columnas y ${filas}` },
+    h('table', {},
+      h('thead', {}, h('tr', {}, ...b.titulos.map((t, k) => celda('th', t, k)))),
+      b.filas.length ? h('tbody', {}, ...b.filas.map((fila) => h('tr', {}, ...fila.map((t, k) => celda('td', t, k))))) : null));
+}
+
 // Convierte Markdown en elementos. ctx = { camino: ids que ya se están mostrando, propio: archivo del recurso, traer: id → recurso }.
 function pintarMarkdown(texto, ctx) {
   const uno = (b) => {
@@ -409,6 +420,7 @@ function pintarMarkdown(texto, ctx) {
     if (b.tipo === 'cita') return h('blockquote', {}, ...b.bloques.map(uno));
     if (b.tipo === 'titulo') return h(`h${Math.min(6, b.nivel + 2)}`, {}, ...pintarEnLinea(enLinea(b.texto), ctx));
     if (b.tipo === 'lista') return h(b.ordenada ? 'ol' : 'ul', {}, ...b.items.map((it) => h('li', { style: it.nivel ? `margin-left:${it.nivel * 18}px` : null }, ...pintarEnLinea(enLinea(it.texto), ctx))));
+    if (b.tipo === 'tabla') return pintarTabla(b, ctx);
     const piezas = enLinea(b.texto);
     // Una incrustación es una caja: el párrafo que la contiene no puede ser un <p>.
     const e = h(piezas.some((p) => p.t === 'incrustacion') ? 'div' : 'p', { class: 'parrafo' }, ...pintarEnLinea(piezas, ctx));

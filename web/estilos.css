@@ -203,6 +203,18 @@ legend { padding: 0 var(--e-1); font-weight: 600; }
 .md pre { margin: 0; padding: var(--e-3) var(--e-4); border-radius: var(--r-m); background: var(--fondo); overflow-x: auto; }
 .md pre code { padding: 0; background: none; }
 .md hr { width: 100%; margin: var(--e-1) 0; border: 0; border-top: 1px solid var(--borde2); }
+/* Tablas (G-57): una tabla ancha se desplaza dentro de su recuadro y la página no se desplaza a lo ancho. */
+/* «contain: inline-size»: el ancho de la tabla no cuenta como ancho mínimo del detalle, que si no crece más que la ventana. */
+.md .tabla { max-width: 100%; overflow-x: auto; contain: inline-size; border: 1px solid var(--borde2); border-radius: var(--r-m); }
+.md table { border-collapse: collapse; min-width: 100%; overflow-wrap: normal; }
+.md th, .md td { padding: var(--e-1) var(--e-3); border-bottom: 1px solid var(--borde2); text-align: left; vertical-align: top; }
+.md th + th, .md td + td { border-left: 1px solid var(--borde2); }
+.md tbody tr:last-child td { border-bottom: 0; }
+.md th { background: var(--fondo); font-weight: 600; }
+.md th code { background: var(--superficie2); }
+.md .alinear-centro { text-align: center; }
+.md .alinear-derecha { text-align: right; }
+.md .tabla .incrustacion { min-width: 16em; }
 .incrustacion { display: flex; flex-direction: column; gap: var(--e-2); margin: var(--e-0) 0; padding: var(--e-3) var(--e-4); border: 1px solid var(--borde2); border-left: 3px solid var(--acento); border-radius: var(--r-m); background: var(--superficie2); white-space: normal; }
 .incrustacion-cabeza { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--e-1) var(--e-4); font-size: var(--t-m); }
 .rota { color: var(--ambar-tinta); }

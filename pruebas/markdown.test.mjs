@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { leerIncrustacion, escribirIncrustacion, escribirMencion, enLinea, bloquesDe, incrustacionesDe, mencionesDe, extraerParte, candidatosDe, marcarBloque, crearResolutor, textoPlano } from '../web/markdown.js';
 import { arrancar, ejemplo, md } from './ayuda.mjs';
+import { vectorDe } from './interfaz/ollama-de-prueba.mjs';
 
 async function con(recursos, fn) {
   const s = await arrancar(recursos);
@@ -210,4 +211,127 @@ test('el servidor lista a quién menciona cada recurso (G-16.3)', async () => {
     assert.deepEqual(nota.incrusta, ['r3']);
     assert.match(nota.extracto, /Leer Guía del modelo C4, Guía del modelo C4 otra vez/);
   });
+});
+
+// ---------- G-57 · Tablas ----------
+
+const TABLA = ['| Paso | **Quién** | Costo |', '|:---|:---:|---:|', '| `a|b` | x \\| y | [[r1|Guía]] |', '| [sitio](https://example.org/t) | ![[n1#Instalar|Guía]] | 3 |'].join('\n');
+
+test('una tabla con fila de guiones es un bloque tabla, con el texto en línea en las celdas (G-57.1)', () => {
+  const [b, ...resto] = bloquesDe(`Antes\n\n${TABLA}\n\nDespués`).slice(1);
+  assert.equal(b.tipo, 'tabla');
+  assert.deepEqual(b.titulos, ['Paso', '**Quién**', 'Costo']);
+  assert.equal(b.filas.length, 2);
+  assert.deepEqual([b.desde, b.hasta, b.crudo], [2, 6, TABLA]);
+  assert.deepEqual(resto.map((x) => x.tipo), ['parrafo']);
+  assert.deepEqual(enLinea(b.titulos[1]).map((p) => p.t), ['negrita']);
+  assert.deepEqual(enLinea(b.filas[1][0]).map((p) => p.t), ['link']);
+  assert.deepEqual(mencionesDe(TABLA).map((r) => r.destino), ['r1'], 'una mención en una celda cuenta');
+  assert.deepEqual(incrustacionesDe(TABLA).map((r) => r.destino), ['n1'], 'una incrustación en una celda cuenta');
+});
+
+test('la fila de guiones alinea cada columna (G-57.2)', () => {
+  assert.deepEqual(bloquesDe(TABLA)[0].alineacion, ['izquierda', 'centro', 'derecha']);
+  assert.deepEqual(bloquesDe('a | b\n--- | ---\n1 | 2')[0].alineacion, [null, null], 'sin barras en los bordes también es tabla');
+});
+
+test('\\| es una barra del texto y una barra dentro de código no separa (G-57.3)', () => {
+  const [fila] = bloquesDe(TABLA)[0].filas;
+  assert.deepEqual(fila, ['`a|b`', 'x | y', '[[r1|Guía]]']);
+  assert.deepEqual(enLinea(fila[0]), [{ t: 'codigo', v: 'a|b' }]);
+  assert.deepEqual(bloquesDe('| a | b |\n|---|---|\n| | 2 |')[0].filas, [['', '2']], 'una celda vacía sigue siendo una columna');
+  assert.deepEqual(bloquesDe('| a | b |\n|---|---|\n| [[r1\\|Guía]] | 2 |')[0].filas, [['[[r1|Guía]]', '2']], 'el alias escrito al estilo Obsidian, con \\|, también sirve');
+});
+
+test('una tabla mal formada se ve como texto y el resto de la nota no cambia (G-57.4)', () => {
+  const sinGuiones = '# T\n\n| a | b |\n| 1 | 2 |\n\nFin.';
+  assert.deepEqual(bloquesDe(sinGuiones).map((b) => b.tipo), ['titulo', 'parrafo', 'parrafo']);
+  assert.equal(bloquesDe(sinGuiones)[1].texto, '| a | b |\n| 1 | 2 |');
+  const otraCantidad = '| a | b |\n|---|---|\n| 1 | 2 | 3 |\n\nFin.';
+  assert.deepEqual(bloquesDe(otraCantidad).map((b) => b.tipo), ['parrafo', 'parrafo']);
+  assert.deepEqual(bloquesDe('| a | b |\n|---|---|---|\n| 1 | 2 |').map((b) => b.tipo), ['parrafo'], 'los guiones con otra cantidad de columnas');
+  assert.deepEqual(bloquesDe('a | b\n---').map((b) => b.tipo), ['parrafo', 'regla'], 'una regla bajo un texto con barra no es tabla');
+  assert.deepEqual(bloquesDe('Texto suelto.\n| a | b |\n|---|---|\n| 1 | 2 |\nSigue.').map((b) => b.tipo), ['parrafo', 'tabla', 'parrafo'], 'una tabla corta el párrafo de arriba y termina en la línea sin barras');
+});
+
+test('una tabla se incrusta como sección o como bloque, con su id (G-57.5)', () => {
+  const nota = `# Uno\n\n${TABLA}\n\n# Dos\n\nOtro.`;
+  assert.equal(extraerParte(nota, { seccion: 'Uno' }), `# Uno\n\n${TABLA}`);
+  assert.equal(bloquesDe(extraerParte(nota, { seccion: 'Uno' }))[1].tipo, 'tabla');
+  const ofrecida = candidatosDe(nota).bloques.find((b) => b.crudo === TABLA);
+  assert.equal(ofrecida?.texto, 'Tabla: Paso · **Quién** · Costo', 'el autocompletado ofrece la tabla como bloque');
+  const marcado = marcarBloque(nota, TABLA, 'abc123');
+  const parte = extraerParte(marcado.texto, { bloque: 'abc123' });
+  assert.equal(parte, `${TABLA} ^abc123`);
+  const [b] = bloquesDe(parte);
+  assert.deepEqual([b.tipo, b.id, b.filas.at(-1).at(-1)], ['tabla', 'abc123', '3'], 'el id no queda en la última celda');
+  assert.equal(marcarBloque(marcado.texto, parte, 'otro').id, 'abc123', 'ya tenía id');
+  const conIdAbajo = bloquesDe(`${TABLA}\n^xyz`);
+  assert.deepEqual([conIdAbajo.length, conIdAbajo[0].tipo, conIdAbajo[0].id], [1, 'tabla', 'xyz'], 'un ^id en su línea nombra la tabla de arriba');
+});
+
+test('el texto plano de una tabla lee las celdas, sin las barras (G-57.6)', () => {
+  assert.equal(textoPlano(TABLA), 'Paso Quién Costo a|b x | y Guía sitio «Guía › Instalar» 3');
+  assert.equal(textoPlano('| a | b |\n|---|---|\n| 1 | 2 |'), 'a b 1 2');
+});
+
+test('el extracto de la lista lee las celdas de una tabla, y una mención en una celda cuenta (G-57.6)', () => con({ ...ejemplo(), 'tabla.md': md({ id: 'n1', tipo: 'nota', titulo: 'Con tabla', padres: [], metacampos: {} }, 'Costos:\n\n| Ítem | Valor |\n|---|---:|\n| **Uno** | [[r1|Guía]] |') }, async (s) => {
+  const { datos } = await s.pedir('/api/recursos');
+  const nota = datos.find((x) => x.id === 'n1');
+  assert.match(nota.extracto, /^Costos: Ítem Valor Uno \S/);
+  assert.ok(!nota.extracto.includes('|'), nota.extracto);
+  assert.deepEqual(nota.menciona, ['r1'], 'una mención dentro de una celda cuenta como relación');
+}));
+
+test('la búsqueda por significado recibe el texto de las celdas, sin barras (G-57.6)', async () => {
+  const pedidos = [];
+  const pedir = async (url, opciones) => {
+    const cuerpo = JSON.parse(opciones.body);
+    pedidos.push(cuerpo);
+    return { ok: true, status: 200, json: async () => ({ model: cuerpo.model, embeddings: cuerpo.input.map(vectorDe) }) };
+  };
+  const nota = md({ id: 'p1', tipo: 'nota', titulo: 'Precios', padres: [], metacampos: {} }, '| Fruta | Precio |\n|:---|---:|\n| Mango | 3 |\n| Pera | 2 |');
+  const s = await arrancar({ 'precios.md': nota }, { semantica: { pedir, cada: 30 } });
+  try {
+    const fin = Date.now() + 5000;
+    let doc;
+    while (!doc && Date.now() < fin) {
+      doc = pedidos.flatMap((p) => p.input ?? []).find((t) => t.startsWith('title: Precios'));
+      if (!doc) await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.ok(doc, 'el recurso se calcula');
+    assert.match(doc, /Fruta Precio Mango 3 Pera 2/);
+    const texto = doc.slice(doc.indexOf(' | text: ') + 9); // el «|» de antes es el prefijo del modelo
+    assert.ok(!texto.includes('|') && !texto.includes('--'), doc);
+  } finally { await s.terminar(); }
+});
+
+test('una tabla con solo títulos se puede marcar como bloque y sigue siendo tabla (G-57.5)', () => {
+  const sola = '| a | b |\n|---|---|';
+  assert.deepEqual(bloquesDe(sola).map((b) => [b.tipo, b.filas.length]), [['tabla', 0]]);
+  const marcado = marcarBloque(`Antes.\n\n${sola}\n\nDespués.`, sola, 'yy');
+  const [b] = bloquesDe(extraerParte(marcado.texto, { bloque: 'yy' }));
+  assert.deepEqual([b.tipo, b.id, b.alineacion.length, b.filas.length], ['tabla', 'yy', 2, 0]);
+});
+
+test('una tabla mal formada de cualquier forma deja igual el resto de la nota (G-57.4)', () => {
+  const casos = [
+    '| a | b |\n| 1 | 2 |', // sin fila de guiones
+    '| a | b |\n|---|\n| 1 | 2 |', // los guiones con otra cantidad de columnas
+    '| a | b |\n|---|---|\n| 1 |', // una fila de datos con menos
+    '| a | b |\n|---|---|\n| 1 | 2 | 3 |', // y con más
+    '| a | b |\n|-x-|---|\n| 1 | 2 |', // la fila de guiones no es de guiones
+  ];
+  for (const mala of casos) {
+    const bloques = bloquesDe(`# Título\n\nAntes.\n\n${mala}\n\n- uno\n- dos\n\nDespués.`);
+    assert.deepEqual(bloques.map((b) => b.tipo), ['titulo', 'parrafo', 'parrafo', 'lista', 'parrafo'], mala);
+    assert.equal(bloques[2].texto, mala, 'el texto queda tal como está escrito');
+  }
+});
+
+test('una tabla dentro de código sigue siendo código, y el HTML de una celda entra como texto (G-57.8)', () => {
+  assert.deepEqual(bloquesDe('```\n| a | b |\n|---|---|\n| 1 | 2 |\n```').map((b) => b.tipo), ['codigo']);
+  const [t] = bloquesDe('| <b>x</b> | <script>alert(1)</script> |\n| - | - |');
+  assert.deepEqual(t.titulos.flatMap((c) => enLinea(c).map((p) => p.t)), ['texto', 'texto']);
+  assert.deepEqual(bloquesDe('# A | B\n---|---\n1 | 2').map((b) => b.tipo), ['titulo', 'parrafo'], 'un título con barras no es tabla');
 });
