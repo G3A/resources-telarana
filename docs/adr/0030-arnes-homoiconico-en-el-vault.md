@@ -111,6 +111,58 @@ contra un verificador (`node --test` y `verificar.js`) en más historias que tre
 (+11,5 en WorkBuddy-Bench, +4,5 en JobBench y +11,8 puntos en LAB) coinciden con las del README del repositorio. Las
 ablaciones no están en el repositorio.
 
+## Ampliación del 2026-12-07 · El piloto otra vez, con el método real de Harness²
+
+A pedido del usuario, se repitió el piloto siguiendo el código de Harness² en vez de la adaptación anterior.
+
+**Cómo se corrió.** Se usaron las mismas tres historias, en orden, cada una desde el commit anterior a su integración real
+(G-55 desde `a8cc3dc`, G-56 desde `3c84d34` y G-57 desde `279e823`), con k=1.
+
+Por historia hubo cuatro corridas en un worktree propio: base, invariante, dominio y compuesta. Entre ellas trabajaron
+tres etapas de mejora:
+- un editor INV y uno DOM leen la trayectoria de la base y editan el arnés;
+- un compositor lee las tres corridas y escribe un arnés nuevo, que se vuelve a correr;
+- una reflexión escribe qué hizo cada cambio (`ayudó`, `perjudicó`, `sin efecto observado` o `confundido`) y como mucho
+  una lección. El arnés adoptado y la lección entran a una biblioteca que leen las historias siguientes.
+
+Las instrucciones de cada rol son traducciones de `harness2/core/prompts.py`.
+
+El juez no se usó al mejorar el arnés, y el criterio se fijó antes de empezar:
+- **Juez:** las pruebas que quedaron en el commit real de cada historia, sobre la entrega base y la compuesta, y un revisor
+  a ciegas.
+- **Criterio:** en dos de tres historias, la compuesta pasa más pruebas ocultas que la base, o las mismas y el revisor la
+  prefiere, y en ninguna pasa menos.
+
+**Resultado: no se cumplió.**
+
+| Historia | Pruebas ocultas, base / compuesta | Revisor a ciegas | ¿Gana la compuesta? |
+|---|---|---|---|
+| G-55 | 0 / 0 de 12 (todas fallan al importar nombres internos de `respaldo.mjs`) | base: la compuesta cambia conductas que no se pidieron | No |
+| G-56 | 9 / 7 de 12 | base: la compuesta agrega una revisión de coherencia al deshacer que la historia no pide | No, y pasa menos |
+| G-57 | 25 / 26 de 32 | base: mide el contraste de la tabla en Edge y la compuesta no | Sí |
+
+Todas las corridas entregaron con `node --test` en verde y ninguna miró commits futuros. Costo: unos 3,3 millones de
+tokens en 27 subagentes.
+
+**Lo que se aprendió:**
+- **Esta vez apareció una lección que se repite.** Los tres editores INV propusieron por separado la misma sección «Cómo
+  trabajar en el worktree»: editar con Edit o Write, sin heredoc ni ensayos en línea, y no escribir fuera del worktree. En
+  G-57 la reflexión la marcó `ayudó`, con un control: el candidato DOM, sin la regla, tropezó igual que la base. Es la
+  misma lección de la memoria del agente («heredoc de Git Bash pierde barras»), ahora con evidencia de contraste.
+- **Las skills de dominio cambiaron la conducta, y el revisor lo castigó.** En G-56, la skill de «Deshacer» llevó a negarse
+  con un 409 cuando deshacer rompería una regla de Futuros, con siete pruebas de secuencia que la base no tenía. En G-57,
+  la skill de «límite que se levanta» llevó a reportar las frases que seguían diciendo «no hay tablas». El revisor prefirió
+  la base por conformidad en las dos. En G-56, sin embargo, la integración real sí tiene esa revisión: una prueba oculta
+  espera el 409. El revisor y las pruebas ocultas juzgaron en sentidos opuestos la misma conducta.
+- **El juez es el punto débil.** Las pruebas ocultas premian coincidir con los nombres y los textos de la integración
+  real: en G-56, cinco de las fallas de la compuesta son el texto exacto del historial. Para medir Harness² en Telaraña
+  haría falta un juez de conducta, por ejemplo pruebas de aceptación por la API escritas antes de la historia, en más de
+  tres historias.
+
+**Decisión:** no cambia nada. G-49 y G-50 siguen descartadas y «Arnés base» queda como está. La sección «Cómo trabajar en
+el worktree» es la candidata natural si algún día se promueve una lección. El registro y los arneses quedaron fuera del
+repositorio, en la carpeta temporal de la sesión, y no se escribieron en el vault.
+
 ## Ampliación del 2026-12-04 · Cómo se carga y se mide (G-47)
 
 - **Dónde van los hooks:** en `.claude/settings.local.json`, por decisión del usuario: dentro del repositorio, fuera de git y solo en este computador. Quien clone el repositorio no los ejecuta. Se suman a los del plugin `sdlc-ia`, que ya escribe la captura (`.ia/captura`).

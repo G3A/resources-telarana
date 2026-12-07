@@ -1366,6 +1366,13 @@ Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:261
 
 Lo que dejó: el arnés que gana depende de la historia y no hay una lección que se repita; los números de una sola corrida no siguieron a la calidad (en G-56, la más rápida fue la peor en la revisión); y el paso contrastivo sí sirvió como forma de trabajo, porque en las tres historias la integración de lo mejor de las tres variantes superó a cada una.
 
+**Repetido el 2026-12-07 con el método real de Harness²**, después de leer su código. En cada historia, los candidatos salen de la trayectoria de la base, se compone un arnés y se corre, y una biblioteca pasa de una historia a la siguiente. El juez fueron las pruebas ocultas del commit real más un revisor a ciegas. **Tampoco cumplió su criterio:**
+- la compuesta ganó solo en G-57 (26 contra 25 pruebas ocultas);
+- en G-55 empató en las pruebas y perdió con el revisor;
+- en G-56 pasó menos (7 contra 9).
+
+Esta vez sí se repitió una lección: «Cómo trabajar en el worktree», sin heredoc. La decisión no cambia. El detalle está en el ADR 0030, ampliación «El piloto otra vez, con el método real de Harness²».
+
 1. *Dado* una historia grande o de prioridad A, *cuando* empieza, *entonces* existe en Futuros la decisión «Arnés para HU-xx · ¿Qué cambiar?», con tres opciones (referencia, invariante, dominio) y los criterios Pruebas verdes, Fallas, Vueltas, Minutos y Tokens.
 2. *Dado* las tres opciones, *entonces* cada una corre en su worktree, con el mismo modelo y sobre una copia de prueba, nunca sobre `datos/`. Cada una deja una corrida unida por `evidencia` a favor o en contra, y sus consecuencias con `lleva_a`.
 3. *Dado* los tres diffs de código, *entonces* un agente que no ve las opciones los compara contra la definición de «hecho» antes de elegir.
