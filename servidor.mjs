@@ -460,10 +460,13 @@ function nombreDeArchivo(relativa) {
 
 // «Deshacer» desde el historial: solo si cada archivo sigue como lo dejó la operación (G-06.3). Deshacer también se
 // anota, así que si se corta a mitad, al arrancar se revierte y todo queda como antes de pulsar «Deshacer».
+// Primero, que cada archivo siga como lo dejó la operación; después, las reglas propias de Futuros (G-56.3).
+const problemaAlDeshacer = async (registro) => (await diario.comprobar(registro, nombreDeArchivo)) ?? incoherenciaAlDeshacer(registro);
+
 async function deshacerOperacion(id) {
   const registro = await diario.leer(id);
   if (!registro) throw new Rechazo('Esa operación ya no se puede deshacer.', 404);
-  const problema = await diario.comprobar(registro, nombreDeArchivo);
+  const problema = await problemaAlDeshacer(registro);
   if (problema) throw new Rechazo(problema.mensaje, problema.estado);
   const pasos = [...registro.pasos].reverse().map((p) => ('archivo' in p ? { escribir: p.archivo } : { desde: p.hasta, hasta: p.desde }));
   await enOperacion({ tipo: 'deshacer', descripcion: `Deshacer: ${registro.descripcion}` }, pasos, () => diario.deshacerPasos(registro.pasos), { historial: false });
@@ -486,7 +489,7 @@ async function deshacerOperacion(id) {
 async function listarOperaciones() {
   const operaciones = [];
   for (const r of await diario.historial()) {
-    const problema = await diario.comprobar(r, nombreDeArchivo);
+    const problema = await problemaAlDeshacer(r);
     operaciones.push({ id: r.id, fecha: r.fecha, tipo: r.tipo, descripcion: r.descripcion, deshecha: Boolean(r.deshecha), sePuede: !problema, motivo: problema?.mensaje ?? null });
   }
   return { operaciones, recuperadas, respaldo: respaldoAuto };
@@ -587,16 +590,49 @@ function validarRelacion({ de, tipo, a, condicion, sentido }) {
 
 const relacionesCrudas = (r) => (Array.isArray(r.campos.relaciones) ? r.campos.relaciones : []);
 
-// Agrega la relación o, si ya existía una del mismo tipo hacia el mismo destino, cambia sus atributos.
-async function relacionar(datos) {
+// G-56: relacionar, la evidencia y lo de Futuros escriben un solo archivo, pero van anotados como las demás operaciones
+// (ADR 0018): si el proceso se corta, se revierten al arrancar, y quedan en el historial para poder deshacerlos.
+async function guardarConDeshacer(c, tipo, descripcion) {
+  const id = c.campos.id;
+  const operacion = await enOperacion({ tipo, descripcion }, [{ escribir: enRecursos(c) }], async () => { await guardar(c); indice.set(id, c); });
+  return { ...resumen(indice.get(id)), operacion };
+}
+
+// Cómo se lee la relación en el historial: «Conectar «X» como evidencia a favor de «Y»», «Quitar la conexión de…».
+function describirRelacion(de, { tipo, a, sentido }, { quitar = false, existia = false } = {}) {
+  const x = titulado(indice.get(de)), y = indice.has(a) ? titulado(indice.get(a)) : `«${a}»`;
+  if (Object.hasOwn(VINCULOS, tipo)) return `${quitar ? 'Quitar la relación' : 'Relacionar'}: ${x} ${VINCULOS[tipo].ida.toLowerCase()} ${y}`;
+  if (tipo === 'lleva_a') return quitar ? `Quitar la conexión de ${x} con ${y}` : existia ? `Cambiar la conexión de ${x} con ${y}` : `Conectar ${x} con ${y}`;
+  if (tipo === 'abre') return quitar ? `Quitar el enlace de ${x} con la decisión ${y}` : `Enlazar ${x} con la decisión ${y}`;
+  if (tipo === 'evidencia') {
+    if (quitar) return `Quitar la evidencia ${y} de ${x}`;
+    const lado = (SENTIDOS[sentido] ?? '').toLowerCase();
+    return existia ? `Cambiar la evidencia ${y} de ${x} a ${lado}` : `Conectar ${y} como evidencia ${lado} de ${x}`;
+  }
+  return `Quitar la relación de ${x} con ${y}`;
+}
+
+// Agrega la relación o, si ya existía una del mismo tipo hacia el mismo destino, cambia sus atributos. No escribe:
+// devuelve la copia del origen con la relación y cómo describirla.
+function conRelacion(datos) {
   const relacion = validarRelacion(datos);
   const c = copiaDe(indice.get(datos.de));
   const antes = relacionesCrudas(c);
   const i = antes.findIndex((x) => x && x.tipo === relacion.tipo && x.a === relacion.a);
   c.campos.relaciones = i >= 0 ? antes.map((x, j) => (j === i ? relacion : x)) : [...antes, relacion];
-  await guardar(c);
-  indice.set(datos.de, c);
-  return c;
+  return { c, descripcion: describirRelacion(datos.de, relacion, { existia: i >= 0 }) };
+}
+
+// Dos relaciones son la misma si tienen los mismos campos con los mismos valores, en cualquier orden.
+const mismaRelacion = (x, y) => Boolean(x && y) && JSON.stringify(Object.entries(x).sort()) === JSON.stringify(Object.entries(y).sort());
+
+async function relacionar(datos) {
+  const { c, descripcion } = conRelacion(datos);
+  // Si la relación ya estaba igual, no se escribe ni se anota nada, como al editar sin cambios.
+  const buscar = (lista) => lista.find((x) => x && x.tipo === datos.tipo && x.a === datos.a);
+  const origen = indice.get(datos.de);
+  if (mismaRelacion(buscar(relacionesCrudas(origen)), buscar(relacionesCrudas(c)))) return { ...resumen(origen), operacion: null };
+  return guardarConDeshacer(c, 'relacionar', descripcion);
 }
 
 async function quitarRelacion({ de, tipo, a }) {
@@ -606,19 +642,52 @@ async function quitarRelacion({ de, tipo, a }) {
   if (quedan.length === relacionesCrudas(r).length) throw new Rechazo('Esa relación no existe.', 404);
   const c = copiaDe(r);
   c.campos.relaciones = quedan;
-  await guardar(c);
-  indice.set(de, c);
-  return c;
+  return guardarConDeshacer(c, 'quitar-relacion', describirRelacion(de, { tipo, a }, { quitar: true }));
 }
 
 // ---------- Futuros: descartar y elegir (ADR 0012) ----------
 
-async function cambiarCampos(id, cambiar) {
+async function cambiarCampos(id, cambiar, tipo, descripcion) {
   const c = copiaDe(indice.get(id));
   cambiar(c.campos);
-  await guardar(c);
-  indice.set(id, c);
-  return c;
+  return guardarConDeshacer(c, tipo, descripcion);
+}
+
+// G-56.3: además de exigir que el archivo siga igual (ADR 0018), deshacer una de estas operaciones no puede dejar
+// Futuros como no lo dejarían las reglas de cada acción: una etapa descartada dentro del futuro elegido, una elección
+// que pasa por una etapa descartada o una relación que hoy se rechazaría (un ciclo, un «relacionado» repetido).
+// Devuelve null o { estado, mensaje }.
+const DE_FUTUROS = new Set(['relacionar', 'quitar-relacion', 'descartar', 'reabrir-etapa', 'elegir', 'quitar-eleccion']);
+function incoherenciaAlDeshacer(registro) {
+  if (!DE_FUTUROS.has(registro.tipo)) return null;
+  const paso = registro.pasos.find((p) => 'archivo' in p && typeof p.antes === 'string');
+  if (!paso) return null;
+  let vuelve;
+  try { vuelve = leerRecurso(paso.antes).campos; } catch { return null; }
+  const actual = indice.get(vuelve.id);
+  if (!actual) return null;
+  const no = (mensaje) => ({ estado: 409, mensaje: `No se deshizo: ${mensaje}` });
+  if (descarteDe(vuelve) && !descarteDe(actual.campos)) {
+    const d = decisionDe(actual);
+    if (d && eleccionDe(indice.get(d).campos)?.camino.includes(vuelve.id)) return no(`${titulado(actual)} es parte del futuro elegido de ${titulado(indice.get(d))}; quita primero la elección.`);
+  }
+  const eleccion = eleccionDe(vuelve);
+  if (eleccion && JSON.stringify(vuelve.elegido) !== JSON.stringify(actual.campos.elegido)) {
+    const descartada = eleccion.camino.map((id) => indice.get(id)).find((e) => e && descarteDe(e.campos));
+    if (descartada) return no(`el futuro que estaba elegido pasa por ${titulado(descartada)}, que ahora está descartada; reábrela antes.`);
+  }
+  const ahora = relacionesCrudas(actual);
+  for (const rel of relacionesValidas(vuelve.relaciones)) {
+    if (ahora.some((x) => x && x.tipo === rel.tipo && x.a === rel.a)) continue; // ya está: a lo sumo cambian sus atributos
+    // Una relación hacia un recurso que ya no está (en la papelera) se tolera en toda la aplicación: volver a ella no se niega.
+    if (!indice.has(rel.a)) continue;
+    try { validarRelacion({ de: vuelve.id, ...rel }); } catch (e) {
+      if (!(e instanceof Rechazo)) throw e;
+      const motivo = e.message.replace(/^No se puede[^:]*: /, '');
+      return no(motivo.charAt(0).toLowerCase() + motivo.slice(1));
+    }
+  }
+  return null;
 }
 
 function etapaPedida(id) {
@@ -639,13 +708,13 @@ async function descartar({ etapa, motivo }) {
   if (!porQue) throw new Rechazo('Para descartar hay que escribir el motivo.');
   const decision = decisionDe(r);
   if (decision && eleccionDe(indice.get(decision).campos)?.camino.includes(etapa)) throw new Rechazo('Esa etapa es parte del futuro elegido: quita primero la elección.', 409);
-  return cambiarCampos(etapa, (c) => { c.descartada = { motivo: porQue, fecha: new Date().toISOString() }; });
+  return cambiarCampos(etapa, (c) => { c.descartada = { motivo: porQue, fecha: new Date().toISOString() }; }, 'descartar', `Descartar ${titulado(r)}`);
 }
 
 async function reabrir({ etapa }) {
   const r = etapaPedida(etapa);
   if (!descarteDe(r.campos)) throw new Rechazo('Esa etapa no está descartada.', 404);
-  return cambiarCampos(etapa, (c) => { delete c.descartada; });
+  return cambiarCampos(etapa, (c) => { delete c.descartada; }, 'reabrir-etapa', `Reabrir ${titulado(r)}`);
 }
 
 // Elegir guarda en la decisión cuál camino, cuándo, por qué y qué futuros estaban descartados en ese momento.
@@ -663,7 +732,7 @@ async function elegir({ decision, camino, motivo }) {
     camino, texto: enTexto(elegidoAhora), fecha: new Date().toISOString(), ...(porQue ? { motivo: porQue } : {}),
     descartados: futuros.filter((f) => f.estado === 'descartado').map((f) => ({ camino: ids(f), texto: enTexto(f), motivo: f.motivo })),
   };
-  return cambiarCampos(decision, (c) => { c.elegido = eleccion; });
+  return cambiarCampos(decision, (c) => { c.elegido = eleccion; }, 'elegir', `Elegir «${eleccion.texto}» en ${titulado(indice.get(decision))}`);
 }
 
 // Reabrir una decisión (G-15): la elección no se borra, pasa al historial con la fecha y, si se da, por qué cambió.
@@ -676,7 +745,7 @@ async function quitarEleccion({ decision, motivo }) {
     const previo = Array.isArray(c.historial) ? c.historial : [];
     c.historial = [...previo, { ...c.elegido, reabierta: new Date().toISOString(), ...(porQue ? { motivo_reapertura: porQue } : {}) }];
     delete c.elegido;
-  });
+  }, 'quitar-eleccion', `Reabrir la decisión ${titulado(r)}`);
 }
 
 function aplicarCambios(r, cambios) {
@@ -796,7 +865,9 @@ async function crear(datos) {
   await enOperacion({ tipo: 'crear', descripcion: `Crear ${titulado(r)} desde ${titulado(desde)}` }, [{ escribir: enRecursos(r) }, { escribir: enRecursos(desde) }], async () => {
     await guardar(r);
     indice.set(id, r);
-    await relacionar({ de: desde.campos.id, a: id, ...enlace });
+    const { c } = conRelacion({ de: desde.campos.id, a: id, ...enlace });
+    await guardar(c);
+    indice.set(c.campos.id, c);
   }, { historial: false });
   return indice.get(id);
 }
@@ -1340,10 +1411,10 @@ async function atender(req, res) {
   }
   const deVista = ruta.match(/^\/api\/vistas\/([^/]+)$/);
   if (deVista && req.method === 'PATCH') return json(res, 200, await cambiarVista(deVista[1], await leerJson(req)));
-  if (ruta === '/api/relaciones' && req.method === 'POST') return json(res, 200, resumen(await relacionar(await leerJson(req))));
+  if (ruta === '/api/relaciones' && req.method === 'POST') return json(res, 200, await relacionar(await leerJson(req)));
   const deFuturos = { '/api/futuros/descartar': descartar, '/api/futuros/reabrir': reabrir, '/api/futuros/elegir': elegir, '/api/futuros/quitar-eleccion': quitarEleccion };
-  if (Object.hasOwn(deFuturos, ruta) && req.method === 'POST') return json(res, 200, resumen(await deFuturos[ruta](await leerJson(req))));
-  if (ruta === '/api/relaciones/quitar' && req.method === 'POST') return json(res, 200, resumen(await quitarRelacion(await leerJson(req))));
+  if (Object.hasOwn(deFuturos, ruta) && req.method === 'POST') return json(res, 200, await deFuturos[ruta](await leerJson(req)));
+  if (ruta === '/api/relaciones/quitar' && req.method === 'POST') return json(res, 200, await quitarRelacion(await leerJson(req)));
   if (ruta === '/api/cambios' && req.method === 'GET') {
     if (url.searchParams.get('revisar') === '1') await alConsultarCambios(); // G-45: la página volvió, se barre antes de responder
     // G-55.4: el estado del respaldo viaja con cada consulta, así una falla de la revisión de cada hora se avisa con la

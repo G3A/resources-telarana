@@ -478,6 +478,12 @@ const deshacer = (id, mensaje) => (id ? { texto: 'Deshacer', hacer: intentar(asy
   await cargarTodo();
   avisar(mensaje);
 }) } : null);
+// G-56: relacionar, la evidencia y lo de Futuros devuelven el recurso que cambió y el id de su operación.
+function avisarConDeshacer({ operacion, ...recurso }, mensaje, alDeshacer) {
+  actualizar(recurso);
+  avisar(mensaje, false, deshacer(operacion, alDeshacer));
+  if (operacion) refrescarHistorial().catch(() => {});
+}
 
 // ---------- Historial de operaciones (G-05 y G-06) ----------
 
@@ -1082,8 +1088,8 @@ function pedirEtapa({ decision = null, desde = null }) {
 
 // Descartar y elegir (E-F). Lo que devuelve el servidor es el recurso que cambió: la etapa o la decisión.
 const ESTADOS = { abierto: 'Abierto', elegido: 'Elegido', descartado: 'Descartado' };
-const accionDeFuturo = (ruta, mensaje) => intentar(async (datos) => { actualizar(await api(`/api/futuros/${ruta}`, 'POST', datos)); avisar(mensaje); pintar(); });
-const reabrirEtapa = accionDeFuturo('reabrir', 'Reabierta: sus futuros vuelven a estar abiertos.');
+const accionDeFuturo = (ruta, mensaje, alDeshacer) => intentar(async (datos) => { avisarConDeshacer(await api(`/api/futuros/${ruta}`, 'POST', datos), mensaje, alDeshacer); pintar(); });
+const reabrirEtapa = accionDeFuturo('reabrir', 'Reabierta: sus futuros vuelven a estar abiertos.', 'La etapa volvió a quedar descartada.');
 const tituloDeCamino = (ids) => ids.map((id) => porId.get(id)?.titulo || '(sin título)').join(' → ');
 
 function pedirMotivo({ titulo, explicacion, obligatorio, boton, alGuardar }) {
@@ -1108,7 +1114,7 @@ function pedirDescarte(etapa) {
   pedirMotivo({
     titulo: 'Descartar', obligatorio: true, boton: 'Descartar',
     explicacion: [`«${etapa.titulo}» quedará descartada${pasan > 1 ? `, y con ella los ${pasan} futuros que pasan por esta etapa.` : pasan === 1 ? ', y con ella el futuro que pasa por esta etapa.' : '.'} Se puede reabrir después.`],
-    alGuardar: async (motivo) => { actualizar(await api('/api/futuros/descartar', 'POST', { etapa: etapa.id, motivo })); avisar('Descartada.'); },
+    alGuardar: async (motivo) => avisarConDeshacer(await api('/api/futuros/descartar', 'POST', { etapa: etapa.id, motivo }), 'Descartada.', 'La etapa volvió a estar abierta.'),
   });
 }
 
@@ -1118,7 +1124,7 @@ function pedirReapertura(decision) {
     titulo: 'Reabrir la decisión', obligatorio: false, boton: 'Reabrir',
     explicacion: [`Elegido: ${decision.elegido?.texto || tituloDeCamino(decision.elegido?.camino ?? [])}`,
       'La elección pasa al historial de la decisión, con la fecha de hoy y el porqué, y la decisión queda abierta para volver a elegir.'],
-    alGuardar: async (motivo) => { actualizar(await api('/api/futuros/quitar-eleccion', 'POST', { decision: decision.id, motivo })); avisar('Decisión reabierta: la elección anterior quedó en su historial.'); },
+    alGuardar: async (motivo) => avisarConDeshacer(await api('/api/futuros/quitar-eleccion', 'POST', { decision: decision.id, motivo }), 'Decisión reabierta: la elección anterior quedó en su historial.', 'La elección volvió, y su historial quedó como estaba.'),
   });
 }
 // Quién reemplaza a una decisión (G-15): las relaciones «reemplaza» que llegan a ella (G-17).
@@ -1130,7 +1136,7 @@ function pedirEleccion(decision, camino) {
     titulo: 'Elegir este futuro', obligatorio: false, boton: 'Elegir',
     explicacion: [tituloDeCamino(camino),
       `Queda registrado con la fecha de hoy${descartados ? ` y con ${descartados === 1 ? 'el futuro descartado' : `los ${descartados} futuros descartados`} hasta ahora` : ''}.${decision.elegido ? ' Reemplaza la elección anterior.' : ''}`],
-    alGuardar: async (motivo) => { actualizar(await api('/api/futuros/elegir', 'POST', { decision: decision.id, camino, motivo })); avisar('Futuro elegido.'); },
+    alGuardar: async (motivo) => avisarConDeshacer(await api('/api/futuros/elegir', 'POST', { decision: decision.id, camino, motivo }), 'Futuro elegido.', 'La decisión quedó como estaba antes de elegir.'),
   });
 }
 
@@ -2102,7 +2108,7 @@ async function componerDetalle(caja) {
   const clasificado = METODOS[r.clasificadoPor];
 
   // Futuros: una decisión muestra sus criterios; una etapa, a qué lleva, su evidencia y su valor en cada criterio.
-  const cambiarRelacion = (ruta) => intentar(async (datos, mensaje) => { actualizar(await api(ruta, 'POST', datos)); avisar(mensaje); pintar(); });
+  const cambiarRelacion = (ruta) => intentar(async (datos, mensaje) => { avisarConDeshacer(await api(ruta, 'POST', datos), mensaje, 'La relación quedó como estaba.'); pintar(); });
   const relacionar = cambiarRelacion('/api/relaciones'), desrelacionar = cambiarRelacion('/api/relaciones/quitar');
   const tituloDe = (id) => porId.get(id)?.titulo || '(sin título)';
   const abrir = (id) => h('button', { class: 'enlace', type: 'button', onclick: () => abrirDetalle(id) }, tituloDe(id));

@@ -1354,7 +1354,7 @@ Decidido por el usuario el 2026-12-04, a partir del paper *Harness²* (arXiv:261
 - **Comprobado:** 8 pruebas nuevas en `pruebas/arnes.test.mjs` (la suite tiene 323): qué entra del vault, el vault de ejemplo, la proyección de skills, el hook `SessionStart` y uno roto que no bloquea, el hook `Stop` que no repite con el mismo árbol (con un `node --test` de mentira), los números de una sesión y que solo salen números. `salud.mjs`: sano con 203 recursos.
 - **Falta comprobar:** que Claude Code cargue el hook en la próxima sesión. Si lo hace, `.ia/captura/<sesión>.jsonl` tiene una línea `"evento":"Arnes"` y, después de cada turno con cambios, una `"evento":"Stop"`.
 
-#### G-48 · Piloto del paso contrastivo en tres historias — `En curso` (1 de 3) · A · Liderazgo técnico
+#### G-48 · Piloto del paso contrastivo en tres historias — `En curso` (2 de 3) · A · Liderazgo técnico
 
 1. *Dado* una historia grande o de prioridad A, *cuando* empieza, *entonces* existe en Futuros la decisión «Arnés para HU-xx · ¿Qué cambiar?», con tres opciones (referencia, invariante, dominio) y los criterios Pruebas verdes, Fallas, Vueltas, Minutos y Tokens.
 2. *Dado* las tres opciones, *entonces* cada una corre en su worktree, con el mismo modelo y sobre una copia de prueba, nunca sobre `datos/`. Cada una deja una corrida unida por `evidencia` a favor o en contra, y sus consecuencias con `lleva_a`.
@@ -1474,7 +1474,7 @@ Hoy `datos/` está fuera de git (D-05) y sus únicas copias son las de `respaldo
   - En el camino, dos tropiezos ajenos a G-55. Una corrida se cortó porque playwright-cli cerró el navegador (como ya había pasado con G-05). Además, G-31.3 falló el 2026-12-07: la selección «sin tocar» cambia con la fecha y tomó uno de los dos recursos de `datos/` titulados «Page moved | ZAPTEST.AI»; la prueba los buscaba por el título. Ahora reconoce cada uno por el repaso que recibió.
 - **Falta comprobar:** cuánto tarda la copia sobre `datos/` real (unos 680 archivos), y que en Docker `./respaldos` reciba las copias.
 
-#### G-56 · «Deshacer» en Futuros y en las relaciones — `Pendiente` · A · Desarrollador senior
+#### G-56 · «Deshacer» en Futuros y en las relaciones — `Hecha` · A · Desarrollador senior
 
 Desde G-06, «Deshacer» cubre editar, anidar, mover, eliminar, unir y restaurar, pero no las relaciones con tipo, la evidencia ni descartar, elegir o reabrir en Futuros ([ADR 0018](adr/0018-diario-de-operaciones.md)). Una elección equivocada no tiene vuelta atrás desde el historial.
 
@@ -1483,6 +1483,31 @@ Desde G-06, «Deshacer» cubre editar, anidar, mover, eliminar, unir y restaurar
 3. *Dado* que un archivo de esa operación cambió después, *entonces* se niega a deshacer y dice por qué, como las demás operaciones.
 4. *Dado* que el proceso se corta en medio de una de ellas, *entonces* el servidor la revierte al arrancar (G-05).
 5. Deshacer una elección deja la decisión como estaba antes, incluido su historial de elecciones (G-15).
+
+**Hecho el 2026-12-07**, con el [ADR 0018 ampliado](adr/0018-diario-de-operaciones.md), como segunda historia del piloto G-48.
+
+- **Cómo se construyó:** igual que G-55. Tres subagentes con el mismo modelo y las mismas tres clases de arnés; un revisor a ciegas eligió la variante **invariante**. Es la única que no deja Futuros incoherente al deshacer: se niega, y dice por qué, si volvería a descartar una etapa del camino elegido, devolvería una elección que pasa por una etapa descartada o una relación que hoy se rechazaría.
+- **Números de las corridas:**
+
+  | | Referencia | Invariante | Dominio |
+  |---|---|---|---|
+  | Pruebas verdes | 344 | 346 | 342 |
+  | Fallas | 1 | 2 | 1 |
+  | Vueltas | 0 | 1 | 0 |
+  | Minutos hasta el primer verde | 3,3 | 5,4 | 3,7 |
+  | Tokens | 168.030 | 165.285 | 167.957 |
+  | Revisión ciega | 3.ª | 1.ª | 2.ª |
+
+  La elegida, frente a la referencia, mejora tokens (−1,6 %) y pruebas verdes, y empeora fallas, vueltas y minutos. G-56 **no cumple** el criterio de éxito de G-48. Esta vez la calidad y los números no coincidieron: la variante más rápida y con menos fallas fue la peor en la revisión.
+- **Al integrar:** una relación hacia un recurso que está en la papelera no impide deshacer (la aplicación ya tolera esas relaciones); relacionar con exactamente lo mismo no escribe ni anota nada (de la variante de dominio); y dos pasos más en `verificar.js`, también de esa variante: quitar evidencia y reabrir una etapa, los dos deshechos desde el aviso.
+- **Sin preguntar:** las descripciones del historial («Relacionar: «X» implementa a «Y»», «Elegir «A → B» en «D»») y los tipos `relacionar`, `quitar-relacion`, `descartar`, `reabrir-etapa`, `elegir` y `quitar-eleccion`. Entran más tipos al historial, que sigue guardando 50.
+- **Comprobado:**
+  - 12 pruebas en `pruebas/deshacer-futuros.test.mjs`; la suite tiene 348.
+  - En Edge, 3 comprobaciones nuevas: quitar evidencia, elegir y reabrir una etapa, cada una deshecha desde el aviso. 299 de 299 en dos corridas seguidas sobre copias nuevas.
+  - Antes de esas dos corridas hubo otras cuatro:
+    - El paso de «Reabrir» que vino de la variante de dominio, que nunca lo había corrido, buscaba un botón «Reabrir» exacto. En las filas, el botón se llama «Reabrir «Opción dos E»».
+    - El paso de elegir falló una vez sin causa clara. Ahora dice qué parte falla.
+    - C-06.7 («Deshacer» de un lote) falló una vez. No lo toca ninguna historia de hoy y no se repitió.
 
 #### G-57 · Tablas en las notas — `Pendiente` · A · UX
 

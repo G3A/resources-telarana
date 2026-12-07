@@ -934,6 +934,16 @@ async (page) => {
     const e2 = await conectar(libres[1], 'a_favor', 2);
     const cuenta = await hasta(async () => /1 a favor · 1 en contra/.test(await etapa('Consecuencia A E').textContent()));
     ok('E-C conectar recursos como evidencia a favor y en contra de una etapa', Boolean(e1 && e2 && cuenta), await etapa('Consecuencia A E').textContent());
+    // G-56 · quitar evidencia ofrece «Deshacer» en el aviso, y deshacerlo la devuelve con su sentido.
+    await detalleListo();
+    await seccionDetalle(/^Evidencia ·/).getByRole('button', { name: `Quitar la evidencia ${libres[1].titulo}` }).click();
+    const quitadaConDeshacer = (await aviso('Evidencia quitada')) && (await page.locator('#aviso button', { hasText: 'Deshacer' }).count()) === 1;
+    await page.locator('#aviso button', { hasText: 'Deshacer' }).click();
+    const evidenciaVuelta = await aviso('La relación quedó como estaba');
+    const conSentido = (await uno(a.id)).relaciones.some((x) => x.tipo === 'evidencia' && x.a === libres[1].id && x.sentido === 'a_favor');
+    await seccionDetalle(/^Evidencia · 2$/).waitFor();
+    await detalleListo();
+    ok('G-56 quitar evidencia se deshace desde el aviso y vuelve con su sentido', quitadaConDeshacer && evidenciaVuelta && conSentido);
     await seccionDetalle(/^Criterios$/).locator('label', { hasText: 'Esfuerzo' }).locator('select').selectOption('Alto');
     const valorada = await hasta(async () => (await uno(a.id)).metacampos.Esfuerzo === 'Alto');
     const seVe = await hasta(async () => /Esfuerzo: Alto/.test(await etapa('Consecuencia A E').textContent()));
@@ -1012,6 +1022,35 @@ async (page) => {
     await enDetalle('Decisión E de prueba');
     const enHistorial = await seccionDetalle(/^Historial · 1$/).textContent().catch(() => '');
     ok('G-15.3 la decisión dice cuántas veces se decidió y por qué cambió', /Se decidió 1 vez y se reabrió 1 vez/.test(enHistorial) && /Por qué cambió: Cambió el equipo E/.test(enHistorial), enHistorial.slice(0, 160));
+    await detalleListo();
+
+    // G-56 · elegir queda en el historial y su «Deshacer» deja la decisión como estaba, con su historial de elecciones.
+    // El aviso flota abajo y con «Deshacer» dura 12 s: la fila se centra en la pantalla para que no la tape, como lo
+    // haría quien la ve tapada.
+    const centrar = (n) => futuros().nth(n).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await centrar(1);
+    await futuros().nth(1).getByRole('button', { name: 'Elegir este futuro' }).click();
+    await conMotivo('Para deshacer E');
+    const elegidaParaDeshacer = await aviso('Futuro elegido');
+    const enOperaciones = await hasta(async () => (await page.evaluate(async () => (await fetch('/api/operaciones')).json())).operaciones
+      .find((o) => o.descripcion === 'Elegir «Opción uno E → Consecuencia C E» en «Decisión E de prueba»'));
+    await page.locator('#aviso').getByRole('button', { name: 'Deshacer' }).click();
+    const deshechaEleccion = await aviso('La decisión quedó como estaba antes de elegir');
+    const comoAntes = await hasta(async () => { const x = await uno(d.id); return !x.elegido && (x.historial ?? []).length === 1 ? x : null; });
+    const abiertoOtraVez = await hasta(async () => (await estadoDe(1)) === 'Abierto');
+    ok('G-56.1 y .5 elegir queda en el historial, ofrece «Deshacer» y deshacerlo deja la decisión con su historial como estaba',
+      elegidaParaDeshacer && Boolean(enOperaciones) && deshechaEleccion && Boolean(comoAntes) && Boolean(abiertoOtraVez),
+      JSON.stringify({ elegida: elegidaParaDeshacer, enOperaciones: Boolean(enOperaciones), deshecha: deshechaEleccion, comoAntes: Boolean(comoAntes), abierto: Boolean(abiertoOtraVez) }));
+    await detalleListo();
+    // G-56 · reabrir una etapa también se deshace desde el aviso, y vuelve con su motivo.
+    await centrar(2);
+    // En las filas, el botón de un futuro descartado nombra la etapa: «Reabrir «Opción dos E»».
+    await futuros().nth(2).getByRole('button', { name: /^Reabrir «/ }).click();
+    const reabiertaG56 = (await aviso('Reabierta')) && !(await uno(o2.id)).descartada;
+    await page.locator('#aviso button', { hasText: 'Deshacer' }).click();
+    const reaperturaDeshecha = await aviso('La etapa volvió a quedar descartada');
+    await hasta(async () => (await estadoDe(2)) === 'Descartado');
+    ok('G-56 deshacer «Reabrir» deja la etapa descartada con su motivo', reabiertaG56 && reaperturaDeshecha && (await uno(o2.id)).descartada?.motivo === 'No aplica E' && (await estadoDe(2)) === 'Descartado');
     await detalleListo();
 
     await page.locator('#lista').getByRole('button', { name: 'Ver como lista' }).click();

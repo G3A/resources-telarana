@@ -30,10 +30,27 @@ G-05 pide que una operación cortada se termine o se revierta al arrancar, y que
 - **Deshacer también se anota.** Si se corta a mitad, al arrancar se revierte y todo queda como antes de pulsarlo. Lo deshecho queda marcado y no se deshace dos veces; deshacer un «Deshacer» no está previsto.
 - **Las escrituras van de a una:** el servidor pone en cola las peticiones que escriben, para que dos operaciones no se intercalen sobre los mismos archivos ni sobre sus anotaciones. «Traer datos de la página» queda fuera de la cola, porque espera a internet y no escribe.
 - **Fuera del diario** quedan:
-  - las escrituras de un solo archivo sin «Deshacer»: relaciones con tipo, evidencia, descartar, elegir y reabrir en Futuros, marcar un bloque, subir un archivo;
+  - las escrituras de un solo archivo sin «Deshacer»: marcar un bloque, subir un archivo (las relaciones y Futuros entraron con G-56, más abajo);
   - los tipos de metacampos y las vistas guardadas ([ADR 0017](0017-metacampos-con-tipo-y-vistas-guardadas.md));
   - «Borrar definitivamente», que no se deshace por definición.
 - **El diario no entra a git** (`_operaciones/` en `.gitignore`): es estado local de cada computador, también en el vault de ejemplo.
+
+## Ampliación (G-56, 2026-12-07): relaciones y Futuros también se deshacen
+
+Una elección equivocada no tenía vuelta atrás desde el historial. Ahora entran al diario, cada una como una operación de un archivo (el recurso de origen o la decisión):
+
+- **Qué entra y cómo se describe:** relacionar dos recursos («Relacionar: «X» implementa a «Y»») y quitar la relación; conectar, cambiar o quitar evidencia («Conectar «X» como evidencia a favor de «Y»»); conectar o quitar una consecuencia y su condición; enlazar o quitar una subdecisión; descartar y reabrir una etapa; elegir un futuro («Elegir «A → B» en «D»») y reabrir la decisión. Los tipos en el historial son `relacionar`, `quitar-relacion`, `descartar`, `reabrir-etapa`, `elegir` y `quitar-eleccion`.
+- **La respuesta** de `POST /api/relaciones`, `/api/relaciones/quitar` y `/api/futuros/*` agrega `operacion` al recurso que cambió, y la interfaz ofrece «Deshacer» en el aviso, como al editar.
+- **Lo mismo que las demás:** se anota antes de escribir (un corte a mitad se revierte al arrancar), el archivo vuelve exacto (deshacer una elección devuelve también su historial de elecciones, G-15) y se niega si el archivo cambió después.
+- **Una regla más para Futuros:** deshacer escribe solo el archivo de la operación, así que podría dejar algo que las reglas de cada acción no permiten aunque ese archivo no haya cambiado. Se niega, y dice por qué, si deshacer:
+  - volvería a descartar una etapa que hoy es parte del futuro elegido;
+  - devolvería una elección que pasa por una etapa que hoy está descartada;
+  - devolvería una relación que hoy se rechazaría (un ciclo de «lleva a» o de reemplazos, un «relacionado» que ya existe al revés).
+
+  Una relación hacia un recurso que hoy está en la papelera no cuenta como rechazada: el resto de la aplicación ya tolera relaciones que apuntan a un recurso ausente.
+- **Relacionar con exactamente lo mismo** no escribe ni anota nada (`operacion: null`), como editar sin cambios: así no ocupa uno de los 50 lugares del historial.
+- **Cómo se eligió:** G-56 fue la segunda historia del piloto del paso contrastivo (G-48, ADR 0030). De las tres implementaciones, un revisor que no sabía cuál era cuál eligió la única con la regla de Futuros. De otra se tomaron la regla de relacionar sin cambios y dos pasos de `verificar.js`.
+- **Crear una consecuencia desde una etapa** sigue siendo una sola operación de dos archivos: el enlace con la etapa se escribe dentro de ella, sin anotación propia.
 
 ## Consecuencias
 
