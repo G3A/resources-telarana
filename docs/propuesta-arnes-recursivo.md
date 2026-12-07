@@ -217,7 +217,11 @@ la Fase 0 y la 1, y el resto se archiva con una decisión descartada que diga po
 
 ## 11. Qué queda sin confirmar
 
-- Las cifras de ablación del paper y el contenido del repositorio de código que anuncia (`google-research/harness2`).
+- Las cifras de ablación del paper. El repositorio de código (`google-research/harness2`) se leyó el 2026-12-07, después
+  del piloto. Las cifras de cabecera coinciden y el método difiere del piloto en cuatro puntos: los candidatos salen de
+  la trayectoria de la referencia, se compone un arnés nuevo y se vuelve a correr, la referencia no entra a la elección y
+  la mejora se mide con un juez sobre muchas tareas. El detalle está en el
+  [ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md), ampliación «Lo que corrió el piloto frente al código de Harness²».
 - Qué hook escribe hoy `.ia/captura`: no aparece en `~/.claude/settings.json` ni en los plugins revisados.
 - Si el contexto adicional de `SessionStart` alcanza para el arnés base o conviene también un `CLAUDE.md` mínimo que solo
   diga «el arnés está en el vault».

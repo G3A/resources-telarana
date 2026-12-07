@@ -85,6 +85,32 @@ búsqueda, la revisión y el registro de decisiones que el vault ya tiene.
 - **Lo que sigue en pie:** el arnés base en el vault, su carga con `arnes.mjs` y la medida de cada sesión (G-46 y G-47). El paso contrastivo se puede usar a mano en una historia grande, porque en las tres historias integrar lo mejor de tres variantes dio un resultado mejor que cualquiera de ellas.
 - **Por qué no alcanzó:** con una sola corrida por variante, los números son ruidosos. «Pruebas verdes» cuenta las pruebas escritas, no la cobertura, y «minutos» castiga escribir las pruebas primero. Además, en G-56 los números y la revisión ciega no coincidieron.
 
+## Ampliación del 2026-12-07 · Lo que corrió el piloto frente al código de Harness²
+
+El piloto se armó con un resumen del paper, sin leer el código. Después se leyó el repositorio
+[`google-research/harness2`](https://github.com/google-research/harness2) (Apache 2.0, commit `6868817` del
+2026-11-02: `harness2/core/recursion.py`, `selection.py`, `library.py` y `prompts.py`). El piloto se parece en la forma
+(referencia, invariante, dominio, k=1, revisión a ciegas, biblioteca con evidencia), pero no reprodujo el método en cuatro
+puntos:
+
+| | Harness² | Piloto G-48 |
+|---|---|---|
+| De dónde salen los candidatos | Primero corre el arnés base. Después, un editor por dimensión lee esas trayectorias y propone cambios a los archivos del arnés (instrucción de sistema, guardas, memoria, skills, scripts, subagentes, plugins). Puede responder «mantener la base» | Fijados antes de correr: invariante, las tres reglas de G-55; dominio, un mapa del código. Las tres variantes corrieron a la vez, sin ver la de referencia |
+| Composición | Un compositor lee la base, los dos candidatos y sus trayectorias, y escribe un arnés nuevo (une, adopta uno o mantiene la base). Ese arnés compuesto se corre otra vez: 4 corridas con k=1 | No hubo arnés compuesto. Se integró a mano el código (lo entregado), no el arnés, y no se volvió a correr |
+| Qué se elige | Solo entre los arneses compuestos, sin la referencia. Con k=1 hay uno solo | El revisor eligió entre las tres entregas, con la referencia incluida |
+| Cómo se mide la mejora | Con el juez del benchmark, sobre muchas tareas (LAB tiene 1.143) y contra la base. Al mejorar el arnés no se usa ningún puntaje | Cinco números del proceso (pruebas, fallas, vueltas, minutos, tokens), de una sola corrida, en tres historias |
+
+Además, la biblioteca de Harness² no anota el veredicto de la elección. Anota qué hizo cada cambio
+(`helped`, `hurt`, `no observed effect` o `confounded`, y prefiere `confounded` cuando una sola corrida lo respalda) y
+como mucho una lección con `cue`, `lesson` y `evidence`, o `NO_ENTRY`.
+
+**Qué cambia:** el «cero de tres» evalúa la adaptación del piloto, no Harness². La decisión de descartar G-49 y G-50 se
+mantiene, porque se tomó con el criterio acordado antes de empezar. Si algún día se quiere probar el método de verdad,
+hay que correr primero la referencia, proponer los candidatos desde esa trayectoria, componer un arnés y correrlo, y medir
+contra un verificador (`node --test` y `verificar.js`) en más historias que tres. Las cifras de cabecera del paper
+(+11,5 en WorkBuddy-Bench, +4,5 en JobBench y +11,8 puntos en LAB) coinciden con las del README del repositorio. Las
+ablaciones no están en el repositorio.
+
 ## Ampliación del 2026-12-04 · Cómo se carga y se mide (G-47)
 
 - **Dónde van los hooks:** en `.claude/settings.local.json`, por decisión del usuario: dentro del repositorio, fuera de git y solo en este computador. Quien clone el repositorio no los ejecuta. Se suman a los del plugin `sdlc-ia`, que ya escribe la captura (`.ia/captura`).
