@@ -24,6 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EDICIONES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+const CONSOLAS = new Set(['Bash', 'PowerShell']);
 const NUMEROS = ['pruebas_verdes', 'fallas', 'permisos', 'vueltas', 'minutos', 'tokens'];
 
 const lineasJson = (texto) => String(texto ?? '').split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
@@ -66,7 +67,8 @@ export function metricasDe({ captura = [], transcript = [] }) {
           editado.set(archivo, paso);
         }
       }
-      if (uso?.name === 'Bash' && /node(\.exe)? --test\b/.test(uso.input.command ?? '')) {
+      // En Windows el agente corre la suite por Bash o por PowerShell: las dos cuentan.
+      if (CONSOLAS.has(uso?.name) && /node(\.exe)? --test\b/.test(uso.input.command ?? '')) {
         const r = pruebasEn(textoDe(c.content));
         if (r) corridas.push({ momento: tiempo(e.timestamp), ...r });
       }

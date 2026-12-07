@@ -146,6 +146,13 @@ test('G-47.4 los números de una sesión: fallas, permisos, vueltas, minutos has
   assert.deepEqual(metricasDe({ transcript: transcript.slice(0, 6) }), { fallas: 1, permisos: 0, vueltas: 0, tokens: 3 * 130, pruebas_verdes: 2 });
 });
 
+test('G-47.4 una corrida de node --test por PowerShell también cuenta (G-57)', () => {
+  const transcript = [
+    usoDe('p1', 'PowerShell', { command: 'node --test 2>&1 | Select-Object -Last 12' }), resultadoDe('p1', 4, { texto: 'ℹ tests 5\nℹ pass 5\nℹ fail 0' }),
+  ];
+  assert.deepEqual(metricasDe({ captura: [{ evento: 'SessionStart', momento: '2026-12-04T10:00:00Z' }], transcript }), { fallas: 0, permisos: 0, vueltas: 0, tokens: 130, minutos: 4, pruebas_verdes: 5 });
+});
+
 test('G-47.5 a la corrida solo llegan números', () => {
   const m = metricasDe({ transcript: [usoDe('e1', 'Edit', { file_path: 'C:/Users/alguien/secreto.mjs' }), resultadoDe('e1', 1, { texto: 'el texto de un recurso' })] });
   for (const [k, v] of Object.entries(m)) assert.equal(typeof v, 'number', k);
