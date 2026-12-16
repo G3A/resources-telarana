@@ -423,7 +423,7 @@ Lo vistoso (grafo, IA, modo oscuro) va después y se justifica con el uso (G6 y 
 
 #### G-03 · Integración continua — `Pendiente` (depende de G-01) · M · DevOps
 
-El 2026-12-03 el usuario decidió no crear el repositorio remoto por ahora ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)).
+El 2026-12-03 el usuario decidió no crear el repositorio remoto por ahora ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)). El 2026-12-16 se creó, público, en GitHub: `G3A/resources-telarana`. Esta historia ya no espera nada.
 
 1. *Dado* un commit enviado al repositorio remoto, *cuando* llega, *entonces* corre `node --test` y el resultado queda visible en el commit.
 2. *Dado* una prueba que falla, *entonces* el commit queda marcado en rojo con el nombre de la prueba.
@@ -1571,6 +1571,29 @@ El intérprete de Markdown es propio ([ADR 0011](adr/0011-incrustaciones-y-markd
   - 11 pruebas nuevas en `pruebas/markdown.test.mjs` y 1 en `pruebas/arnes.test.mjs`. La suite tiene 360.
   - En Edge, 8 comprobaciones nuevas. Dos corridas sobre copias nuevas con el código final, 307 de 307 en cada una. En medio hubo otra corrida en la que **C-06.7 («Deshacer» después de eliminar) volvió a fallar**, la segunda vez después de G-56, y arrastró al resto de C-06. No la toca G-57. Si se repite, hay que mirarla: falla al esperar el aviso «volvió a su lugar».
 
+### G11 · Tus datos en git
+
+#### G-58 · Guardar `datos/` en su propio repositorio privado — `Hecha` · M · DevOps
+
+El 2026-12-16 el código se publicó en GitHub como repositorio público (`G3A/resources-telarana`), y `datos/` pasó a tener su propio repositorio privado (`G3A/telarana-datos`). Lo pidió el usuario. Falta guardarlo sin escribir los comandos de git cada vez y sin que los datos puedan ir al repositorio público.
+
+1. *Dado* que algo cambió en la carpeta de datos, *cuando* se corre `node guardar-datos.mjs` (o `scripts\guardar-datos.cmd`), *entonces* hace un commit con lo nuevo, lo cambiado y lo borrado y lo sube; `--mensaje` pone el mensaje.
+2. Lo que es de cada computador (`_operaciones/`, `entrada/`, `_entrada-procesada/`, `_semantica.json`, `_servidor.lock`, `_ajustes.json` y sus `.tmp`) nunca entra, con o sin `.gitignore`, y sale si ya estaba, sin borrarse del computador.
+3. *Dado* que no cambió nada y todo está subido, *entonces* no hace ningún commit.
+4. *Dado* una carpeta sin repositorio git, *entonces* se niega sin crearlo y dice cómo prepararlo.
+5. *Dado* una carpeta dentro de otro repositorio (el vault de ejemplo), la carpeta del código o un remoto igual al del código, *entonces* se niega sin escribir nada.
+6. *Dado* que la subida falla, *entonces* el commit queda en el computador, sale con código 1 y la corrida siguiente lo sube. Sin remoto, guarda y avisa.
+
+**Hecho el 2026-12-16**, con el [ADR 0032](adr/0032-datos-en-un-repositorio-privado-aparte.md).
+
+- **Decidido por el usuario:** guardar a mano. Era una de tres opciones; las otras eran una tarea programada diaria o que el servidor empuje después de cada respaldo. Esta última pedía git y un token de GitHub dentro de la imagen de Docker.
+- **Lo que encontró la primera corrida sobre el vault real, y no las pruebas:** excluir lo local con pathspecs en el mismo `git add` falla si el `.gitignore` ya lo ignora («The following paths are ignored»). Ahora se agrega todo y después sale del índice lo local. Se sumaron dos pruebas: con el `.gitignore` del vault, y con un archivo local que ya estaba en el repositorio.
+- **Sin preguntar:** el mensaje por defecto es «Guardar el vault: N archivos (fecha)»; `TELARANA_CODIGO` cambia la carpeta del código contra la que se compara (solo para las pruebas).
+- **Comprobado:**
+  - 11 pruebas nuevas en `pruebas/guardar-datos.test.mjs`, con repositorios y remotos `bare` en carpetas temporales. La suite tiene 371.
+  - Sobre el vault real: «Nada que guardar… todo está subido». Sobre el vault de ejemplo: se niega porque está dentro del repositorio del código.
+  - No cambia nada en pantalla: no hay pasos nuevos en Edge.
+
 ---
 
 ## Decisiones que bloquean
@@ -1581,7 +1604,7 @@ El intérprete de Markdown es propio ([ADR 0011](adr/0011-incrustaciones-y-markd
 | D-02 | Qué tipo de decisiones se modelan en Futuros y con qué criterios se comparan | — | **Tomada el 2026-12-02:** técnicas, personales, de negocio y sin criterios fijos; cada tipo trae sus criterios por defecto y se pueden cambiar en cada decisión. Ver [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md) |
 | D-03 | Si se admite alguna librería en la interfaz | F (grafo) | **Tomada el 2026-12-02 para Markdown y para Futuros:** todo a mano, sin librería ([ADR 0011](adr/0011-incrustaciones-y-markdown-propio.md), [ADR 0012](adr/0012-relaciones-con-tipo-y-futuros.md)). Se reabre solo si el árbol con nodos compartidos (E-E) o el grafo no se pueden mantener así. Ver [ADR 0002](adr/0002-sin-framework-ni-dependencias.md) |
 | D-04 | Si los metacampos tendrán plantillas heredadas por tema | G-28 | **Tomada el 2026-12-02:** se dejan libres, clave y valor por recurso, como están. Sin plantillas ni herencia. El 2026-12-03 el usuario confirmó que no incluye las plantillas de cuerpo: G-28 se hace. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |
-| D-05 | Si `datos/` entra al repositorio git o se excluye | — | **Tomada el 2026-12-02:** fuera. El repositorio lleva el código, `docs/`, `pruebas/` y el vault de ejemplo; `datos/`, `respaldos/` y `.playwright-cli/` están en `.gitignore`. Los datos reales se siguen protegiendo con los respaldos (G-04) |
+| D-05 | Si `datos/` entra al repositorio git o se excluye | — | **Tomada el 2026-12-02:** fuera. El repositorio lleva el código, `docs/`, `pruebas/` y el vault de ejemplo; `datos/`, `respaldos/` y `.playwright-cli/` están en `.gitignore`. Los datos reales se siguen protegiendo con los respaldos (G-04). **Ampliada el 2026-12-16:** `datos/` tiene su propio repositorio git privado, aparte del código (que es público), y se guarda a mano con `guardar-datos.mjs` (G-58). Ver [ADR 0032](adr/0032-datos-en-un-repositorio-privado-aparte.md) |
 | D-06 | Si el vault que describe la aplicación es generado o vivo | — | **Tomada el 2026-12-02:** vivo. Se edita con la aplicación y queda en git; `crear-ejemplo.mjs` pasa a hacer solo demostraciones (G-12) |
 | D-07 | Hacia dónde va la fuente única entre `docs/` y el vault | G-14 | **Tomada el 2026-12-03:** no hay fuente única. `docs/` es la documentación del proyecto; un vault es una carpeta de trabajo fuera del repositorio; el de ejemplo se queda como demostración. G-14 se descarta y G-13 se cierra. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md). **Enmendada el 2026-12-04:** el vault de ejemplo es además la fuente del arnés del agente; `docs/` no cambia. Ver [ADR 0030](adr/0030-arnes-homoiconico-en-el-vault.md) |
 | D-08 | Cómo autoriza el servidor al marcador del navegador | G-22 | **Tomada el 2026-12-03:** una ventana de la aplicación que pide confirmar; el ADR 0008 no cambia. Ver [ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md) |

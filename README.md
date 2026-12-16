@@ -76,7 +76,7 @@ Necesitas Node 20 o más. No hay que instalar nada: el proyecto no tiene depende
 node servidor.mjs
 ```
 
-Abre <http://127.0.0.1:4173>. Los recursos se guardan en `datos/`, que queda fuera de git (D-05). En un clon nuevo no existe: el servidor la crea vacía y puedes empezar a crear links, notas, imágenes y PDF desde la interfaz.
+Abre <http://127.0.0.1:4173>. Los recursos se guardan en `datos/`, que queda fuera del repositorio del código (D-05); puede tener su propio repositorio privado (ver [Guardar tus datos en git](#guardar-tus-datos-en-git)). En un clon nuevo no existe: el servidor la crea vacía y puedes empezar a crear links, notas, imágenes y PDF desde la interfaz.
 
 Para usar otra carpeta u otro puerto, en PowerShell:
 
@@ -91,6 +91,31 @@ node respaldo.mjs --restaurar interfaz-20261204-090000 --en "ruta\a\una\carpeta\
 ```
 
 El servidor solo escucha en `127.0.0.1`. Un cambio en `servidor.mjs` exige reiniciarlo; un cambio en `web/` basta con recargar la página con Ctrl+F5.
+
+## Guardar tus datos en git
+
+`datos/` no entra al repositorio del código, que es público. Puede tener su **propio repositorio privado** ([ADR 0032](docs/adr/0032-datos-en-un-repositorio-privado-aparte.md)). Para guardar y subir lo que cambió, da doble clic en `scripts\guardar-datos.cmd`, o en la consola:
+
+```
+node guardar-datos.mjs --mensaje "Ordené los temas de Java"
+```
+
+Sin `--mensaje`, el commit dice cuántos archivos cambiaron. Si no hay conexión, el commit queda en tu computador y la próxima vez se sube. El script se niega si la carpeta no tiene repositorio propio, si está dentro de otro (como el vault de ejemplo) o si su remoto es el del código. Tampoco guarda lo que es de cada computador (`_operaciones/`, `entrada/`, `_semantica.json`, `_ajustes.json`…).
+
+Para prepararlo en un computador nuevo, una sola vez:
+
+- **Si ya tienes el repositorio:** `git clone <url del repositorio privado> datos`
+- **Si empiezas de cero:** crea en GitHub un repositorio **privado** vacío y corre:
+
+  ```
+  cd datos
+  git init -b main
+  git config user.name "<tu nombre>"
+  git remote add origin <url>
+  node ..\guardar-datos.mjs
+  ```
+
+  Copia también el `.gitignore` del repositorio de datos que ya tienes, o escribe uno con las carpetas y archivos locales de arriba.
 
 ## Búsqueda por significado (experimento)
 
