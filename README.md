@@ -6,20 +6,67 @@ El estado, la arquitectura y lo que falta están en el [plan](docs/plan.md). Est
 
 ## Arrancar con Docker (recomendado)
 
-Con Docker Desktop, doble clic en `scripts\levantar.cmd`, o en una consola:
+`docker-compose.yml` define tres servicios ([ADR 0029](docs/adr/0029-despliegue-con-docker-compose.md)). Cada vault es un servicio aparte, con su propio puerto:
+
+| Servicio | Vault (carpeta que abre) | Dirección | Respaldos automáticos |
+|---|---|---|---|
+| `telarana-mio` | tu vault, `datos/` | <http://127.0.0.1:4173> | sí, en `respaldos/` |
+| `telarana-ejemplo` | el vault de ejemplo, `ejemplos/proyecto-desde-cero/` | <http://127.0.0.1:4174> | no (ya está en git) |
+| `ollama` | (ninguno: es el modelo de la búsqueda por significado) | `127.0.0.1:11436` | — |
+
+Todos los comandos se corren en una consola abierta en la raíz del repositorio, con Docker Desktop andando.
+
+### La primera vez
+
+1. Crea la carpeta de tu vault si no existe: `mkdir datos`. El compose no la crea solo: si falta, `telarana-mio` no arranca, para no abrir un vault vacío por error.
+2. Crea el volumen de los modelos de Ollama: `docker volume create telarana-ollama`.
+3. Levanta Ollama y descarga sus dos modelos:
+
+   ```
+   docker compose up -d ollama
+   docker compose exec ollama ollama pull embeddinggemma
+   docker compose exec ollama ollama pull qwen3-vl:4b-instruct
+   ```
+
+   Sin GPU, quita antes el bloque `deploy` del servicio `ollama` en `docker-compose.yml`.
+
+### Los dos vaults a la vez
+
+Doble clic en `scripts\levantar.cmd`. Abre Docker Desktop si hace falta, levanta todo, espera a que los dos servidores respondan y te da las dos direcciones. Es lo mismo que:
 
 ```
 docker compose up -d --build
 ```
 
-Quedan abiertos tu vault (`datos/`) en <http://127.0.0.1:4173> y el vault de ejemplo en <http://127.0.0.1:4174>, más Ollama para la búsqueda por significado ([ADR 0029](docs/adr/0029-despliegue-con-docker-compose.md)). Los datos no entran a la imagen: se montan desde su carpeta, así que puedes seguir editando los `.md` desde Windows (VS Code, el Bloc de notas) o desde dentro del contenedor. Lo guardado desde Windows aparece cuando vuelves a la página (al darle el foco a Edge o recargar); lo editado dentro del contenedor, enseguida. Los puertos se publican solo en `127.0.0.1`.
+### Un solo vault
 
-- Después de cambiar el código, vuelve a dar doble clic en `levantar.cmd` y recarga la página con Ctrl+F5.
-- Para detener todo, `scripts\levantar.cmd -Detener` o `docker compose down`. Los datos y los modelos de Ollama no se borran.
-- Lo que dicen los servidores: `docker compose logs -f telarana-mio`.
-- La primera vez, el volumen de Ollama debe existir (`docker volume create telarana-ollama`) y tener los modelos: `docker compose exec ollama ollama pull embeddinggemma` y `docker compose exec ollama ollama pull qwen3-vl:4b-instruct`. Sin GPU, quita el bloque `deploy` del servicio `ollama`.
+Nombra el servicio del vault y, si quieres la búsqueda por significado, también `ollama`:
 
-Un solo servidor abre cada carpeta: si los contenedores están andando, un `node servidor.mjs` sobre `datos/` se niega a arrancar y dice quién la tiene.
+```
+docker compose up -d --build telarana-mio ollama
+docker compose up -d --build telarana-ejemplo ollama
+```
+
+Sin `ollama`, el vault funciona igual, pero no busca por significado. `--build` reconstruye la imagen: así siempre corre el código que tienes en la carpeta.
+
+### Ver, detener y volver a levantar
+
+| Para | Comando |
+|---|---|
+| Ver qué está andando | `docker compose ps` |
+| Ver lo que dice un vault | `docker compose logs -f telarana-mio` (o `telarana-ejemplo`) |
+| Detener un solo vault | `docker compose stop telarana-ejemplo` |
+| Volver a levantarlo | `docker compose start telarana-ejemplo` |
+| Detener todo | `scripts\levantar.cmd -Detener` o `docker compose down` |
+| Tomar un cambio del código | otra vez `levantar.cmd` (o `docker compose up -d --build …`) y Ctrl+F5 en la página |
+
+Detener o bajar los contenedores no borra los vaults, los respaldos ni los modelos de Ollama: todo vive en carpetas del equipo y en el volumen `telarana-ollama`.
+
+### Qué tener en cuenta
+
+- **Los datos no entran a la imagen:** cada vault se monta desde su carpeta. Puedes seguir editando los `.md` desde Windows (VS Code, el Bloc de notas). Lo guardado desde Windows aparece cuando vuelves a la página (al darle el foco a Edge o recargar).
+- **Un solo servidor por carpeta:** si `telarana-mio` está andando, un `node servidor.mjs` sobre `datos/` se niega a arrancar y dice quién la tiene. Lo mismo con el vault de ejemplo y el 4174. Detén el contenedor antes de usar la consola, o al revés.
+- **Solo desde este computador:** los puertos se publican en `127.0.0.1`, así que nadie de la red llega a los vaults.
 
 ## Arrancar sin Docker
 
@@ -68,7 +115,7 @@ Sin GPU, quita `--gpus all`. El modelo por defecto es `embeddinggemma` (621 MB):
 
 `ejemplos/proyecto-desde-cero/` es esta misma aplicación llevada como proyecto de software: visión, historias, ADR como decisiones de Futuros, iteraciones, pruebas y trazabilidad. Es la mejor forma de ver la aplicación en uso.
 
-Con Docker ya está abierto en el 4174. Sin Docker:
+Con Docker: `docker compose up -d --build telarana-ejemplo ollama` (o los dos vaults con `levantar.cmd`; ver [Arrancar con Docker](#arrancar-con-docker-recomendado)). Sin Docker:
 
 ```
 $env:TELARANA_DATOS="ejemplos\proyecto-desde-cero"; $env:TELARANA_PUERTO="4174"; node servidor.mjs
