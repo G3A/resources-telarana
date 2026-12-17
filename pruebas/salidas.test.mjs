@@ -73,7 +73,7 @@ test('G-61.2 el bibliotecario recibe los huecos del vault, de mayor a menor, con
     R('t-vacio', 'tema', 'Sin describir', { cuerpo: '' }),
     R('t-crudo', 'tema', 'Solo material', { cuerpo: 'Links sin resumir.' }),
     R('l2', 'link', 'Un link', { padres: ['t-crudo'], cuerpo: '' }),
-    R('t-bib', 'tema', 'Bibliotecario', { cuerpo: 'Las reglas.' }),
+    R('t-bib', 'tema', 'Bibliotecario', { cuerpo: 'Las reglas.', metacampos: { lee: 'todo' } }),
     R('suelto', 'texto', 'Sin ubicar', { cuerpo: 'x' }),
     R('a', 'nota', 'Dice A', { padres: ['t-arq'], cuerpo: 'A.', relaciones: [{ tipo: 'contradice', a: 'n1' }, { tipo: 'contradice', a: 'ya-no-esta' }] }),
   ];
@@ -96,7 +96,7 @@ test('G-61.2 el bibliotecario recibe los huecos del vault, de mayor a menor, con
 
 test('G-61.2 un vault sin huecos lo dice en una línea', () => {
   const lista = [
-    R('t-bib', 'tema', 'Bibliotecario', { cuerpo: 'Las reglas.' }),
+    R('t-bib', 'tema', 'Bibliotecario', { cuerpo: 'Las reglas.', metacampos: { lee: 'todo' } }),
     R('t-arq', 'tema', 'Arquitectura', { cuerpo: 'Cómo está hecho.' }),
     R('n1', 'nota', 'Resumen', { padres: ['t-arq'], cuerpo: 'Lo esencial.' }),
   ];

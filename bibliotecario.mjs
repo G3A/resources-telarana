@@ -79,6 +79,43 @@ function contenidoDe(id, hijos) {
   return lista;
 }
 
+// ---------- G-63 · Qué puede leer el bibliotecario ----------
+
+// El alcance lo fija el tema «Bibliotecario» (ADR 0034, elección del usuario del 2026-12-17):
+// - con el metacampo «lee: todo», el vault entero;
+// - si no, los temas que su descripción enlaza con [[…]] o ![[…]], con todo lo que cuelga de ellos.
+// Siempre entran el propio tema «Bibliotecario» con sus reglas y el tema «Salidas» con lo que guardó.
+// Sin «lee: todo» y sin temas enlazados, no lee nada más: el valor por defecto es el que menos deja salir.
+export function alcanceDe(recursos) {
+  const lista = [...recursos];
+  const biblios = lista.filter(esTemaBibliotecario);
+  const todo = biblios.some((t) => plano(t.metacampos?.lee) === 'todo');
+  if (todo) return { todo: true, elegidos: [], visibles: new Set(lista.map((r) => r.id)) };
+  const resolver = crearResolutor(lista);
+  const porId = new Map(lista.map((r) => [r.id, r]));
+  const elegidos = [];
+  for (const b of biblios) {
+    const cuerpo = String(b.cuerpo ?? '');
+    for (const ref of [...mencionesDe(cuerpo), ...incrustacionesDe(cuerpo)]) {
+      const t = porId.get(resolver(ref.destino)?.id);
+      if (t?.tipo === 'tema' && !esTemaBibliotecario(t) && !elegidos.includes(t)) elegidos.push(t);
+    }
+  }
+  // Lo que cuelga de cada raíz, a cualquier profundidad, también dentro de las decisiones (sus etapas).
+  const hijos = hijosPorPadre(lista);
+  const visibles = new Set();
+  const pila = [...biblios, ...lista.filter(esTemaSalidas), ...elegidos].map((r) => r.id);
+  while (pila.length) {
+    const id = pila.pop();
+    if (visibles.has(id)) continue;
+    visibles.add(id);
+    for (const h of hijos.get(id) ?? []) pila.push(h.id);
+  }
+  return { todo: false, elegidos: elegidos.sort(porTitulo), visibles };
+}
+
+const dentroDe = (recursos, alcance) => [...recursos].filter((r) => alcance.visibles.has(r.id));
+
 const enUnaLinea = (texto, max = 200) => {
   const t = String(texto ?? '').replace(/\s+/g, ' ').trim();
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
@@ -151,15 +188,24 @@ export function recursosDeTema(recursos, buscado) {
 const nombreDe = (carpeta) => path.basename(path.resolve(carpeta)) || carpeta;
 
 // El texto que recibe el agente al empezar.
-export function contextoDe({ carpeta, recursos, servidor = null }) {
-  const biblioteca = bibliotecaDe(recursos);
+export function contextoDe({ carpeta, recursos: todos, servidor = null }) {
+  const biblioteca = bibliotecaDe(todos);
   if (!biblioteca.activo) return sinBibliotecario(carpeta);
+  // G-63: todo lo que sigue se calcula sobre lo que el bibliotecario puede leer.
+  const alcance = alcanceDe(todos);
+  const recursos = dentroDe(todos, alcance);
   const indice = indiceDe(recursos);
   const partes = [
     `# Bibliotecario de «${nombreDe(carpeta)}»`,
     '',
-    `Carpeta: \`${path.resolve(carpeta)}\` · ${indice.total} recursos en \`recursos/\` · cada archivo se llama «Título (últimos 6 caracteres del id).md».`,
+    `Carpeta: \`${path.resolve(carpeta)}\` · cada archivo de \`recursos/\` se llama «Título (últimos 6 caracteres del id).md».`,
     servidor ? `Servidor de este vault: ${servidor} (abierto: se puede guardar).` : 'Servidor de este vault: ninguno abierto. Se puede leer; para guardar una salida hay que levantarlo.',
+    '',
+    alcance.todo
+      ? `**Alcance: todo el vault** (${todos.length} recursos), porque el tema «Bibliotecario» tiene \`lee: todo\`.`
+      : alcance.elegidos.length
+        ? `**Alcance: solo ${alcance.elegidos.length === 1 ? 'el tema elegido' : `los ${alcance.elegidos.length} temas elegidos`}** (${alcance.elegidos.map((t) => `«${t.titulo}»`).join(', ')}), con lo que cuelga de ellos: ${indice.total} de ${todos.length} recursos. No abras ningún otro archivo de \`recursos/\`: lee solo lo que sale en el índice o con \`node bibliotecario.mjs tema\`. Si la pregunta necesita otra cosa, dilo y pide que se agregue el tema.`
+        : `**Alcance: ningún tema elegido todavía.** Solo puedes leer las reglas y las salidas. No abras ningún archivo de \`recursos/\`. Para elegir temas, el usuario los enlaza con [[…]] en la descripción del tema «Bibliotecario».`,
     '',
     '## Cómo trabajas',
     '',
@@ -256,6 +302,13 @@ export async function guardarSalida({ carpeta, titulo, texto, hoy = new Date() }
   const { buenas, rotas } = fuentesDe(texto, recursos);
   if (rotas.length) throw new Negado(`No se guardó: estos links no llevan a ningún recurso del vault: ${rotas.map((x) => `«${x}»`).join(', ')}. Usa el id de cada recurso: [[id|Título]].`);
   if (!buenas.length) throw new Negado('No se guardó: una salida lleva sus fuentes. Enlaza con [[id|Título]] cada recurso del vault en que se apoya la respuesta.');
+  // G-63: una fuente fuera del alcance no se pudo haber leído; si se guardara, su título quedaría en la salida.
+  const alcance = alcanceDe(recursos);
+  const fuera = buenas.filter((id) => !alcance.visibles.has(id));
+  if (fuera.length) {
+    const titulo = (id) => recursos.find((r) => r.id === id)?.titulo ?? id;
+    throw new Negado(`No se guardó: ${fuera.length === 1 ? 'esta fuente está' : 'estas fuentes están'} fuera de los temas que el bibliotecario puede leer: ${fuera.map((id) => `«${titulo(id)}»`).join(', ')}.`);
+  }
   const base = await servidorDe(carpeta);
   if (!base) throw new Negado(`No se guardó: ningún servidor tiene abierta la carpeta ${carpeta}. Levántalo y vuelve a intentar; si ya está abierto, es de antes de G-60 y hay que reiniciarlo.`);
   const pedir = async (metodo, ruta, cuerpo) => {
@@ -309,8 +362,9 @@ async function principal(args) {
     if (!buscado) { console.error('Falta el tema: node bibliotecario.mjs tema [carpeta] <título o id>'); return 2; }
     const { recursos } = await leerCarpeta(carpeta);
     if (!bibliotecaDe(recursos).activo) { console.log(sinBibliotecario(carpeta)); return 1; }
-    const r = recursosDeTema(recursos, buscado);
-    if (!r) { console.error(`No hay un tema llamado «${buscado}» en ese vault.`); return 1; }
+    // G-63: un tema fuera del alcance responde igual que uno que no existe, para no confirmar su nombre.
+    const r = recursosDeTema(dentroDe(recursos, alcanceDe(recursos)), buscado);
+    if (!r) { console.error(`No hay un tema llamado «${buscado}» entre los que el bibliotecario puede leer.`); return 1; }
     if (r.ambiguo) { console.error(`Hay ${r.ambiguo.length} temas llamados así. Pide uno por su id: ${r.ambiguo.map((t) => t.id).join(', ')}`); return 1; }
     console.log(listaDeTema(r));
     return 0;

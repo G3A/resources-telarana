@@ -5,7 +5,7 @@ titulo: "Cómo usar el bibliotecario"
 padres: ["local-1796241533028-e6caac"]
 metacampos: {}
 creado: "2026-12-17T22:21:25.643Z"
-modificado: "2026-12-17T22:21:25.643Z"
+modificado: "2026-12-17T22:30:53.151Z"
 ---
 
 El bibliotecario es un agente, como Claude Code, que responde con lo que hay en un vault ([[local-1797544160193-b52ca7|ADR 0034]]). Sus reglas están en [[local-1797544650784-1071fa|09 · Bibliotecario]] y lo que guarda, en [[local-1797546085633-9c01ed|10 · Salidas]].
@@ -17,6 +17,16 @@ Abre Claude Code en la carpeta del proyecto, con el servidor de este vault arrib
 > Haz de bibliotecario del vault de ejemplo: corre `node bibliotecario.mjs ejemplos/proyecto-desde-cero` y sigue lo que dice.
 
 Ese comando le entrega las reglas, el índice de temas y los huecos. Solo funciona en un vault que tenga el tema «Bibliotecario».
+
+## Qué puede leer
+
+Lo decide el tema «Bibliotecario» de cada vault:
+
+- Con el metacampo `lee: todo`, el vault entero. Este vault lo tiene: es público.
+- Sin ese metacampo, solo los temas que enlaces con `[[…]]` en la descripción del tema, con todo lo que cuelga de ellos. Así se usa en un vault privado: eliges qué temas pueden salir del computador.
+- Sin ninguno de los dos, solo sus reglas y sus salidas.
+
+Un tema de fuera no aparece en el índice, `tema` responde como si no existiera, y `guardar` se niega a citarlo. Es una guarda del script: pídele al agente que no abra otros archivos.
 
 ## Los pedidos del ciclo
 

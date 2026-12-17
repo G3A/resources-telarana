@@ -1694,10 +1694,10 @@ Nace de G-38. La plantilla «Segundo cerebro con Claude Code» propone tres carp
 Los prompts 4 a 8 de la plantilla (construir la wiki, sintetizar, patrones, reglas y revisión de salud), con las piezas de G-59 a G-61.
 
 1. *Dado* el vault de ejemplo, *cuando* el bibliotecario responde una pregunta de síntesis, hace el análisis de patrones y la revisión de salud, *entonces* cada respuesta queda en «Salidas» con sus fuentes y el vault sigue sano.
-2. *Dado* una copia de `datos/`, *entonces* se repite el ciclo y se mide cuánto tarda y cuántos tokens cuesta. **Espera al usuario:** la subdecisión «¿Puede salir de tu computador el contenido de datos/?».
-3. *Dado* `datos/` real, *entonces* el bibliotecario guarda ahí sus salidas. **Espera al usuario:** la subdecisión «¿El bibliotecario escribe en datos/ real?».
+2. *Dado* una copia de `datos/`, *entonces* se repite el ciclo y se mide cuánto tarda y cuántos tokens cuesta. **Elegido el 2026-12-17:** solo los temas que el usuario elija (G-63). Espera que cree el tema «Bibliotecario» en `datos/`.
+3. *Dado* `datos/` real, *entonces* el bibliotecario guarda ahí sus salidas. **Elegido el 2026-12-17:** sí, solo por la API.
 
-**Avance del 2026-12-17: el criterio 1 está comprobado. Los criterios 2 y 3 esperan las dos subdecisiones del usuario.**
+**Avance del 2026-12-17: el criterio 1 está comprobado. Los criterios 2 y 3 esperan que el usuario cree el tema «Bibliotecario» en `datos/` (las dos subdecisiones ya están elegidas).**
 
 - **El piloto en el vault de ejemplo.** El agente corrió `node bibliotecario.mjs ejemplos/proyecto-desde-cero`, leyó las retrospectivas, la bitácora, los riesgos y los ADR, y guardó tres salidas con `guardar`, en el tema «10 · Salidas»:
   - «Las tres decisiones de arquitectura que más pesaron» (8 fuentes): los ADR 0001, 0002 y 0012, con ventajas, limitaciones y dónde funciona mejor cada una.
@@ -1713,6 +1713,26 @@ Los prompts 4 a 8 de la plantilla (construir la wiki, sintetizar, patrones, regl
 - **Ajuste que salió del piloto:** «Últimas salidas» repetía la fecha delante de un título que ya la lleva. Corregido, con su prueba.
 - **Medido:** el contexto del vault de ejemplo ocupa 9 KB (349 recursos). No se midieron los tokens de todo el piloto: eso es el criterio 2.
 - **Comprobado:** `node salud.mjs ejemplos/proyecto-desde-cero` sale sano con las tres salidas; «Huecos» sigue en 2; 396 pruebas pasan.
+
+#### G-63 · El bibliotecario lee solo los temas que elijas — `Hecha` · A · Seguridad, Producto
+
+El 2026-12-17 el usuario respondió las dos subdecisiones del ADR 0034: el bibliotecario escribe en `datos/` solo por la API, y del contenido de `datos/` sale solo lo de los temas que él elija.
+
+1. *Dado* un tema «Bibliotecario» con el metacampo `lee: todo`, *entonces* el bibliotecario lee el vault entero.
+2. *Dado* un tema «Bibliotecario» sin ese metacampo, *entonces* lee solo los temas que su descripción enlaza con `[[…]]`, con lo que cuelga de ellos, más sus reglas y las salidas. Lo demás no aparece en el índice, en la Bandeja ni en los huecos.
+3. *Dado* que no hay temas enlazados ni `lee: todo`, *entonces* solo lee sus reglas y sus salidas, y `tema` responde que un tema de fuera no existe.
+4. *Dado* una respuesta que cita un recurso fuera del alcance, *cuando* se guarda, *entonces* se niega y lo nombra.
+
+**Hecho el 2026-12-17**, con el [ADR 0034](adr/0034-los-vaults-como-segundo-cerebro.md) ampliado.
+
+- **Código:** `alcanceDe` en `bibliotecario.mjs`. Recorre desde el tema «Bibliotecario», «Salidas» y los temas elegidos todo lo que cuelga de ellos, también las etapas de las decisiones. El contexto, `tema` y `guardar` trabajan solo con eso.
+- **El contexto dice el alcance** en una línea en negrita, y si es parcial le pide al agente no abrir otros archivos de `recursos/`.
+- **En Futuros del vault de ejemplo:** las dos subdecisiones quedaron elegidas, con el motivo y los descartes.
+- **En el vault de ejemplo:** el tema «09 · Bibliotecario» tiene `lee: todo`; el apunte «Cómo usar el bibliotecario» explica cómo elegir temas.
+- **Sin preguntar:** el alcance va en el tema «Bibliotecario» y no en un metacampo de cada tema; un tema fuera del alcance responde igual que uno que no existe, para no confirmar su nombre; un link a algo que no es tema no amplía el alcance.
+- **Lo que no cubre:** es una guarda del script. Un agente al que se le pida abrir `datos/recursos/` directamente puede hacerlo.
+- **Comprobado:** 4 pruebas nuevas en `pruebas/bibliotecario.test.mjs`. La suite tiene 400. No cambia nada en pantalla.
+- **Falta, del usuario:** crear el tema «Bibliotecario» en `datos/` y enlazar en su descripción los temas que el bibliotecario puede leer. Con eso se hace el criterio 2 de G-62.
 
 ---
 

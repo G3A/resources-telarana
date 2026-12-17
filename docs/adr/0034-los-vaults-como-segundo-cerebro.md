@@ -44,12 +44,22 @@ Reglas:
 - **El bibliotecario propone y el usuario promueve.** No cambia sus propias reglas: deja la propuesta en «Salidas», y el usuario la mueve al tema «Bibliotecario» si le sirve.
 - **No mueve ni borra.** Reorganizar los recursos sigue siendo cosa del usuario, en la interfaz.
 
-**Dos preguntas quedan abiertas y las responde el usuario.** Están en Futuros como subdecisiones sin elegir:
+**Dos preguntas las respondió el usuario el 2026-12-17.** Están en Futuros como subdecisiones elegidas:
 
-- ¿El bibliotecario escribe en `datos/` real? Hoy la regla del arnés es «nunca contra `datos/`».
-- ¿Puede salir del computador el contenido de `datos/`? Claude Code envía a Anthropic lo que lee, y el ADR 0027 dejó la búsqueda por significado en un Ollama local para que nada saliera.
+- **¿El bibliotecario escribe en `datos/` real?** Sí, solo por la API: guarda salidas en «Salidas» y nunca mueve ni borra. La regla del arnés «nunca contra `datos/`» sigue valiendo para pruebas, scripts y verificaciones; esto es el uso del vault por su dueño.
+- **¿Puede salir del computador el contenido de `datos/`?** Solo los temas que el usuario elija (G-63). Claude Code envía a Anthropic lo que lee, y el ADR 0027 dejó la búsqueda por significado en un Ollama local para que nada saliera.
 
-Hasta que se respondan, el bibliotecario trabaja solo en el vault de ejemplo: `datos/` no tiene el tema «Bibliotecario».
+**El alcance lo fija el mismo tema «Bibliotecario»** (G-63):
+
+- Con el metacampo `lee: todo`, el vault entero. Lo tiene el vault de ejemplo, que es público.
+- Sin ese metacampo, solo los temas que la descripción del tema enlaza con `[[…]]`, con todo lo que cuelga de ellos, también las etapas de sus decisiones. Siempre entran el tema «Bibliotecario» con sus reglas y el tema «Salidas».
+- Sin `lee: todo` y sin temas enlazados, no lee nada más. El valor por defecto es el que menos deja salir.
+- Lo de fuera no aparece en el índice, en los huecos ni en la Bandeja; `tema` responde como si no existiera, y `guardar` se niega a citarlo.
+- **Es una guarda del script, no del agente.** El agente puede abrir cualquier archivo de `recursos/`. Por eso el contexto le pide no abrir otros, y por eso el alcance se elige en la aplicación y no en el pedido.
+
+Las opciones descartadas fueron un metacampo en cada tema (habría que recorrer el árbol para saber qué sale y un tema nuevo quedaría fuera sin aviso, pero también dentro si se copia el metacampo) y una lista en un archivo aparte (otro formato, fuera del vault).
+
+`datos/` todavía no tiene el tema «Bibliotecario»: lo crea el usuario, con los temas que elija.
 
 ## Opciones descartadas
 

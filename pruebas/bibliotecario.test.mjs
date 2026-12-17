@@ -8,7 +8,7 @@ import { spawnSync, execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bibliotecaDe, indiceDe, contextoDe, recursosDeTema, esTemaBibliotecario, fuentesDe, servidorDe, guardarSalida, Negado, DESCRIPCION_DE_SALIDAS } from '../bibliotecario.mjs';
+import { bibliotecaDe, indiceDe, contextoDe, recursosDeTema, esTemaBibliotecario, fuentesDe, servidorDe, guardarSalida, Negado, DESCRIPCION_DE_SALIDAS, alcanceDe } from '../bibliotecario.mjs';
 import { leerCarpeta } from '../salud.mjs';
 import { md, carpetaDePrueba, arrancar } from './ayuda.mjs';
 
@@ -17,7 +17,8 @@ const GUION = path.join(RAIZ, 'bibliotecario.mjs');
 
 // Un vault pequeño: dos temas (uno anidado), un tema «Bibliotecario» con dos reglas (una archivada), una decisión con
 // una opción, algo en la Bandeja y un tema «Salidas» con dos apuntes.
-function vault({ conBibliotecario = true, conSalidas = true } = {}) {
+// «lee» y «descripcion» son los del tema «Bibliotecario» (G-63): por defecto lee todo el vault.
+function vault({ conBibliotecario = true, conSalidas = true, lee = 'todo', descripcion = 'Las reglas.' } = {}) {
   const tema = (id, titulo, padres = [], cuerpo = '') => md({ id, tipo: 'tema', titulo, padres, metacampos: {} }, cuerpo);
   const archivos = {
     'Arquitectura.md': tema('t-arq', 'Arquitectura', [], 'Cómo está hecho el sistema.\n\nSegunda línea.'),
@@ -34,7 +35,7 @@ function vault({ conBibliotecario = true, conSalidas = true } = {}) {
   };
   if (!conSalidas) for (const nombre of ['Salidas.md', 'salida-vieja.md', 'salida-nueva.md']) delete archivos[nombre];
   if (conBibliotecario) Object.assign(archivos, {
-    'Bibliotecario.md': tema('t-bib', '09 · Bibliotecario', [], 'Las reglas.'),
+    'Bibliotecario.md': md({ id: 't-bib', tipo: 'tema', titulo: '09 · Bibliotecario', padres: [], metacampos: lee ? { lee } : {} }, descripcion),
     'regla.md': md({ id: 'g-1', tipo: 'nota', titulo: 'Cómo escribes', padres: ['t-bib'], metacampos: {} }, 'Con tuteo y frases cortas.'),
     'regla-archivada.md': md({ id: 'g-2', tipo: 'nota', titulo: 'Regla retirada', padres: ['t-bib'], metacampos: {}, archivado: '2026-12-01T00:00:00Z' }, 'Ya no vale.'),
   });
@@ -290,5 +291,64 @@ test('G-60 el contexto dice qué servidor tiene abierto el vault y cómo guardar
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, new RegExp(`Servidor de este vault: ${s.url.replace(/[.]/g, '\\.')} \\(abierto: se puede guardar\\)`));
     assert.match(r.stdout, /node bibliotecario\.mjs guardar <carpeta> --titulo/);
+  } finally { await s.terminar(); }
+});
+
+// ---------- G-63 · Solo los temas que elijas ----------
+
+const lineaDelIndice = (texto) => [...texto.matchAll(/^\s*- \*\*(.+?)\*\* \(\d+\)/gm)].map((m) => m[1]);
+
+test('G-63.1 con «lee: todo» el bibliotecario lee el vault entero', async () => {
+  const datos = await carpetaDePrueba(vault());
+  try {
+    const { recursos } = await leerCarpeta(datos);
+    const a = alcanceDe(recursos);
+    assert.equal(a.todo, true);
+    assert.equal(a.visibles.size, recursos.length);
+    assert.match(contextoDe({ carpeta: datos, recursos }), /\*\*Alcance: todo el vault\*\* \(14 recursos\)/);
+  } finally { await rm(datos, { recursive: true, force: true }); }
+});
+
+test('G-63.2 sin «lee: todo», solo los temas enlazados en la descripción, con lo que cuelga de ellos, sus reglas y las salidas', async () => {
+  const datos = await carpetaDePrueba(vault({ lee: null, descripcion: 'Puede leer [[Hexagonal]] y [[r-c4|un link, que no es tema]].' }));
+  try {
+    const { recursos } = await leerCarpeta(datos);
+    const a = alcanceDe(recursos);
+    assert.equal(a.todo, false);
+    assert.deepEqual(a.elegidos.map((t) => t.titulo), ['Hexagonal'], 'un link a algo que no es tema no amplía nada');
+    assert.deepEqual([...a.visibles].sort(), ['g-1', 'g-2', 'r-dos', 'r-pu', 's-1', 's-2', 't-bib', 't-hex', 't-sal']);
+    const texto = contextoDe({ carpeta: datos, recursos });
+    assert.match(texto, /\*\*Alcance: solo el tema elegido\*\* \(«Hexagonal»\), con lo que cuelga de ellos: 9 de 14 recursos\. No abras ningún otro archivo/);
+    assert.deepEqual(lineaDelIndice(texto), ['09 · Bibliotecario', 'Hexagonal', 'Salidas']);
+    assert.doesNotMatch(texto, /Arquitectura|Guía del modelo C4|Texto sin ubicar|¿Qué base usar\?/, 'nada de fuera del alcance, ni la Bandeja');
+    assert.match(texto, /## Bandeja: 0 sin ubicar/);
+  } finally { await rm(datos, { recursive: true, force: true }); }
+});
+
+test('G-63.3 sin «lee: todo» ni temas enlazados no lee nada más que sus reglas y las salidas', async () => {
+  const datos = await carpetaDePrueba(vault({ lee: null }));
+  try {
+    const { recursos } = await leerCarpeta(datos);
+    const texto = contextoDe({ carpeta: datos, recursos });
+    assert.match(texto, /\*\*Alcance: ningún tema elegido todavía\.\*\* Solo puedes leer las reglas y las salidas\./);
+    assert.deepEqual(lineaDelIndice(texto), ['09 · Bibliotecario', 'Salidas']);
+    assert.doesNotMatch(texto, /Arquitectura|Hexagonal|Puertos|C4|Texto sin ubicar/);
+    // Un tema de fuera responde como uno que no existe.
+    const r = correr(['tema', datos, 'Arquitectura'], datos);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /No hay un tema llamado «Arquitectura» entre los que el bibliotecario puede leer/);
+    assert.equal(r.stdout, '');
+  } finally { await rm(datos, { recursive: true, force: true }); }
+});
+
+test('G-63.4 «guardar» se niega si una fuente está fuera del alcance, y guarda si todas están dentro', async () => {
+  const s = await arrancar(vault({ lee: null, descripcion: 'Solo [[Hexagonal]].' }));
+  try {
+    const antes = (await s.pedir('/api/recursos')).datos.length;
+    await assert.rejects(guardarSalida({ carpeta: s.datos, titulo: 'Mezcla', texto: 'Según [[r-pu|Puertos]] y [[r-c4|C4]].' }),
+      (e) => e instanceof Negado && /esta fuente está fuera de los temas que el bibliotecario puede leer: «Guía del modelo C4»/.test(e.message));
+    assert.equal((await s.pedir('/api/recursos')).datos.length, antes, 'no se creó nada');
+    const r = await guardarSalida({ carpeta: s.datos, titulo: 'Dentro', texto: 'Según [[r-pu|Puertos]].' });
+    assert.equal(r.fuentes, 1);
   } finally { await s.terminar(); }
 });
