@@ -5,15 +5,22 @@
 //                                                 descripción y su cantidad, la Bandeja y las últimas salidas.
 //   node bibliotecario.mjs tema [carpeta] <tema>  lo que hay en un tema (por título o por id): tipo, título, dirección
 //                                                 y archivo de cada recurso.
+//   node bibliotecario.mjs guardar [carpeta] --titulo "…" --archivo respuesta.md
+//                                                 G-60: guarda una respuesta como apunte del tema «Salidas», con la
+//                                                 fecha del día. Es lo único que escribe, y lo hace por la API del
+//                                                 servidor que tiene abierta esa carpeta: nunca toca un archivo.
 //
 // La carpeta es la del argumento, la de TELARANA_DATOS o datos/.
 //
 // El tema «Bibliotecario» es el interruptor: un vault sin ese tema no tiene bibliotecario, y el script no entrega nada
-// de su contenido. Las reglas propias del vault son los apuntes de ese tema que no estén archivados.
+// de su contenido ni guarda nada en él. Las reglas propias del vault son los apuntes de ese tema que no estén archivados.
 
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { leerCarpeta } from './salud.mjs';
+import { ARCHIVO as CERROJO } from './cerrojo.mjs';
+import { incrustacionesDe, mencionesDe, crearResolutor } from './web/markdown.js';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const plano = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
@@ -32,9 +39,13 @@ export const REGLAS_BASE = [
   '',
   '1. **Busca antes de responder.** Cada recurso es un archivo Markdown de la carpeta `recursos/`. Parte del índice de abajo, lista un tema con `node bibliotecario.mjs tema` y lee los archivos que hagan falta. Responde con lo que dice el vault, no con generalidades, y di cuándo el vault no lo cubre.',
   '2. **Cita tus fuentes.** Nombra cada recurso en que te apoyas con un link `[[id|Título]]`.',
-  '3. **No edites los archivos del vault.** No muevas, no renombres y no borres recursos: reorganizar es cosa del usuario, en la aplicación.',
-  '4. **Propón, no promuevas.** Si ves una regla nueva o un patrón del usuario, dilo como propuesta. Las reglas de este vault las cambia el usuario, en el tema «Bibliotecario».',
+  '3. **Guarda lo que vale la pena.** Una respuesta que el usuario quiera conservar va al tema «Salidas». Escribe el texto, con sus links, en un archivo fuera del vault y corre `node bibliotecario.mjs guardar <carpeta> --titulo "…" --archivo <archivo>`. Sin fuentes no se guarda, y hace falta que el servidor del vault esté abierto.',
+  '4. **No edites los archivos del vault.** Ese comando es lo único que escribe. No muevas, no renombres y no borres recursos: reorganizar es cosa del usuario, en la aplicación.',
+  '5. **Propón, no promuevas.** Si ves una regla nueva o un patrón del usuario, guárdalo como salida. Las reglas de este vault las cambia el usuario: mueve la propuesta al tema «Bibliotecario» si le sirve.',
 ].join('\n');
+
+// Un rechazo esperado: el script lo dice y sale con 1, sin traza.
+export class Negado extends Error {}
 
 // El vault, tal como lo lee el servidor. «recursos» ya trae el cuerpo de cada uno.
 export function bibliotecaDe(recursos) {
@@ -112,7 +123,7 @@ export function recursosDeTema(recursos, buscado) {
 const nombreDe = (carpeta) => path.basename(path.resolve(carpeta)) || carpeta;
 
 // El texto que recibe el agente al empezar.
-export function contextoDe({ carpeta, recursos }) {
+export function contextoDe({ carpeta, recursos, servidor = null }) {
   const biblioteca = bibliotecaDe(recursos);
   if (!biblioteca.activo) return sinBibliotecario(carpeta);
   const indice = indiceDe(recursos);
@@ -120,6 +131,7 @@ export function contextoDe({ carpeta, recursos }) {
     `# Bibliotecario de «${nombreDe(carpeta)}»`,
     '',
     `Carpeta: \`${path.resolve(carpeta)}\` · ${indice.total} recursos en \`recursos/\` · cada archivo se llama «Título (últimos 6 caracteres del id).md».`,
+    servidor ? `Servidor de este vault: ${servidor} (abierto: se puede guardar).` : 'Servidor de este vault: ninguno abierto. Se puede leer; para guardar una salida hay que levantarlo.',
     '',
     '## Cómo trabajas',
     '',
@@ -164,11 +176,94 @@ export function listaDeTema({ tema, recursos }) {
   return lineas.join('\n');
 }
 
+// ---------- G-60 · Salidas: guardar una respuesta con sus fuentes ----------
+
+export const DESCRIPCION_DE_SALIDAS = 'Lo que respondió el bibliotecario y vale la pena conservar (ADR 0034). Cada salida lleva su fecha y enlaza los recursos en que se apoya.';
+
+// Los recursos del vault que un texto enlaza o incrusta: los que existen («buenas», por id) y lo escrito que no lleva a
+// ninguno («rotas»). Un adjunto incrustado por su archivo no es un recurso: ni suma ni resta.
+export function fuentesDe(texto, recursos) {
+  const resolver = crearResolutor([...recursos]);
+  const buenas = new Set(), rotas = [];
+  for (const ref of [...mencionesDe(String(texto ?? '')), ...incrustacionesDe(String(texto ?? ''))]) {
+    const destino = resolver(ref.destino);
+    if (destino?.id) buenas.add(destino.id);
+    else if (destino?.ambiguo) rotas.push(`${ref.destino} (hay ${destino.ambiguo} recursos con ese título)`);
+    else if (!destino) rotas.push(ref.destino);
+  }
+  return { buenas: [...buenas], rotas };
+}
+
+// El servidor que tiene abierta la carpeta, según su cerrojo (el servidor anota ahí su puerto). null si no hay ninguno.
+export async function servidorDe(carpeta) {
+  let cerrojo;
+  try { cerrojo = JSON.parse(await readFile(path.join(carpeta, CERROJO), 'utf8')); } catch { return null; }
+  return Number.isInteger(cerrojo?.puerto) && cerrojo.puerto > 0 ? `http://127.0.0.1:${cerrojo.puerto}` : null;
+}
+
+// ¿Responde? Un servidor que se cerró mal deja su cerrojo en la carpeta.
+async function responde(base) {
+  try { return (await fetch(`${base}/api/cambios`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; }
+}
+
+const fechaLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// Guarda «texto» como apunte del tema «Salidas», con la fecha del día en el título. Todo lo que puede negarse se
+// comprueba antes de escribir, y lo que se escribe va por la API: queda como cualquier recurso creado en la aplicación.
+export async function guardarSalida({ carpeta, titulo, texto, hoy = new Date() }) {
+  const nombre = String(titulo ?? '').replace(/\s+/g, ' ').trim();
+  if (!nombre) throw new Negado('No se guardó: falta el título (--titulo "…").');
+  if (!String(texto ?? '').trim()) throw new Negado('No se guardó: el archivo de la respuesta está vacío.');
+  const { recursos } = await leerCarpeta(carpeta);
+  if (!bibliotecaDe(recursos).activo) throw new Negado(sinBibliotecario(carpeta));
+  const { buenas, rotas } = fuentesDe(texto, recursos);
+  if (rotas.length) throw new Negado(`No se guardó: estos links no llevan a ningún recurso del vault: ${rotas.map((x) => `«${x}»`).join(', ')}. Usa el id de cada recurso: [[id|Título]].`);
+  if (!buenas.length) throw new Negado('No se guardó: una salida lleva sus fuentes. Enlaza con [[id|Título]] cada recurso del vault en que se apoya la respuesta.');
+  const base = await servidorDe(carpeta);
+  if (!base) throw new Negado(`No se guardó: ningún servidor tiene abierta la carpeta ${carpeta}. Levántalo y vuelve a intentar; si ya está abierto, es de antes de G-60 y hay que reiniciarlo.`);
+  const pedir = async (metodo, ruta, cuerpo) => {
+    let r;
+    try {
+      r = await fetch(base + ruta, { method: metodo, headers: metodo === 'GET' ? {} : { 'X-Telarana': '1', 'Content-Type': 'application/json' }, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) });
+    } catch { throw new Negado(`No se guardó: el servidor de ${base} no responde. Si se cerró mal, vuelve a levantarlo.`); }
+    const datos = await r.json().catch(() => null);
+    if (!r.ok) throw new Negado(`No se guardó: el servidor respondió ${r.status}${datos?.error ? ` («${datos.error}»)` : ''}.`);
+    return datos;
+  };
+  let tema = (await pedir('GET', '/api/recursos')).filter(esTemaSalidas).sort(porTitulo)[0];
+  const temaCreado = !tema;
+  if (!tema) tema = await pedir('POST', '/api/recursos', { tipo: 'tema', titulo: 'Salidas', cuerpo: DESCRIPCION_DE_SALIDAS });
+  const fecha = fechaLocal(hoy);
+  const creado = await pedir('POST', '/api/recursos', { tipo: 'nota', titulo: nombre.endsWith(fecha) ? nombre : `${nombre} · ${fecha}`, cuerpo: String(texto), padres: [tema.id] });
+  return { id: creado.id, titulo: creado.titulo, tema: tema.titulo, temaCreado, fuentes: buenas.length, url: `${base}/?abrir=${creado.id}` };
+}
+
 function carpetaPedida(argumento) {
   return path.resolve(argumento ?? process.env.TELARANA_DATOS ?? path.join(RAIZ, 'datos'));
 }
 
+// «--clave valor» y lo demás, en orden.
+function argumentos(args) {
+  const o = { sueltos: [] };
+  for (let i = 0; i < args.length; i++) {
+    if (args[i].startsWith('--')) { o[args[i].slice(2)] = args[i + 1]; i++; } else o.sueltos.push(args[i]);
+  }
+  return o;
+}
+
 async function principal(args) {
+  if (args[0] === 'guardar') {
+    const o = argumentos(args.slice(1));
+    const carpeta = carpetaPedida(o.sueltos[0]);
+    if (!o.archivo) throw new Negado('No se guardó: falta el archivo con la respuesta (--archivo respuesta.md).');
+    let texto;
+    try { texto = await readFile(o.archivo, 'utf8'); } catch (e) { throw new Negado(`No se guardó: no se pudo leer ${o.archivo} (${e.code ?? e.message}).`); }
+    const r = await guardarSalida({ carpeta, titulo: o.titulo, texto });
+    console.log(`Guardado en «${r.tema}»${r.temaCreado ? ' (el tema se creó ahora)' : ''}: «${r.titulo}», con ${r.fuentes} ${r.fuentes === 1 ? 'fuente' : 'fuentes'}.`);
+    console.log(`id: ${r.id}`);
+    console.log(`Para verlo: ${r.url}`);
+    return 0;
+  }
   if (args[0] === 'tema') {
     // «tema <carpeta> <tema>» o «tema <tema>» (con la carpeta por defecto).
     const [a, b] = args.slice(1);
@@ -185,10 +280,15 @@ async function principal(args) {
   }
   const carpeta = carpetaPedida(args[0]);
   const { recursos } = await leerCarpeta(carpeta);
-  console.log(contextoDe({ carpeta, recursos }));
+  const base = bibliotecaDe(recursos).activo ? await servidorDe(carpeta) : null;
+  console.log(contextoDe({ carpeta, recursos, servidor: base && await responde(base) ? base : null }));
   return bibliotecaDe(recursos).activo ? 0 : 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  process.exitCode = await principal(process.argv.slice(2)).catch((e) => { console.error(`bibliotecario.mjs: ${e.message}`); return 2; });
+  process.exitCode = await principal(process.argv.slice(2)).catch((e) => {
+    if (e instanceof Negado) { console.error(e.message); return 1; }
+    console.error(`bibliotecario.mjs: ${e.message}`);
+    return 2;
+  });
 }

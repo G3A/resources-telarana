@@ -1,22 +1,23 @@
-// G-59 · El bibliotecario lee (ADR 0034). Sobre carpetas temporales: nunca toca datos/ ni escribe en el vault de ejemplo.
+// G-59 y G-60 · El bibliotecario lee y guarda salidas (ADR 0034). Sobre carpetas temporales: nunca toca datos/ ni
+// escribe en el vault de ejemplo.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdir, stat, rm, mkdtemp } from 'node:fs/promises';
-import { spawnSync } from 'node:child_process';
+import { readdir, readFile, writeFile, stat, rm, mkdtemp } from 'node:fs/promises';
+import { spawnSync, execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bibliotecaDe, indiceDe, contextoDe, recursosDeTema, esTemaBibliotecario } from '../bibliotecario.mjs';
+import { bibliotecaDe, indiceDe, contextoDe, recursosDeTema, esTemaBibliotecario, fuentesDe, servidorDe, guardarSalida, Negado, DESCRIPCION_DE_SALIDAS } from '../bibliotecario.mjs';
 import { leerCarpeta } from '../salud.mjs';
-import { md, carpetaDePrueba } from './ayuda.mjs';
+import { md, carpetaDePrueba, arrancar } from './ayuda.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GUION = path.join(RAIZ, 'bibliotecario.mjs');
 
 // Un vault pequeño: dos temas (uno anidado), un tema «Bibliotecario» con dos reglas (una archivada), una decisión con
 // una opción, algo en la Bandeja y un tema «Salidas» con dos apuntes.
-function vault({ conBibliotecario = true } = {}) {
+function vault({ conBibliotecario = true, conSalidas = true } = {}) {
   const tema = (id, titulo, padres = [], cuerpo = '') => md({ id, tipo: 'tema', titulo, padres, metacampos: {} }, cuerpo);
   const archivos = {
     'Arquitectura.md': tema('t-arq', 'Arquitectura', [], 'Cómo está hecho el sistema.\n\nSegunda línea.'),
@@ -31,6 +32,7 @@ function vault({ conBibliotecario = true } = {}) {
     'salida-vieja.md': md({ id: 's-1', tipo: 'nota', titulo: 'Salida vieja', padres: ['t-sal'], metacampos: {}, creado: '2026-12-01T10:00:00Z' }, 'Ver [[r-c4|C4]].'),
     'salida-nueva.md': md({ id: 's-2', tipo: 'nota', titulo: 'Salida nueva', padres: ['t-sal'], metacampos: {}, creado: '2026-12-10T10:00:00Z' }, 'Ver [[r-pu|Puertos]].'),
   };
+  if (!conSalidas) for (const nombre of ['Salidas.md', 'salida-vieja.md', 'salida-nueva.md']) delete archivos[nombre];
   if (conBibliotecario) Object.assign(archivos, {
     'Bibliotecario.md': tema('t-bib', '09 · Bibliotecario', [], 'Las reglas.'),
     'regla.md': md({ id: 'g-1', tipo: 'nota', titulo: 'Cómo escribes', padres: ['t-bib'], metacampos: {} }, 'Con tuteo y frases cortas.'),
@@ -159,4 +161,131 @@ test('G-59.5 el vault de ejemplo tiene su bibliotecario, con reglas y con el ín
   assert.match(texto, /^# Bibliotecario de «proyecto-desde-cero»/);
   assert.match(texto, /- \*\*03 · Arquitectura\*\* \(\d+\): /);
   assert.doesNotMatch(texto, /\(sin descripción\)/, 'cada tema del vault de ejemplo tiene descripción');
+});
+
+// ---------- G-60 · Salidas ----------
+
+// El servidor de la prueba vive en este proceso: el script se corre sin bloquear, o nadie le respondería.
+const correrSinBloquear = (args, datos) => new Promise((listo) => {
+  execFile(process.execPath, [GUION, ...args], { encoding: 'utf8', env: { ...process.env, TELARANA_DATOS: datos, TELARANA_RESPALDOS: path.join(datos, '_no-se-usa') } },
+    (error, stdout, stderr) => listo({ status: error ? error.code : 0, stdout, stderr }));
+});
+
+async function conRespuesta(texto, hacer) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'telarana-respuesta-'));
+  try {
+    const archivo = path.join(dir, 'respuesta.md');
+    await writeFile(archivo, texto, 'utf8');
+    return await hacer(archivo);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
+const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const RESPUESTA = '## Síntesis\n\nLa guía [[r-c4|Guía del modelo C4]] y el apunte [[Puertos y adaptadores]] dicen lo mismo: el dominio va al centro.\n';
+
+test('G-60 el servidor anota su puerto en el cerrojo de la carpeta, y servidorDe lo encuentra', async () => {
+  const s = await arrancar(vault());
+  try {
+    const cerrojo = JSON.parse(await readFile(path.join(s.datos, '_servidor.lock'), 'utf8'));
+    assert.equal(cerrojo.puerto, s.puerto);
+    assert.equal(cerrojo.pid, process.pid);
+    assert.equal(await servidorDe(s.datos), s.url);
+  } finally { await s.terminar(); }
+  const sola = await carpetaDePrueba(vault());
+  try { assert.equal(await servidorDe(sola), null, 'sin servidor no hay cerrojo'); } finally { await rm(sola, { recursive: true, force: true }); }
+});
+
+test('G-60.1 y G-60.2 «guardar» crea el tema «Salidas» si falta y deja la respuesta como apunte, con la fecha del día', async () => {
+  const s = await arrancar(vault({ conSalidas: false }));
+  try {
+    const antes = (await s.pedir('/api/recursos')).datos.length;
+    const r = await conRespuesta(RESPUESTA, (archivo) => correrSinBloquear(['guardar', s.datos, '--titulo', '  Síntesis de   arquitectura ', '--archivo', archivo], s.datos));
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^Guardado en «Salidas» \(el tema se creó ahora\): «Síntesis de arquitectura · \d{4}-\d{2}-\d{2}», con 2 fuentes\./);
+    const id = r.stdout.match(/^id: (\S+)$/m)[1];
+    assert.match(r.stdout, new RegExp(`Para verlo: ${s.url.replace(/[.]/g, '\\.')}/\\?abrir=${id}`));
+    const lista = (await s.pedir('/api/recursos')).datos;
+    assert.equal(lista.length, antes + 2, 'el tema y la salida');
+    const tema = lista.find((x) => x.tipo === 'tema' && x.titulo === 'Salidas');
+    assert.equal((await s.pedir(`/api/recursos/${tema.id}`)).datos.cuerpo, DESCRIPCION_DE_SALIDAS);
+    const salida = (await s.pedir(`/api/recursos/${id}`)).datos;
+    assert.equal(salida.tipo, 'nota');
+    assert.equal(salida.titulo, `Síntesis de arquitectura · ${hoyLocal()}`);
+    assert.deepEqual(salida.padres, [tema.id]);
+    assert.equal(salida.cuerpo, RESPUESTA, 'el texto llega igual, con sus tildes');
+    // La segunda usa el mismo tema.
+    const otra = await conRespuesta(RESPUESTA, (archivo) => correrSinBloquear(['guardar', s.datos, '--titulo', 'Otra', '--archivo', archivo], s.datos));
+    assert.equal(otra.status, 0, otra.stderr);
+    assert.match(otra.stdout, /^Guardado en «Salidas»: «Otra · /);
+    assert.equal((await s.pedir('/api/recursos')).datos.filter((x) => x.tipo === 'tema' && x.titulo === 'Salidas').length, 1);
+  } finally { await s.terminar(); }
+});
+
+test('G-60.1 guardarSalida usa el tema «Salidas» que ya existe, aunque lleve número, y no repite la fecha en el título', async () => {
+  const archivos = vault();
+  archivos['Salidas.md'] = md({ id: 't-sal', tipo: 'tema', titulo: '10 · Salidas', padres: [], metacampos: {} }, 'Respuestas.');
+  const s = await arrancar(archivos);
+  try {
+    const hoy = new Date(2026, 11, 5, 9, 30);
+    const r = await guardarSalida({ carpeta: s.datos, titulo: 'Patrones · 2026-12-05', texto: RESPUESTA, hoy });
+    assert.deepEqual({ titulo: r.titulo, tema: r.tema, temaCreado: r.temaCreado, fuentes: r.fuentes }, { titulo: 'Patrones · 2026-12-05', tema: '10 · Salidas', temaCreado: false, fuentes: 2 });
+    assert.deepEqual((await s.pedir(`/api/recursos/${r.id}`)).datos.padres, ['t-sal']);
+  } finally { await s.terminar(); }
+});
+
+test('G-60.3 sin una fuente que exista en el vault no guarda nada, y nombra el link que no lleva a ningún recurso', async () => {
+  const s = await arrancar(vault());
+  try {
+    const antes = (await s.pedir('/api/recursos')).datos.length;
+    const sinFuentes = await conRespuesta('Una respuesta de memoria, sin links.', (archivo) => correrSinBloquear(['guardar', s.datos, '--titulo', 'Sin fuentes', '--archivo', archivo], s.datos));
+    assert.equal(sinFuentes.status, 1);
+    assert.match(sinFuentes.stderr, /No se guardó: una salida lleva sus fuentes/);
+    const rota = await conRespuesta('Según [[r-c4|C4]] y [[Recurso inventado]].', (archivo) => correrSinBloquear(['guardar', s.datos, '--titulo', 'Con una rota', '--archivo', archivo], s.datos));
+    assert.equal(rota.status, 1);
+    assert.match(rota.stderr, /estos links no llevan a ningún recurso del vault: «Recurso inventado»/);
+    const sinArchivo = await correrSinBloquear(['guardar', s.datos, '--titulo', 'Sin archivo'], s.datos);
+    assert.equal(sinArchivo.status, 1);
+    assert.match(sinArchivo.stderr, /falta el archivo con la respuesta/);
+    assert.equal((await s.pedir('/api/recursos')).datos.length, antes, 'no se creó nada');
+    assert.deepEqual(fuentesDe('[[r-c4]] ![[Puertos y adaptadores]] [[No está]] ![[aaaa.png]]', (await leerCarpeta(s.datos)).recursos), { buenas: ['r-c4', 'r-pu'], rotas: ['No está', 'aaaa.png'] });
+  } finally { await s.terminar(); }
+});
+
+test('G-60.4 sin un servidor sobre la carpeta se niega y no escribe ningún archivo, también si quedó un cerrojo viejo', async () => {
+  const datos = await carpetaDePrueba(vault());
+  try {
+    const antes = await foto(datos);
+    const r = await conRespuesta(RESPUESTA, (archivo) => correrSinBloquear(['guardar', datos, '--titulo', 'Nadie atiende', '--archivo', archivo], datos));
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /No se guardó: ningún servidor tiene abierta la carpeta/);
+    assert.equal(await foto(datos), antes);
+    // Un servidor que se cerró mal deja el cerrojo: el puerto 9 no atiende.
+    await writeFile(path.join(datos, '_servidor.lock'), JSON.stringify({ pid: 1, equipo: 'otro', desde: '2026-12-01T00:00:00Z', latidos: 3, puerto: 9 }));
+    const conCerrojo = await foto(datos);
+    await assert.rejects(guardarSalida({ carpeta: datos, titulo: 'Cerrojo viejo', texto: RESPUESTA }), (e) => e instanceof Negado && /el servidor de http:\/\/127\.0\.0\.1:9 no responde/.test(e.message));
+    assert.equal(await foto(datos), conCerrojo);
+    const contexto = correr([datos], datos);
+    assert.match(contexto.stdout, /Servidor de este vault: ninguno abierto/);
+  } finally { await rm(datos, { recursive: true, force: true }); }
+});
+
+test('G-60.5 sin el tema «Bibliotecario» no guarda, aunque haya servidor y fuentes: el tema es el permiso', async () => {
+  const s = await arrancar(vault({ conBibliotecario: false }));
+  try {
+    const antes = (await s.pedir('/api/recursos')).datos.length;
+    const r = await conRespuesta(RESPUESTA, (archivo) => correrSinBloquear(['guardar', s.datos, '--titulo', 'Sin permiso', '--archivo', archivo], s.datos));
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /no tiene bibliotecario: le falta el tema «Bibliotecario»/);
+    assert.equal((await s.pedir('/api/recursos')).datos.length, antes);
+  } finally { await s.terminar(); }
+});
+
+test('G-60 el contexto dice qué servidor tiene abierto el vault y cómo guardar', async () => {
+  const s = await arrancar(vault());
+  try {
+    const r = await correrSinBloquear([s.datos], s.datos);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, new RegExp(`Servidor de este vault: ${s.url.replace(/[.]/g, '\\.')} \\(abierto: se puede guardar\\)`));
+    assert.match(r.stdout, /node bibliotecario\.mjs guardar <carpeta> --titulo/);
+  } finally { await s.terminar(); }
 });

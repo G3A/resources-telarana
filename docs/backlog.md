@@ -1646,13 +1646,26 @@ Nace de G-38. La plantilla «Segundo cerebro con Claude Code» propone tres carp
   - `node salud.mjs ejemplos/proyecto-desde-cero`: sano, 344 recursos.
   - No cambia nada en pantalla: no hay pasos nuevos en Edge.
 
-#### G-60 · Salidas: guardar una respuesta con sus fuentes — `Pendiente` · A · Producto
+#### G-60 · Salidas: guardar una respuesta con sus fuentes — `Hecha` · A · Producto
 
 1. *Dado* un servidor abierto sobre el vault, *cuando* corro `node bibliotecario.mjs guardar <carpeta> --titulo "…" --archivo respuesta.md`, *entonces* crea por la API un apunte en el tema «Salidas» con la fecha del día, y dice su id.
 2. *Dado* que el tema «Salidas» no existe, *entonces* lo crea con su descripción.
 3. *Dado* un texto sin ningún link `[[…]]` a un recurso que exista en el vault, *entonces* se niega: una salida lleva sus fuentes.
 4. *Dado* que ningún servidor tiene abierta esa carpeta, *entonces* se niega y no escribe ningún archivo.
 5. *Dado* un vault sin el tema «Bibliotecario», *entonces* se niega: el tema es el permiso para escribir ahí.
+
+**Hecho el 2026-12-17**, con el [ADR 0034](adr/0034-los-vaults-como-segundo-cerebro.md).
+
+- **`guardar`:** comprueba todo antes de escribir (título, archivo, tema «Bibliotecario», fuentes y servidor). Después crea el apunte por la API, con «· aaaa-mm-dd» al final del título, y dice su id y la dirección para verlo.
+  - El tema «Salidas» puede llevar número («10 · Salidas»). Si no existe, se crea en la raíz con su descripción.
+  - Fuentes: cuentan los links `[[…]]` y las incrustaciones `![[…]]` que llevan a un recurso, por id o por título. Si uno no lleva a ninguno, o hay varios recursos con ese título, se niega y lo nombra.
+- **Cómo encuentra al servidor:** el servidor anota su puerto en `_servidor.lock` al arrancar (`cerrojo.anotar`, en `cerrojo.mjs`). `guardar` lee ese archivo de la carpeta pedida, así que no puede escribir en otro vault. Un servidor abierto antes de este cambio no tiene el puerto anotado: hay que reiniciarlo.
+- **El contexto** (`node bibliotecario.mjs <carpeta>`) dice ahora si hay un servidor abierto sobre el vault, y la regla 3 explica cómo guardar.
+- **Lo que no hace:** crear un recurso no queda en el Historial (ninguna creación queda), así que no hay «Deshacer». Una salida se quita eliminándola en la aplicación: va a la papelera.
+- **Sin preguntar:** la fecha va en el título (la lista también muestra la de creación); no hay metacampos en la salida; no hay una opción para guardar sin fuentes.
+- **Comprobado:**
+  - 7 pruebas nuevas en `pruebas/bibliotecario.test.mjs`, con el servidor sobre carpetas temporales. La suite tiene 390.
+  - No cambia nada en pantalla: no hay pasos nuevos en Edge.
 
 #### G-61 · Salud de la wiki: salidas sin fuente y los huecos del vault — `Pendiente` · M · QA, Arquitectura de información
 

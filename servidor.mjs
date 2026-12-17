@@ -1768,6 +1768,9 @@ async function arrancarServidor({ puerto, vistaPrevia, fallarAlEscribir, enlaces
     throw e;
   });
   PUERTO = servidor.address().port;
+  // G-60: el puerto queda en el cerrojo de la carpeta, para que `bibliotecario.mjs guardar` encuentre a este servidor.
+  // Si no se puede anotar, el servidor atiende igual: solo ese comando dirá que no hay servidor.
+  await cerrojo.anotar({ puerto: PUERTO }).catch((e) => console.error(`No se pudo anotar el puerto en el cerrojo: ${e.message}`));
   return { servidor, puerto: PUERTO, url: `http://127.0.0.1:${PUERTO}`, recursos: indice.size, omitidos, recuperadas, respaldoHecho: respaldoDelArranque, semantica: semantica?.informe() ?? { activa: false },
     soltarYa: cerrojo.soltarYa, // para Ctrl+C y «docker stop»: suelta el cerrojo sin esperar a nada
     cerrar: async () => { alConsultarCambios = () => null; await semantica?.cerrar(); await cerrandoSemantica; await new Promise((r) => { cerrado = true; clearTimeout(espera); clearTimeout(esperaEntrada); clearInterval(sondear); vigilante?.close(); vigilanteEntrada?.close(); servidor.closeAllConnections(); servidor.close(r); }); await pararRespaldo(); await cerrojo.soltar(); } };

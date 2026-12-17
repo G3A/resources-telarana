@@ -74,6 +74,15 @@ export async function tomarCerrojo(datos, { latido = LATIDO } = {}) {
   reloj.unref();
   return {
     ruta,
+    // G-60: el servidor anota aquí en qué puerto atiende, para que `bibliotecario.mjs guardar` encuentre al servidor que
+    // tiene abierta esta carpeta. Se escribe en el momento y va en cada latido.
+    async anotar(extra) {
+      Object.assign(yo, extra);
+      if (soltado) return;
+      const tmp = `${ruta}.${process.pid}.tmp`;
+      await writeFile(tmp, JSON.stringify(yo));
+      if (!soltado) await rename(tmp, ruta); else await unlink(tmp).catch(() => {});
+    },
     async soltar() {
       if (soltado) return;
       soltado = true;

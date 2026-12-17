@@ -169,6 +169,14 @@ node bibliotecario.mjs tema ejemplos/proyecto-desde-cero "03 · Arquitectura"
 
 El primero entrega cómo trabaja el bibliotecario, las reglas propias del vault, cada tema en una línea con su descripción y su cantidad, lo que espera en la Bandeja y las últimas salidas. El segundo lista lo que hay en un tema. Los dos solo leen archivos.
 
+Una respuesta que quieras conservar se guarda como apunte del tema «Salidas», con la fecha del día:
+
+```
+node bibliotecario.mjs guardar ejemplos/proyecto-desde-cero --titulo "Síntesis de arquitectura" --archivo respuesta.md
+```
+
+Es lo único que escribe, y lo hace por la API del servidor que tiene abierta esa carpeta: si no hay uno, se niega. También se niega si el texto no enlaza con `[[id|Título]]` al menos un recurso del vault: una salida lleva sus fuentes. Para quitar una salida, elimínala en la aplicación; va a la papelera.
+
 **El interruptor es un tema llamado «Bibliotecario».** Un vault sin ese tema no tiene bibliotecario: el script no entrega nada de su contenido. Para activarlo, crea el tema en la aplicación y escribe adentro, como apuntes, las reglas propias del vault. El vault de ejemplo ya lo tiene; `datos/` no, hasta que tú lo decidas. Ten en cuenta que el agente envía a su proveedor lo que lee.
 
 ## Probar

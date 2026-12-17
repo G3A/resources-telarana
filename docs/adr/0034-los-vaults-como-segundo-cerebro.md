@@ -36,7 +36,9 @@ Reglas:
 
 - **El tema «Bibliotecario» es el interruptor.** Un vault tiene bibliotecario solo si tiene ese tema. Sin él, `bibliotecario.mjs` no entrega nada del contenido ni guarda nada, y dice cómo activarlo. Crear el tema es decisión de quien usa el vault.
 - **El bibliotecario lee archivos y escribe por la API.** Lee `recursos/` sin el servidor. Para guardar usa el servidor que tenga abierta esa carpeta; si no hay uno, se niega. Nunca edita un archivo a mano.
-- **Sin fuente, no entra.** Una salida enlaza con `[[…]]` los recursos en que se apoya. Una salida sin fuente es un hallazgo de `salud.mjs`.
+  - Para encontrarlo, el servidor anota su puerto en el cerrojo de la carpeta (`_servidor.lock`, [ADR 0029](0029-despliegue-con-docker-compose.md)). Así `guardar` le habla al servidor de esa carpeta y no a otro que esté en un puerto conocido.
+  - Lo único que escribe es `node bibliotecario.mjs guardar`: un apunte en «Salidas», y el tema «Salidas» si falta.
+- **Sin fuente, no entra.** Una salida enlaza con `[[…]]` los recursos en que se apoya. `guardar` se niega si no hay ninguno o si un link no lleva a ningún recurso, y una salida sin fuente es un hallazgo de `salud.mjs`.
 - **El bibliotecario propone y el usuario promueve.** No cambia sus propias reglas: deja la propuesta en «Salidas», y el usuario la mueve al tema «Bibliotecario» si le sirve.
 - **No mueve ni borra.** Reorganizar los recursos sigue siendo cosa del usuario, en la interfaz.
 
