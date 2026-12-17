@@ -185,7 +185,7 @@ Para usarlo, abre Claude Code en la carpeta del proyecto y pide, por ejemplo:
 
 **El interruptor es un tema llamado «Bibliotecario».** Un vault sin ese tema no tiene bibliotecario: el script no entrega nada de su contenido. Para activarlo, crea el tema en la aplicación y escribe adentro, como apuntes, las reglas propias del vault. El vault de ejemplo ya lo tiene; `datos/` no, hasta que tú lo decidas. Ten en cuenta que el agente envía a su proveedor lo que lee.
 
-**Ese mismo tema dice qué puede leer.** Con el metacampo `lee: todo`, el vault entero (así está el vault de ejemplo). Sin él, solo los temas que enlaces con `[[…]]` en la descripción del tema «Bibliotecario», con lo que cuelga de ellos. Sin ninguno de los dos, solo sus reglas y sus salidas. Lo de fuera no aparece en lo que recibe el agente y no se puede citar en una salida. Es una guarda del script: no le pidas al agente que abra otros archivos.
+**Ese mismo tema dice qué puede leer.** Con el metacampo `lee: todo`, el vault entero (así está el vault de ejemplo). Sin él, solo los temas que enlaces con `[[…]]` en la descripción del tema «Bibliotecario», con lo que cuelga de ellos. Sin ninguno de los dos, solo sus reglas y sus salidas. Lo de fuera no aparece en lo que recibe el agente y no se puede citar en una salida. Es una guarda del script: no le pidas al agente que abra otros archivos. Paso a paso para tu vault: [manual del bibliotecario](docs/manual-bibliotecario.md).
 
 ## Probar
 
