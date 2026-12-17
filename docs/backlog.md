@@ -1624,13 +1624,27 @@ El 2026-12-16 el código se publicó en GitHub como repositorio público (`G3A/r
 
 Nace de G-38. La plantilla «Segundo cerebro con Claude Code» propone tres carpetas (RAW, WIKI y OUTPUTS), un archivo de reglas y un agente «bibliotecario». El usuario pidió partir de los dos vaults que ya existen. RAW y WIKI ya están (la Bandeja y la entrada; los temas, los apuntes y los links). Faltan las reglas, las salidas y la salud de la wiki. El usuario aprobó el plan el 2026-12-17.
 
-#### G-59 · El bibliotecario lee: las reglas y el índice de un vault — `Pendiente` · A · Producto, Arquitectura de información
+#### G-59 · El bibliotecario lee: las reglas y el índice de un vault — `Hecha` · A · Producto, Arquitectura de información
 
-1. *Dado* un vault con un tema «Bibliotecario», *cuando* corro `node bibliotecario.mjs <carpeta>`, *entonces* entrega las reglas por defecto, las del vault (los apuntes de ese tema que no estén archivados) y el índice: cada tema en una línea, con su ruta, su descripción y cuántos recursos tiene.
+1. *Dado* un vault con un tema «Bibliotecario», *cuando* corro `node bibliotecario.mjs <carpeta>`, *entonces* entrega las reglas por defecto, las del vault (los apuntes de ese tema que no estén archivados) y el índice: cada tema en una línea, con su nivel, su descripción y cuántos recursos tiene. `node bibliotecario.mjs tema <carpeta> <tema>` lista lo que hay en un tema.
 2. El índice dice también cuánto hay en la Bandeja y cuáles son las últimas salidas.
 3. *Dado* un vault sin el tema «Bibliotecario», *entonces* no entrega nada del contenido: dice cómo activarlo (crear el tema en la aplicación) y sale con código 1.
 4. El script solo lee archivos: no usa el servidor y no escribe nada en la carpeta.
 5. El vault de ejemplo tiene su tema «Bibliotecario» con las reglas, y sale sano.
+
+**Hecho el 2026-12-17**, con el [ADR 0034](adr/0034-los-vaults-como-segundo-cerebro.md).
+
+- **Script:** `bibliotecario.mjs`, sin dependencias. Lee la carpeta como `salud.mjs` (`leerCarpeta`), sin el servidor.
+  - Sin subcomando entrega: cómo trabaja el bibliotecario (cuatro reglas fijas), las reglas del vault, el índice de temas, la Bandeja (hasta 15 títulos) y las 5 últimas salidas.
+  - `tema` lista los recursos de un tema, por título (sin mayúsculas ni tildes) o por id: tipo, título, dirección, fecha, id y archivo.
+  - El número de cada tema es el que muestra el árbol de la aplicación: lo suyo y lo de sus subtemas, cada recurso una vez, sin entrar en las decisiones.
+- **El interruptor:** un tema llamado «Bibliotecario», con o sin número delante («09 · Bibliotecario»). Sin él, ninguno de los dos comandos nombra un solo recurso del vault.
+- **En el vault de ejemplo:** el tema «09 · Bibliotecario», con tres reglas: «Qué es este vault», «Lo que no tocas en este vault» y «Cómo escribes». Se crearon por la API del 4174. El contexto completo del vault ocupa unos 7 KB.
+- **Sin preguntar:** las reglas son todos los apuntes directos del tema que no estén archivados (no hace falta `estado: vigente`, como en el arnés); la descripción de cada tema se corta a 200 caracteres; el índice solo lista temas, no los recursos que tienen otros anidados.
+- **Comprobado:**
+  - 8 pruebas nuevas en `pruebas/bibliotecario.test.mjs`, sobre carpetas temporales. Una lee el vault de ejemplo, sin escribirlo. La suite tiene 383.
+  - `node salud.mjs ejemplos/proyecto-desde-cero`: sano, 344 recursos.
+  - No cambia nada en pantalla: no hay pasos nuevos en Edge.
 
 #### G-60 · Salidas: guardar una respuesta con sus fuentes — `Pendiente` · A · Producto
 

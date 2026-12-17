@@ -94,7 +94,7 @@ export async function leerCarpeta(datos) {
   const recursos = [];
   for (const nombre of (await readdir(dir)).filter((n) => n.endsWith('.md'))) {
     const { campos, cuerpo } = leerRecurso(await readFile(path.join(dir, nombre), 'utf8'));
-    if (typeof campos.id === 'string') recursos.push({ ...campos, cuerpo });
+    if (typeof campos.id === 'string') recursos.push({ ...campos, cuerpo, archivoMd: nombre }); // archivoMd: lo usa bibliotecario.mjs (G-59)
   }
   let tipos = {};
   try { tipos = JSON.parse(await readFile(path.join(datos, '_metacampos.json'), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }

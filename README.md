@@ -158,6 +158,19 @@ node salud.mjs ejemplos/proyecto-desde-cero
 
 Sin carpeta, revisa `datos/`. Sale con código 1 si encuentra algo.
 
+## Un bibliotecario para un vault (segundo cerebro)
+
+Un vault puede tener un «bibliotecario»: un agente, como Claude Code, que responde a partir de lo que hay en el vault ([ADR 0034](docs/adr/0034-los-vaults-como-segundo-cerebro.md)). El agente empieza por pedir las reglas y el índice:
+
+```
+node bibliotecario.mjs ejemplos/proyecto-desde-cero
+node bibliotecario.mjs tema ejemplos/proyecto-desde-cero "03 · Arquitectura"
+```
+
+El primero entrega cómo trabaja el bibliotecario, las reglas propias del vault, cada tema en una línea con su descripción y su cantidad, lo que espera en la Bandeja y las últimas salidas. El segundo lista lo que hay en un tema. Los dos solo leen archivos.
+
+**El interruptor es un tema llamado «Bibliotecario».** Un vault sin ese tema no tiene bibliotecario: el script no entrega nada de su contenido. Para activarlo, crea el tema en la aplicación y escribe adentro, como apuntes, las reglas propias del vault. El vault de ejemplo ya lo tiene; `datos/` no, hasta que tú lo decidas. Ten en cuenta que el agente envía a su proveedor lo que lee.
+
 ## Probar
 
 ```
