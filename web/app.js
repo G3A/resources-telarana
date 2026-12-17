@@ -1360,10 +1360,12 @@ function pintarHuecos() {
   poner($('lista'),
     h('div', { class: 'cabecera' }, h('div', {},
       h('h1', {}, 'Huecos'),
-      h('div', { class: 'tenue' }, `Conexiones que faltan entre historias, tareas, pruebas y ADR. Hay ${t.historias.length} historias, ${t.adrs.length} ADR y ${t.pruebas.length} pruebas.`))),
+      h('div', { class: 'tenue' }, `Conexiones que faltan entre historias, tareas, pruebas y ADR, y salidas del bibliotecario sin fuente. Hay${t.historias.length} historias, ${t.adrs.length} ADR y ${t.pruebas.length} pruebas.`))),
     grupo('Historias sin tareas', REGLAS.historiasSinTareas, t.huecos.historiasSinTareas, (r) => r.metacampos?.estado ? `estado: ${r.metacampos.estado}` : ''),
     grupo('ADR sin evidencia', REGLAS.adrSinEvidencia, t.huecos.adrSinEvidencia, (r) => (r.elegido ? 'elegido' : 'abierto')),
     grupo('Tareas hechas sin prueba', REGLAS.tareasSinPrueba, t.huecos.tareasSinPrueba, (r) => codigos(r)),
+    // G-61: las respuestas del bibliotecario que no dicen en qué se apoyan (ADR 0034).
+    grupo('Salidas sin fuente', REGLAS.salidasSinFuente, t.huecos.salidasSinFuente, (r) => dia(r.fecha)),
     h('details', { class: 'seccion' }, h('summary', {}, 'Cómo se reconoce cada cosa'),
       ...['historia', 'tarea', 'prueba', 'adr'].map((k) => h('div', { class: 'tenue' }, REGLAS[k])),
       h('div', { class: 'tenue' }, 'Una historia depende de un ADR con la relación «Depende de». Para cerrar un hueco, conecta lo que falta desde «Relaciones» o con el metacampo, y el caso sale de aquí.')),

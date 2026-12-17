@@ -1,6 +1,9 @@
 // Trazabilidad por reglas (G-18, ADR 0015): qué recurso es una historia, una tarea, una prueba o un ADR, cómo se
 // conectan y dónde falta una conexión («huecos»). No toca el DOM ni guarda nada: se calcula cada vez sobre los
 // resúmenes de /api/recursos. Lo usan la interfaz y las pruebas.
+// Desde G-61 «Huecos» suma las salidas del bibliotecario que no enlazan ninguna fuente (ADR 0034, web/salidas.js).
+
+import { salidasSinFuente, REGLA_SALIDAS_SIN_FUENTE } from './salidas.js';
 
 const plano = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 const RE_HISTORIA = /^(HU-\d{1,5})\b/i;
@@ -17,6 +20,7 @@ export const REGLAS = {
   historiasSinTareas: 'Historias sin ninguna tarea. No cuentan las de estado «pospuesta», «descartada» o «cancelada».',
   adrSinEvidencia: 'ADR sin evidencia en ninguna de sus opciones o consecuencias.',
   tareasSinPrueba: 'Tareas en estado «hecha» sin una prueba que las verifique, ni a ellas ni a su historia.',
+  salidasSinFuente: REGLA_SALIDAS_SIN_FUENTE,
 };
 
 export const codigoDeHistoria = (r) => r?.titulo?.match(RE_HISTORIA)?.[1]?.toUpperCase() ?? null;
@@ -69,8 +73,9 @@ export function trazabilidad(recursos) {
     historiasSinTareas: historias.filter((x) => !INACTIVAS.has(plano(x.metacampos?.estado)) && !(tareasDe.get(x.id) ?? []).length),
     adrSinEvidencia: adrs.filter((x) => !tieneEvidencia(x)),
     tareasSinPrueba: [...historiasDe.keys()].map((id) => porId.get(id)).filter((t) => HECHAS.has(plano(t.metacampos?.estado)) && !tareaCubierta(t.id)),
+    salidasSinFuente: salidasSinFuente(lista),
   };
-  const total = huecos.historiasSinTareas.length + huecos.adrSinEvidencia.length + huecos.tareasSinPrueba.length;
+  const total = huecos.historiasSinTareas.length + huecos.adrSinEvidencia.length + huecos.tareasSinPrueba.length + huecos.salidasSinFuente.length;
   return {
     historias, adrs, pruebas, total, huecos, de,
     esHistoria: (id) => idsHistoria.has(id),

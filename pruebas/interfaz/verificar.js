@@ -860,6 +860,38 @@ async (page) => {
     await recargar();
   });
 
+  await seccion('G-61 · Salidas sin fuente en «Huecos»', async () => {
+    // El tema lleva número para no chocar con un «Salidas» real de la copia: «99 · Salidas» también cuenta (web/salidas.js).
+    const tema = await pedir('/api/recursos', { tipo: 'tema', titulo: '99 · Salidas', cuerpo: 'Tema de prueba de G-61.' });
+    const fuente = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Fuente G61 de prueba', cuerpo: 'Un recurso cualquiera.' });
+    const salida = await pedir('/api/recursos', { tipo: 'nota', titulo: 'Salida G61 de prueba', cuerpo: 'Una respuesta de memoria, sin links.', padres: [tema.id] });
+    await recargar();
+    const grupo = (patron) => page.locator('#lista .huecos-grupo').filter({ has: page.locator('h2', { hasText: patron }) });
+    const enGrupo = async (patron) => grupo(patron).locator('.hueco .enlace').allTextContents();
+    const abrirHuecos = async () => { await nodo('Huecos').click(); await page.locator('#lista h1', { hasText: 'Huecos' }).waitFor(); };
+    await abrirHuecos();
+    // Además del aviso de la recarga, se espera que la vista muestre la salida.
+    await page.waitForFunction(() => /Salida G61 de prueba/.test(document.querySelector('#lista')?.textContent ?? ''), null, { timeout: 4000 }).catch(() => {});
+    const enArbol = await cuentaNodo('Huecos');
+    const suma = (await page.locator('#lista .huecos-grupo h2').allTextContents()).reduce((n, t) => n + Number(t.match(/· (\d+)$/)?.[1] ?? 0), 0);
+    ok('G-61.3 «Huecos» lista la salida sin fuente con su regla, y el árbol cuenta lo mismo que la vista',
+      (await enGrupo(/^Salidas sin fuente/)).includes('Salida G61 de prueba') && /no enlazan ni incrustan ningún otro recurso/.test(await grupo(/^Salidas sin fuente/).textContent()) && enArbol === suma,
+      `${enArbol} en el árbol, ${suma} en la vista`);
+    await grupo(/^Salidas sin fuente/).locator('.hueco .enlace', { hasText: 'Salida G61 de prueba' }).click();
+    await page.waitForFunction((x) => document.querySelector('#detalle .titulo-edit')?.value === x, 'Salida G61 de prueba');
+    ok('G-61.3 desde «Huecos» se abre la salida', true);
+    // Al enlazar una fuente, la salida sale de «Huecos»: se espera el dato, no un tiempo.
+    await page.evaluate(async ([id, cuerpo]) => fetch(`/api/recursos/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Telarana': '1' }, body: JSON.stringify({ cuerpo }) }), [salida.id, `Según [[${fuente.id}|la fuente]].`]);
+    await recargar();
+    await abrirHuecos();
+    const salio = await hasta(async () => !(await enGrupo(/^Salidas sin fuente/)).includes('Salida G61 de prueba'));
+    ok('G-61.3 al enlazar una fuente, la salida sale de «Huecos» y el árbol baja en uno', Boolean(salio) && await cuentaNodo('Huecos') === enArbol - 1, `${await cuentaNodo('Huecos')} en el árbol`);
+    await pedir('/api/eliminar', { ids: [salida.id, fuente.id] });
+    await pedir('/api/eliminar', { ids: [tema.id] });
+    await pedir('/api/papelera/borrar', { archivos: (await enPapelera()).filter((e) => / G61 de prueba$|^99 · Salidas$/.test(e.titulo)).map((e) => e.archivo) });
+    await recargar();
+  });
+
   await seccion('G-19 · Telaraña', async () => {
     const tema = await pedir('/api/recursos', { tipo: 'tema', titulo: 'Tema G19 de prueba' });
     const b = await pedir('/api/recursos', { tipo: 'nota', titulo: 'B G19 de prueba', cuerpo: 'Nota B.', padres: [tema.id] });

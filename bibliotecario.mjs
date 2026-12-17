@@ -21,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { leerCarpeta } from './salud.mjs';
 import { ARCHIVO as CERROJO } from './cerrojo.mjs';
 import { incrustacionesDe, mencionesDe, crearResolutor } from './web/markdown.js';
+import { esTemaBibliotecario, esTemaSalidas, salidasSinFuente } from './web/salidas.js';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const plano = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
@@ -28,10 +29,8 @@ const esApunte = (r) => r.tipo === 'nota' || r.tipo === 'texto';
 const esEtapa = (r) => r.tipo === 'opcion' || r.tipo === 'consecuencia';
 const padresDe = (r) => (Array.isArray(r.padres) ? r.padres : []);
 const porTitulo = (a, b) => String(a.titulo).localeCompare(String(b.titulo), 'es');
-// «Bibliotecario» o «09 · Bibliotecario»: el nombre puede llevar un número delante, como los demás temas del vault.
-const esTemaLlamado = (nombre) => (r) => r.tipo === 'tema' && new RegExp(`(^|·\\s*)${nombre}$`).test(plano(r.titulo));
-export const esTemaBibliotecario = esTemaLlamado('bibliotecario');
-export const esTemaSalidas = esTemaLlamado('salidas');
+// «Bibliotecario» o «09 · Bibliotecario»: el nombre puede llevar un número delante (web/salidas.js).
+export { esTemaBibliotecario, esTemaSalidas };
 
 // Lo que el script dice siempre, antes de las reglas propias del vault.
 export const REGLAS_BASE = [
@@ -42,6 +41,7 @@ export const REGLAS_BASE = [
   '3. **Guarda lo que vale la pena.** Una respuesta que el usuario quiera conservar va al tema «Salidas». Escribe el texto, con sus links, en un archivo fuera del vault y corre `node bibliotecario.mjs guardar <carpeta> --titulo "…" --archivo <archivo>`. Sin fuentes no se guarda, y hace falta que el servidor del vault esté abierto.',
   '4. **No edites los archivos del vault.** Ese comando es lo único que escribe. No muevas, no renombres y no borres recursos: reorganizar es cosa del usuario, en la aplicación.',
   '5. **Propón, no promuevas.** Si ves una regla nueva o un patrón del usuario, guárdalo como salida. Las reglas de este vault las cambia el usuario: mueve la propuesta al tema «Bibliotecario» si le sirve.',
+  '6. **Señala los huecos.** Al terminar, di cuáles de los huecos de abajo tocan la pregunta y qué habría que agregar al vault para cerrarlos: tres como mucho. Una contradicción que encuentres entre dos recursos, dila con los dos links; el usuario la anota con la relación «Contradice a».',
 ].join('\n');
 
 // Un rechazo esperado: el script lo dice y sale con 1, sin traza.
@@ -106,6 +106,34 @@ export function indiceDe(recursos) {
   return { temas, bandeja, salidas, total: lista.length };
 }
 
+// ---------- G-61 · Los huecos del vault, por reglas ----------
+
+const CRUDOS = new Set(['link', 'texto', 'imagen', 'pdf']); // lo que entra tal cual; un apunte («nota») ya es algo escrito
+const sinSintesisPropia = (t) => esTemaBibliotecario(t) || esTemaSalidas(t) || plano(t.titulo) === 'plantillas';
+
+// Lo que le falta al vault para responder mejor, de mayor a menor. Nada se guarda: se calcula cada vez. Las
+// contradicciones no se detectan por reglas: aquí salen las que alguien ya anotó con la relación «Contradice a».
+export function huecosDe(recursos) {
+  const lista = [...recursos];
+  const porId = new Map(lista.map((r) => [r.id, r]));
+  const hijos = hijosPorPadre(lista);
+  const temas = lista.filter((r) => r.tipo === 'tema').sort(porTitulo);
+  const directos = (t) => (hijos.get(t.id) ?? []).filter((r) => r.tipo !== 'tema');
+  const contradicciones = [];
+  for (const r of lista) for (const x of Array.isArray(r.relaciones) ? r.relaciones : []) {
+    if (x?.tipo === 'contradice' && porId.has(x.a)) contradicciones.push({ id: r.id, titulo: `${r.titulo} ↔ ${porId.get(x.a).titulo}` });
+  }
+  return [
+    { clave: 'temasSinDescripcion', nombre: 'Temas sin descripción', ayuda: 'el índice no dice qué va ahí',
+      lista: temas.filter((t) => !String(t.cuerpo ?? '').trim()) },
+    { clave: 'temasSinApunte', nombre: 'Temas con material y sin ningún apunte propio', ayuda: 'tienen links, mensajes o archivos, pero nada escrito que los resuma',
+      lista: temas.filter((t) => !sinSintesisPropia(t) && directos(t).some((r) => CRUDOS.has(r.tipo)) && !directos(t).some((r) => r.tipo === 'nota')) },
+    { clave: 'bandeja', nombre: 'En la Bandeja, sin ubicar', ayuda: 'entraron y nadie los puso en un tema', lista: indiceDe(lista).bandeja },
+    { clave: 'salidasSinFuente', nombre: 'Salidas sin fuente', ayuda: 'respuestas guardadas que no dicen en qué se apoyan', lista: salidasSinFuente(lista).sort(porTitulo) },
+    { clave: 'contradicciones', nombre: 'Contradicciones anotadas', ayuda: 'pares con la relación «Contradice a»: falta decidir cuál vale', lista: contradicciones },
+  ].sort((a, b) => b.lista.length - a.lista.length);
+}
+
 // Lo que hay en un tema, buscado por id o por título (sin mayúsculas ni tildes). Devuelve null si no existe, o
 // { ambiguo } si varios temas se llaman igual.
 export function recursosDeTema(recursos, buscado) {
@@ -154,6 +182,14 @@ export function contextoDe({ carpeta, recursos, servidor = null }) {
     partes.push('');
     for (const r of indice.salidas.slice(0, 5)) partes.push(`- ${fechaDe(r)} · ${r.titulo} \`${r.id}\``);
   }
+  partes.push('', '## Huecos', '', 'Lo que le falta al vault, por reglas y de mayor a menor. Las contradicciones entre recursos no se detectan solas: búscalas al leer.', '');
+  const huecos = huecosDe(recursos);
+  for (const hueco of huecos.filter((x) => x.lista.length)) {
+    const nombres = hueco.lista.slice(0, 8).map((r) => `«${r.titulo}»`).join(', ');
+    partes.push(`- **${hueco.nombre}: ${hueco.lista.length}** (${hueco.ayuda}). ${nombres}${hueco.lista.length > 8 ? `, y ${hueco.lista.length - 8} más` : ''}.`);
+  }
+  const sinCasos = huecos.filter((x) => !x.lista.length).map((x) => x.nombre.toLowerCase());
+  if (sinCasos.length) partes.push(`- Sin casos: ${sinCasos.join('; ')}.`);
   return partes.join('\n');
 }
 

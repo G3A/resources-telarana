@@ -39,6 +39,8 @@ Reglas:
   - Para encontrarlo, el servidor anota su puerto en el cerrojo de la carpeta (`_servidor.lock`, [ADR 0029](0029-despliegue-con-docker-compose.md)). Así `guardar` le habla al servidor de esa carpeta y no a otro que esté en un puerto conocido.
   - Lo único que escribe es `node bibliotecario.mjs guardar`: un apunte en «Salidas», y el tema «Salidas» si falta.
 - **Sin fuente, no entra.** Una salida enlaza con `[[…]]` los recursos en que se apoya. `guardar` se niega si no hay ninguno o si un link no lleva a ningún recurso, y una salida sin fuente es un hallazgo de `salud.mjs`.
+  - Qué es una salida y cuándo le falta la fuente está en un solo lugar, `web/salidas.js`. Lo usan `salud.mjs`, `bibliotecario.mjs` y la vista «Huecos» de la interfaz.
+- **Los huecos se calculan por reglas; las contradicciones, no.** `bibliotecario.mjs` entrega, de mayor a menor: temas sin descripción, temas con material y sin ningún apunte propio, lo que espera en la Bandeja, salidas sin fuente y los pares ya anotados con «Contradice a». Encontrar una contradicción nueva es trabajo del bibliotecario al leer: la dice con los dos links y el usuario la anota.
 - **El bibliotecario propone y el usuario promueve.** No cambia sus propias reglas: deja la propuesta en «Salidas», y el usuario la mueve al tema «Bibliotecario» si le sirve.
 - **No mueve ni borra.** Reorganizar los recursos sigue siendo cosa del usuario, en la interfaz.
 

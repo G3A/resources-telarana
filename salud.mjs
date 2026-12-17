@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { leerRecurso } from './servidor.mjs';
 import { incrustacionesDe, mencionesDe, crearResolutor, extraerParte } from './web/markdown.js';
 import { noCalzan } from './web/metacampos.js';
+import { salidasSinFuente } from './web/salidas.js';
 
 const plano = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 
@@ -22,6 +23,7 @@ export const REGLAS = {
   valoresParecidos: 'Valores casi iguales: el mismo metacampo tiene valores que solo cambian en el género o el plural, como «cerrado» y «cerrada».',
   temaSinDescripcion: 'Tema sin descripción: quien llega no sabe qué va ahí.',
   abiertoSinRevision: 'Abierto sin fecha de revisión: está «en curso» o «pendiente» y nada avisa cuándo volver a mirarlo.',
+  salidaSinFuente: 'Salida sin fuente: un apunte del tema «Salidas» no enlaza ni incrusta ningún otro recurso que exista. Una respuesta guardada dice en qué se apoya (G-61).',
 };
 
 const ABIERTOS = new Set(['en curso', 'pendiente']);
@@ -63,6 +65,9 @@ export function saludDe(recursos, { tipos = {} } = {}) {
     const estado = r.metacampos?.estado;
     if (typeof estado === 'string' && ABIERTOS.has(plano(estado)) && !r.revisar && !r.archivado) anotar('abiertoSinRevision', r, `estado «${estado}»`);
   }
+
+  // G-61: una salida del bibliotecario sin ninguna fuente. Un link roto ya salió arriba; aquí cuenta que no quede ninguno bueno.
+  for (const s of salidasSinFuente(lista)) anotar('salidaSinFuente', s, 'ningún link [[…]] lleva a otro recurso');
 
   for (const [clave, malos] of Object.entries(noCalzan(lista, tipos))) {
     for (const x of malos) anotar('fueraDeTipo', porId.get(x.id), `${clave}: «${x.valor}» ${x.motivo}`);

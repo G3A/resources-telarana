@@ -177,6 +177,12 @@ node bibliotecario.mjs guardar ejemplos/proyecto-desde-cero --titulo "Síntesis 
 
 Es lo único que escribe, y lo hace por la API del servidor que tiene abierta esa carpeta: si no hay uno, se niega. También se niega si el texto no enlaza con `[[id|Título]]` al menos un recurso del vault: una salida lleva sus fuentes. Para quitar una salida, elimínala en la aplicación; va a la papelera.
 
+El contexto termina con los **huecos** del vault, de mayor a menor: temas sin descripción, temas con material y sin ningún apunte propio, lo que espera en la Bandeja y salidas sin fuente. Una salida sin fuente es además un hallazgo de `node salud.mjs` y aparece en «Huecos», en la aplicación.
+
+Para usarlo, abre Claude Code en la carpeta del proyecto y pide, por ejemplo:
+
+> Haz de bibliotecario del vault de ejemplo: corre `node bibliotecario.mjs ejemplos/proyecto-desde-cero` y sigue lo que dice. Con lo que hay en el vault, dime las tres decisiones de arquitectura que más pesaron y por qué. Guarda la respuesta.
+
 **El interruptor es un tema llamado «Bibliotecario».** Un vault sin ese tema no tiene bibliotecario: el script no entrega nada de su contenido. Para activarlo, crea el tema en la aplicación y escribe adentro, como apuntes, las reglas propias del vault. El vault de ejemplo ya lo tiene; `datos/` no, hasta que tú lo decidas. Ten en cuenta que el agente envía a su proveedor lo que lee.
 
 ## Probar

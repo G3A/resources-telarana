@@ -1667,12 +1667,27 @@ Nace de G-38. La plantilla «Segundo cerebro con Claude Code» propone tres carp
   - 7 pruebas nuevas en `pruebas/bibliotecario.test.mjs`, con el servidor sobre carpetas temporales. La suite tiene 390.
   - No cambia nada en pantalla: no hay pasos nuevos en Edge.
 
-#### G-61 · Salud de la wiki: salidas sin fuente y los huecos del vault — `Pendiente` · M · QA, Arquitectura de información
+#### G-61 · Salud de la wiki: salidas sin fuente y los huecos del vault — `Hecha` · M · QA, Arquitectura de información
 
 1. *Dado* un apunte del tema «Salidas» sin ningún link ni incrustación a otro recurso que exista, *cuando* corro `node salud.mjs`, *entonces* sale como hallazgo «Salida sin fuente».
 2. *Dado* un vault con bibliotecario, *cuando* corro `node bibliotecario.mjs <carpeta>`, *entonces* la sección «Huecos» lista, por reglas y con sus cantidades: temas sin descripción, temas con recursos pero sin ningún apunte propio, lo que espera en la Bandeja, salidas sin fuente y relaciones «Contradice a».
 3. *Dado* una salida sin fuente, *cuando* abro «Huecos» en la interfaz, *entonces* aparece en un grupo «Salidas sin fuente» con la regla explicada.
 4. El vault de ejemplo sigue saliendo sano.
+
+**Hecho el 2026-12-17**, con el [ADR 0034](adr/0034-los-vaults-como-segundo-cerebro.md).
+
+- **Una sola regla, en `web/salidas.js`** (sin DOM): una salida es un apunte que cuelga directo de un tema «Salidas», y le falta la fuente si ningún link `[[…]]` ni incrustación lleva a otro recurso. Un link a sí misma o a algo que no existe no cuenta. Sirve con los recursos leídos del disco (por su cuerpo) y con los resúmenes del servidor (por `menciona` e `incrusta`).
+  - `salud.mjs` la anota como «Salida sin fuente» (criterio 1).
+  - `web/trazabilidad.js` la suma a «Huecos», y la vista tiene un cuarto grupo, «Salidas sin fuente» (criterio 3). El número del árbol la cuenta.
+- **Los huecos del bibliotecario** (`huecosDe`, en `bibliotecario.mjs`): cinco listas, de mayor a menor, con hasta 8 títulos cada una. Las que no tienen casos van en una sola línea. La regla 6 del bibliotecario le pide decir cuáles tocan la pregunta.
+  - «Tema con material y sin ningún apunte propio»: tiene algún link, mensaje, imagen o PDF directo y ningún apunte (`nota`). No cuentan «Bibliotecario», «Salidas» ni «Plantillas».
+  - Las contradicciones no se detectan por reglas: salen los pares que alguien ya anotó con «Contradice a». Encontrar una nueva es trabajo del bibliotecario al leer.
+- **En el vault de ejemplo** los huecos son dos temas sin apunte propio («02 · Requisitos» y «ADR · Decisiones de arquitectura») y los 2 recursos de la Bandeja.
+- **Sin preguntar:** «tema sin apunte propio» no es un hallazgo de `salud.mjs` ni aparece en «Huecos» de la interfaz, solo en lo que recibe el bibliotecario. En `datos/` marcaría casi todos los temas, y un vault sano no puede depender de eso.
+- **Comprobado:**
+  - 6 pruebas nuevas en `pruebas/salidas.test.mjs`. La suite tiene 396.
+  - En Edge, con `verificar.js`: 3 comprobaciones nuevas (la salida aparece en «Huecos» con su regla y el árbol cuenta lo mismo, se abre desde ahí, y sale al enlazar una fuente). Dos corridas sobre copias nuevas: 310 de 310 en las dos.
+  - `node salud.mjs ejemplos/proyecto-desde-cero`: sano.
 
 #### G-62 · Piloto del ciclo completo — `Pendiente` · M · Producto
 
