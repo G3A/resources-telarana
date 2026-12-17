@@ -35,3 +35,4 @@
 | [0031](0031-respaldo-automatico-de-la-interfaz.md) | Respaldo automático de lo que se cambia desde la interfaz: una copia al día, si algo cambió, con las últimas 14 | Aceptada |
 | [0032](0032-datos-en-un-repositorio-privado-aparte.md) | Tus datos en un repositorio git privado aparte, guardado a mano con `guardar-datos.mjs`; amplía la D-05 | Aceptada |
 | [0033](0033-integracion-continua-con-github-actions.md) | Integración continua con GitHub Actions: `node --test` en Linux y Windows con cada push, sin instalar nada, y un reportero propio que marca el commit con el nombre de la prueba que falla | Aceptada |
+| [0034](0034-los-vaults-como-segundo-cerebro.md) | Los vaults son el segundo cerebro y Claude Code, su bibliotecario: RAW y WIKI ya existen, las reglas viven en un tema «Bibliotecario» de cada vault, las respuestas en «Salidas», y nada se guarda sin fuente | Aceptada |

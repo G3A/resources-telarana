@@ -42,3 +42,6 @@ _ajustes.json.*.tmp
 # Arnés del agente (G-47): los hooks de este computador y las skills que arnes.mjs proyecta desde el vault de ejemplo.
 .claude/settings.local.json
 .claude/skills/
+
+# Material de terceros para probar con contenido real (G-38): el repositorio es público y no se publica aquí.
+/material/

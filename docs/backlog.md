@@ -1107,6 +1107,20 @@ La D-04 rechazó plantillas de metacampos heredadas por tema. El 2026-12-03 el u
 1. *Dado* un PDF escaneado o de muchas páginas subido por el usuario, *entonces* se ve incrustado en la página pedida y en otra pestaña.
 2. *Dado* una decisión real del usuario con muchas ramas, *entonces* el mapa y las filas se leen sin perderse, o se anota qué falla.
 
+**Avance del 2026-12-17: el criterio 2 está comprobado; el 1, a medias.** El usuario trajo material real: la plantilla «Segundo cerebro con Claude Code» (un PDF de 2 páginas, 188 KB, en `material/`, fuera de git). De ese PDF salió también la decisión real: el [ADR 0034](adr/0034-los-vaults-como-segundo-cerebro.md) y el bloque G12.
+
+- **Criterio 2, la decisión:** «ADR 0034 · ¿Cómo convertir los vaults en un segundo cerebro?» está en Futuros del vault de ejemplo, con 4 opciones, 9 consecuencias, 6 futuros y 4 subdecisiones (dos elegidas y dos abiertas, que responde el usuario). Se revisó en Edge a 1366 × 900.
+  - El mapa se lee: los 6 futuros están a la vista, los descartados se atenúan con su motivo y cada subdecisión cuelga de su tarjeta con su estado.
+  - **Falla:** el futuro elegido no cabe. Con tres consecuencias el mapa mide 1215 px y el recuadro muestra 1039: «Futuro 1 · Elegido» y su motivo quedan fuera, y la barra para desplazarse está al final del mapa, 1213 px más abajo.
+  - **Molesta:** el motivo de un descarte se repite igual bajo cada futuro de la misma opción, y el motivo de la elección queda en una columna de unos 120 px.
+- **Criterio 1, el PDF:** se subió a una copia del vault de ejemplo (puerto 4188).
+  - En otra pestaña abre en la página pedida («2 de 2») y se lee bien. Incrustado con `#page=2` muestra la página 2.
+  - **Falla:** en el panel de detalle el marco mide 282 px de ancho, también con la ventana a 1920 px. La página entra completa, pero el texto no se lee.
+  - **Sin confirmar:** las primeras veces el marco quedó gris más de 10 segundos, también con el PDF de ejemplo de 3 páginas. Puede ser del navegador manejado por script; hay que verlo a mano.
+  - **Sigue pendiente:** un PDF escaneado o de muchas páginas. Este trae texto y tiene 2.
+- **En el vault de ejemplo:** la tarea «Probar Futuros con una decisión real de muchas ramas» quedó hecha, con su prueba «Prueba · Futuros y un PDF con material real (2026-12-17)». «Estado y próximos pasos» quedó al día. El vault sale sano (340 recursos).
+- Las dos fallas quedaron en «Deuda conocida, sin historia todavía».
+
 #### G-39 · Métricas del proyecto desde los metacampos — `Hecha` · B · Líder técnico
 
 1. *Dado* un tema de iteración con tareas que llevan `horas` y `estado`, *cuando* lo abro, *entonces* veo el total de horas y cuántas tareas hay en cada estado.
@@ -1606,6 +1620,41 @@ El 2026-12-16 el código se publicó en GitHub como repositorio público (`G3A/r
   - Sobre el vault real: «Nada que guardar… todo está subido». Sobre el vault de ejemplo: se niega porque está dentro del repositorio del código.
   - No cambia nada en pantalla: no hay pasos nuevos en Edge.
 
+### G12 · Segundo cerebro: los vaults con un bibliotecario ([ADR 0034](adr/0034-los-vaults-como-segundo-cerebro.md))
+
+Nace de G-38. La plantilla «Segundo cerebro con Claude Code» propone tres carpetas (RAW, WIKI y OUTPUTS), un archivo de reglas y un agente «bibliotecario». El usuario pidió partir de los dos vaults que ya existen. RAW y WIKI ya están (la Bandeja y la entrada; los temas, los apuntes y los links). Faltan las reglas, las salidas y la salud de la wiki. El usuario aprobó el plan el 2026-12-17.
+
+#### G-59 · El bibliotecario lee: las reglas y el índice de un vault — `Pendiente` · A · Producto, Arquitectura de información
+
+1. *Dado* un vault con un tema «Bibliotecario», *cuando* corro `node bibliotecario.mjs <carpeta>`, *entonces* entrega las reglas por defecto, las del vault (los apuntes de ese tema que no estén archivados) y el índice: cada tema en una línea, con su ruta, su descripción y cuántos recursos tiene.
+2. El índice dice también cuánto hay en la Bandeja y cuáles son las últimas salidas.
+3. *Dado* un vault sin el tema «Bibliotecario», *entonces* no entrega nada del contenido: dice cómo activarlo (crear el tema en la aplicación) y sale con código 1.
+4. El script solo lee archivos: no usa el servidor y no escribe nada en la carpeta.
+5. El vault de ejemplo tiene su tema «Bibliotecario» con las reglas, y sale sano.
+
+#### G-60 · Salidas: guardar una respuesta con sus fuentes — `Pendiente` · A · Producto
+
+1. *Dado* un servidor abierto sobre el vault, *cuando* corro `node bibliotecario.mjs guardar <carpeta> --titulo "…" --archivo respuesta.md`, *entonces* crea por la API un apunte en el tema «Salidas» con la fecha del día, y dice su id.
+2. *Dado* que el tema «Salidas» no existe, *entonces* lo crea con su descripción.
+3. *Dado* un texto sin ningún link `[[…]]` a un recurso que exista en el vault, *entonces* se niega: una salida lleva sus fuentes.
+4. *Dado* que ningún servidor tiene abierta esa carpeta, *entonces* se niega y no escribe ningún archivo.
+5. *Dado* un vault sin el tema «Bibliotecario», *entonces* se niega: el tema es el permiso para escribir ahí.
+
+#### G-61 · Salud de la wiki: salidas sin fuente y los huecos del vault — `Pendiente` · M · QA, Arquitectura de información
+
+1. *Dado* un apunte del tema «Salidas» sin ningún link ni incrustación a otro recurso que exista, *cuando* corro `node salud.mjs`, *entonces* sale como hallazgo «Salida sin fuente».
+2. *Dado* un vault con bibliotecario, *cuando* corro `node bibliotecario.mjs <carpeta>`, *entonces* la sección «Huecos» lista, por reglas y con sus cantidades: temas sin descripción, temas con recursos pero sin ningún apunte propio, lo que espera en la Bandeja, salidas sin fuente y relaciones «Contradice a».
+3. *Dado* una salida sin fuente, *cuando* abro «Huecos» en la interfaz, *entonces* aparece en un grupo «Salidas sin fuente» con la regla explicada.
+4. El vault de ejemplo sigue saliendo sano.
+
+#### G-62 · Piloto del ciclo completo — `Pendiente` · M · Producto
+
+Los prompts 4 a 8 de la plantilla (construir la wiki, sintetizar, patrones, reglas y revisión de salud), con las piezas de G-59 a G-61.
+
+1. *Dado* el vault de ejemplo, *cuando* el bibliotecario responde una pregunta de síntesis, hace el análisis de patrones y la revisión de salud, *entonces* cada respuesta queda en «Salidas» con sus fuentes y el vault sigue sano.
+2. *Dado* una copia de `datos/`, *entonces* se repite el ciclo y se mide cuánto tarda y cuántos tokens cuesta. **Espera al usuario:** la subdecisión «¿Puede salir de tu computador el contenido de datos/?».
+3. *Dado* `datos/` real, *entonces* el bibliotecario guarda ahí sus salidas. **Espera al usuario:** la subdecisión «¿El bibliotecario escribe en datos/ real?».
+
 ---
 
 ## Decisiones que bloquean
@@ -1640,4 +1689,6 @@ Lo que ya tiene historia en el bloque G lleva su número.
 - La búsqueda en todos los recursos, el filtro por plataforma, el filtro por tipo de la papelera, «Eliminar este tema» y el contador del árbol con subtemas se hicieron el 2026-12-02 a pedido del usuario, sin historia propia; están cubiertos por `pruebas/interfaz/verificar.js`.
 - Las esperas de `verificar.js` que podían tomar el aviso del paso anterior o dependían de 400 ms fijos se corrigieron el 2026-12-02 (G-09).
 - `prueba-acceso.mjs` se retiró el 2026-12-02 a `respaldos/retirados/` (G-11).
+- **El futuro elegido no cabe en el mapa de Futuros** (lo encontró G-38 el 2026-12-17). Con tres consecuencias, a 1366 px, el mapa mide 1215 px y el recuadro muestra 1039: «Futuro N · Elegido» y su motivo quedan fuera, y la barra para desplazarse está al final del mapa. Además, el motivo de un descarte se repite bajo cada futuro de la misma opción.
+- **Un PDF incrustado no se lee en el panel de detalle** (G-38, 2026-12-17): el marco mide 282 px de ancho con cualquier tamaño de ventana, y una página real entra completa pero con el texto ilegible. Hoy hay que abrirla en otra pestaña.
 - Un id de bloque (`^id`) solo se reconoce al final de un párrafo, en su propia línea debajo de un bloque o al final del último ítem de una lista, y en este último caso nombra la lista entera. En Obsidian, un id al final de cualquier ítem nombra ese ítem. Un `^id` en otro ítem queda como texto y no se puede incrustar (lo detectó G-02).
