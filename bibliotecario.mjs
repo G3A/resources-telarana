@@ -180,7 +180,8 @@ export function contextoDe({ carpeta, recursos, servidor = null }) {
   partes.push('', `## Últimas salidas: ${indice.salidas.length} en total`);
   if (indice.salidas.length) {
     partes.push('');
-    for (const r of indice.salidas.slice(0, 5)) partes.push(`- ${fechaDe(r)} · ${r.titulo} \`${r.id}\``);
+    // «guardar» ya pone la fecha al final del título: no se repite delante.
+    for (const r of indice.salidas.slice(0, 5)) partes.push(`- ${String(r.titulo).endsWith(fechaDe(r)) ? '' : `${fechaDe(r)} · `}${r.titulo} \`${r.id}\``);
   }
   partes.push('', '## Huecos', '', 'Lo que le falta al vault, por reglas y de mayor a menor. Las contradicciones entre recursos no se detectan solas: búscalas al leer.', '');
   const huecos = huecosDe(recursos);

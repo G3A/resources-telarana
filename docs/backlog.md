@@ -1697,6 +1697,23 @@ Los prompts 4 a 8 de la plantilla (construir la wiki, sintetizar, patrones, regl
 2. *Dado* una copia de `datos/`, *entonces* se repite el ciclo y se mide cuánto tarda y cuántos tokens cuesta. **Espera al usuario:** la subdecisión «¿Puede salir de tu computador el contenido de datos/?».
 3. *Dado* `datos/` real, *entonces* el bibliotecario guarda ahí sus salidas. **Espera al usuario:** la subdecisión «¿El bibliotecario escribe en datos/ real?».
 
+**Avance del 2026-12-17: el criterio 1 está comprobado. Los criterios 2 y 3 esperan las dos subdecisiones del usuario.**
+
+- **El piloto en el vault de ejemplo.** El agente corrió `node bibliotecario.mjs ejemplos/proyecto-desde-cero`, leyó las retrospectivas, la bitácora, los riesgos y los ADR, y guardó tres salidas con `guardar`, en el tema «10 · Salidas»:
+  - «Las tres decisiones de arquitectura que más pesaron» (8 fuentes): los ADR 0001, 0002 y 0012, con ventajas, limitaciones y dónde funciona mejor cada una.
+  - «Patrones de trabajo» (10 fuentes): en qué se va el tiempo, tres problemas que se repiten, el cuello de botella y tres cosas para investigar.
+  - «Revisión de salud» (15 fuentes): tres contradicciones que `salud.mjs` no ve, afirmaciones sin fuente, dos temas sin apunte propio y los tres apuntes que más falta hacen.
+- **Lo que encontró la revisión de salud, sin corregir todavía:**
+  - «Intérprete de Markdown e incrustaciones» y «Registro de riesgos» siguen diciendo «sin tablas», y G-57 las construyó.
+  - El camino elegido del ADR 0030 pasa por «salud.mjs exige evidencia a cada lección vigente», que es la G-49, descartada después.
+  - «Registro de riesgos» sigue diciendo que Futuros solo se probó con ejemplos.
+  - El vault dice en cuatro apuntes que la búsqueda por significado no se probó con el modelo real; `docs/plan.md` dice que sí.
+- **Una salida sin fuentes se negó**, como pide G-60: «No se guardó: una salida lleva sus fuentes».
+- **También en el vault:** el apunte «Cómo usar el bibliotecario», en «06 · Entrega y operación», con los cinco pedidos del ciclo adaptados de la plantilla. «Estado y próximos pasos» quedó al día.
+- **Ajuste que salió del piloto:** «Últimas salidas» repetía la fecha delante de un título que ya la lleva. Corregido, con su prueba.
+- **Medido:** el contexto del vault de ejemplo ocupa 9 KB (349 recursos). No se midieron los tokens de todo el piloto: eso es el criterio 2.
+- **Comprobado:** `node salud.mjs ejemplos/proyecto-desde-cero` sale sano con las tres salidas; «Huecos» sigue en 2; 396 pruebas pasan.
+
 ---
 
 ## Decisiones que bloquean

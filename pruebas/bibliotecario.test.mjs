@@ -97,6 +97,9 @@ test('G-59.2 el índice dice cuánto hay en la Bandeja y cuáles son las última
     assert.match(texto, / {2}- \*\*Hexagonal\*\* \(2\): \(sin descripción\) `t-hex`/);
     assert.match(texto, /## Bandeja: 1 sin ubicar\n\n- texto · Texto sin ubicar/);
     assert.match(texto, /## Últimas salidas: 2 en total\n\n- 2026-12-10 · Salida nueva `s-2`/);
+    // Una salida guardada con «guardar» ya lleva la fecha en el título: no se repite delante.
+    const conFecha = recursos.map((r) => (r.id === 's-2' ? { ...r, titulo: 'Salida nueva · 2026-12-10' } : r));
+    assert.match(contextoDe({ carpeta: datos, recursos: conFecha }), /\n- Salida nueva · 2026-12-10 `s-2`/);
   } finally { await rm(datos, { recursive: true, force: true }); }
 });
 
