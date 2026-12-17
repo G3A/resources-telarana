@@ -79,6 +79,9 @@ test('G-23 lo que ya estaba en la entrada se trae al arrancar', async () => {
   const s = await arrancar(ejemplo(), { otros: { 'entrada/antes.md': 'Estaba antes de arrancar.', 'entrada/.oculto.md': 'x', 'entrada/bajando.crdownload': 'x' } });
   try {
     assert.ok(await hasta(async () => (await recursos(s)).some((r) => r.titulo === 'antes')));
+    // El recurso entra al índice un instante antes de que el original salga de la entrada (servidor.mjs, traerDeEntrada):
+    // se espera también a que se mueva. Sin esto falló en el runner de Windows de GitHub (G-03).
+    await hasta(async () => !(await s.listar('entrada')).includes('antes.md'));
     assert.deepEqual((await s.listar('entrada')).sort(), ['.oculto.md', 'bajando.crdownload'], 'los ocultos y las descargas a medias se ignoran');
     assert.deepEqual((await s.pedir('/api/entrada')).datos.rechazados, []);
   } finally { await s.terminar(); }

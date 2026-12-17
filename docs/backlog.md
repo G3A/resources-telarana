@@ -438,7 +438,7 @@ El 2026-12-03 el usuario decidió no crear el repositorio remoto por ahora ([ADR
 - **Comprobado:**
   - 4 pruebas nuevas en `pruebas/integracion-continua.test.mjs`. Dos corren `node --test` de verdad con el reportero sobre una prueba que falla y otra que pasa; las otras dos revisan el escape de los mensajes y el workflow como texto. La suite tiene 375.
   - Con el comando exacto del workflow: 375 de 375 en Windows, y 375 de 375 en Linux (`node:24` en Docker, sobre una copia limpia del repositorio, sin `datos/`). La primera vez en Linux, el reportero marcó como `::error` las pruebas que fallaban, con su archivo y su línea.
-  - Al cerrar, en Windows falló 1 prueba en una corrida y no se repitió en las 3 siguientes. No se alcanzó a identificar, como la de G-56. Desde ahora, si falla en GitHub, la anotación dice cuál es.
+  - Al cerrar, en Windows falló 1 prueba en una corrida y no se repitió en las 3 siguientes. La primera corrida en GitHub la nombró: G-23 «lo que ya estaba en la entrada se trae al arrancar» (`pruebas/entrada.test.mjs`), la misma que falló en G-57. Era una carrera de la prueba: el recurso entra al índice un instante antes de que el original salga de la entrada, y la prueba listaba la carpeta sin esperar ese movimiento. Ahora espera ese dato. Linux pasó en verde desde la primera corrida.
   - No cambia nada en pantalla: no hay pasos nuevos en Edge.
 
 #### G-04 · Respaldo automático antes de un script que escribe — `Hecha` · M · DevOps
