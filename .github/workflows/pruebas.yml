@@ -1,0 +1,38 @@
+# G-03 · Integración continua: cada commit enviado corre las pruebas del proyecto (ADR 0033).
+# No instala dependencias (ADR 0002): solo Node. Las pruebas trabajan en carpetas temporales y nunca en datos/,
+# que tampoco existe en el repositorio (D-05, ADR 0032).
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    name: node --test · ${{ matrix.sistema }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux es donde corre la imagen de Docker (ADR 0029); Windows, donde se trabaja a diario.
+        sistema: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # «spec» deja el detalle en el registro; el reportero propio marca cada prueba fallida en el commit.
+      - name: node --test
+        run: >-
+          node --test
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=./scripts/reportero-github.mjs --test-reporter-destination=stdout

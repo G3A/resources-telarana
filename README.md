@@ -164,7 +164,7 @@ Sin carpeta, revisa `datos/`. Sale con código 1 si encuentra algo.
 node --test
 ```
 
-Prueba el servidor, los scripts y las reglas sobre carpetas temporales, nunca sobre `datos/`. La interfaz se verifica en Edge con playwright-cli: los pasos están en [`pruebas/interfaz/LEEME.md`](pruebas/interfaz/LEEME.md).
+Prueba el servidor, los scripts y las reglas sobre carpetas temporales, nunca sobre `datos/`. En GitHub corre solo con cada push, en Linux y Windows: el resultado se ve en la pestaña «Actions» y en cada commit, con el nombre de la prueba que falló ([ADR 0033](docs/adr/0033-integracion-continua-con-github-actions.md)). La interfaz se verifica en Edge con playwright-cli: los pasos están en [`pruebas/interfaz/LEEME.md`](pruebas/interfaz/LEEME.md).
 
 ## Dónde está cada cosa
 

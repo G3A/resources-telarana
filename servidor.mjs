@@ -1365,6 +1365,9 @@ async function leerJson(req) {
 }
 
 async function estatico(res, base, relativo) {
+  // La barra invertida se rechaza en cualquier sistema: en Windows separa carpetas y en Linux (el contenedor, la CI) no,
+  // y la misma dirección no debe dar 403 en uno y 404 en otro (G-03).
+  if (relativo.includes('\\')) throw new Rechazo('Ruta no permitida.', 403);
   const ruta = path.resolve(base, relativo);
   if (ruta !== base && !ruta.startsWith(base + path.sep)) throw new Rechazo('Ruta no permitida.', 403);
   let contenido;

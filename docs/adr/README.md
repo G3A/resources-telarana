@@ -34,3 +34,4 @@
 | [0030](0030-arnes-homoiconico-en-el-vault.md) | El arnés del agente vive en el vault de ejemplo, con la forma de cualquier otro dato (homoiconicidad), y se mejora por contraste como en *Harness²*; enmienda la D-07 | Aceptada |
 | [0031](0031-respaldo-automatico-de-la-interfaz.md) | Respaldo automático de lo que se cambia desde la interfaz: una copia al día, si algo cambió, con las últimas 14 | Aceptada |
 | [0032](0032-datos-en-un-repositorio-privado-aparte.md) | Tus datos en un repositorio git privado aparte, guardado a mano con `guardar-datos.mjs`; amplía la D-05 | Aceptada |
+| [0033](0033-integracion-continua-con-github-actions.md) | Integración continua con GitHub Actions: `node --test` en Linux y Windows con cada push, sin instalar nada, y un reportero propio que marca el commit con el nombre de la prueba que falla | Aceptada |

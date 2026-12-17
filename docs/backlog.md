@@ -421,13 +421,25 @@ Lo vistoso (grafo, IA, modo oscuro) va después y se justifica con el uso (G6 y 
 
 **Comprobado:** pasa en 1 s dentro de `node --test` (100 pruebas). Para el criterio 3 se quitó a propósito `consecuencia` de los tipos que el servidor acepta: la prueba falló con «crear-ejemplo.mjs falló: Error: POST /api/recursos: Tipo de recurso desconocido.» y después se restauró `servidor.mjs`.
 
-#### G-03 · Integración continua — `Pendiente` (depende de G-01) · M · DevOps
+#### G-03 · Integración continua — `Hecha` (depende de G-01) · M · DevOps
 
 El 2026-12-03 el usuario decidió no crear el repositorio remoto por ahora ([ADR 0026](adr/0026-decisiones-abiertas-de-la-version-2.md)). El 2026-12-16 se creó, público, en GitHub: `G3A/resources-telarana`. Esta historia ya no espera nada.
 
 1. *Dado* un commit enviado al repositorio remoto, *cuando* llega, *entonces* corre `node --test` y el resultado queda visible en el commit.
 2. *Dado* una prueba que falla, *entonces* el commit queda marcado en rojo con el nombre de la prueba.
 3. La integración no instala dependencias: solo Node.
+
+**Hecho el 2026-12-17**, con el [ADR 0033](adr/0033-integracion-continua-con-github-actions.md).
+
+- **Workflow:** `.github/workflows/pruebas.yml` corre `node --test` con Node 24 en `ubuntu-latest` y `windows-latest` con cada push y cada pull request. Solo usa `actions/checkout@v7` y `actions/setup-node@v7`, y los permisos son de solo lectura.
+- **Reportero:** `scripts/reportero-github.mjs` (sin dependencias) convierte cada prueba que falla en una anotación `::error` con el nombre, el archivo y la línea. Así el commit queda en rojo con el nombre de la prueba (criterio 2).
+- **Lo que encontró la primera corrida en Linux, y no las pruebas:** una ruta con `..\` (`/imagenes/..%5c..%5cservidor.mjs`) daba 403 en Windows y 404 en Linux, porque en Linux `\` no separa carpetas. No salía de la carpeta, pero el contenedor de Docker también corre en Linux. Ahora `estatico()` del servidor rechaza con 403 cualquier ruta con barra invertida, en los dos sistemas.
+- **Sin preguntar:** Linux y Windows a la vez (Docker corre en Linux y el usuario trabaja en Windows); un push nuevo a la misma rama cancela la corrida anterior; tope de 15 minutos; sin Dependabot.
+- **Comprobado:**
+  - 4 pruebas nuevas en `pruebas/integracion-continua.test.mjs`. Dos corren `node --test` de verdad con el reportero sobre una prueba que falla y otra que pasa; las otras dos revisan el escape de los mensajes y el workflow como texto. La suite tiene 375.
+  - Con el comando exacto del workflow: 375 de 375 en Windows, y 375 de 375 en Linux (`node:24` en Docker, sobre una copia limpia del repositorio, sin `datos/`). La primera vez en Linux, el reportero marcó como `::error` las pruebas que fallaban, con su archivo y su línea.
+  - Al cerrar, en Windows falló 1 prueba en una corrida y no se repitió en las 3 siguientes. No se alcanzó a identificar, como la de G-56. Desde ahora, si falla en GitHub, la anotación dice cuál es.
+  - No cambia nada en pantalla: no hay pasos nuevos en Edge.
 
 #### G-04 · Respaldo automático antes de un script que escribe — `Hecha` · M · DevOps
 
@@ -1590,7 +1602,7 @@ El 2026-12-16 el código se publicó en GitHub como repositorio público (`G3A/r
 - **Lo que encontró la primera corrida sobre el vault real, y no las pruebas:** excluir lo local con pathspecs en el mismo `git add` falla si el `.gitignore` ya lo ignora («The following paths are ignored»). Ahora se agrega todo y después sale del índice lo local. Se sumaron dos pruebas: con el `.gitignore` del vault, y con un archivo local que ya estaba en el repositorio.
 - **Sin preguntar:** el mensaje por defecto es «Guardar el vault: N archivos (fecha)»; `TELARANA_CODIGO` cambia la carpeta del código contra la que se compara (solo para las pruebas).
 - **Comprobado:**
-  - 11 pruebas nuevas en `pruebas/guardar-datos.test.mjs`, con repositorios y remotos `bare` en carpetas temporales. La suite tiene 371.
+  - 11 pruebas nuevas en `pruebas/guardar-datos.test.mjs`, con repositorios y remotos `bare` en carpetas temporales. La suite tenía 371 (375 desde G-03).
   - Sobre el vault real: «Nada que guardar… todo está subido». Sobre el vault de ejemplo: se niega porque está dentro del repositorio del código.
   - No cambia nada en pantalla: no hay pasos nuevos en Edge.
 
