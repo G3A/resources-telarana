@@ -1703,7 +1703,7 @@ Los prompts 4 a 8 de la plantilla (construir la wiki, sintetizar, patrones, regl
   - «Las tres decisiones de arquitectura que más pesaron» (8 fuentes): los ADR 0001, 0002 y 0012, con ventajas, limitaciones y dónde funciona mejor cada una.
   - «Patrones de trabajo» (10 fuentes): en qué se va el tiempo, tres problemas que se repiten, el cuello de botella y tres cosas para investigar.
   - «Revisión de salud» (15 fuentes): tres contradicciones que `salud.mjs` no ve, afirmaciones sin fuente, dos temas sin apunte propio y los tres apuntes que más falta hacen.
-- **Lo que encontró la revisión de salud, sin corregir todavía:**
+- **Lo que encontró la revisión de salud** (las tres contradicciones se corrigieron el mismo día, a pedido del usuario, por la API del 4174: «Intérprete de Markdown e incrustaciones» y «Registro de riesgos» ya dicen que hay tablas y que Futuros se probó con una decisión real, y el ADR 0030 y su consecuencia dicen que la G-49 no se construyó):
   - «Intérprete de Markdown e incrustaciones» y «Registro de riesgos» siguen diciendo «sin tablas», y G-57 las construyó.
   - El camino elegido del ADR 0030 pasa por «salud.mjs exige evidencia a cada lección vigente», que es la G-49, descartada después.
   - «Registro de riesgos» sigue diciendo que Futuros solo se probó con ejemplos.
